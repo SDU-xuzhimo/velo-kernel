@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Velo 技术讨论纪要：接入方式、构建流程、架构界限与跨平台</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.7; max-width: 960px; margin: 2rem auto; padding: 0 1.5rem; color: #222; }
+  h1 { border-bottom: 2px solid #333; padding-bottom: .5rem; }
+  h2 { border-bottom: 1px solid #ddd; padding-bottom: .3rem; margin-top: 2.5rem; }
+  h3 { margin-top: 1.8rem; color: #333; }
+  code { background: #f4f4f4; padding: 2px 5px; border-radius: 3px; font-family: "SF Mono", Consolas, monospace; font-size: .9em; }
+  pre { background: #f6f8fa; padding: 1rem; border-radius: 6px; overflow-x: auto; border: 1px solid #e1e4e8; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { border: 1px solid #ddd; padding: .6rem .8rem; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  blockquote { border-left: 4px solid #ccc; padding-left: 1rem; color: #555; margin-left: 0; background: #fafafa; padding: .5rem 1rem; }
+  .meta { background: #f6f8fa; padding: 1rem 1.5rem; border-radius: 6px; border: 1px solid #e1e4e8; }
+  .meta p { margin: .3rem 0; }
+  hr { border: none; border-top: 1px solid #ddd; margin: 2.5rem 0; }
+  ul, ol { padding-left: 1.6rem; }
+  .tag { display: inline-block; background: #eef; border: 1px solid #ccd; border-radius: 3px; padding: 0 6px; font-size: .85em; margin-right: 4px; }
+</style>
+</head>
+<body>
+
+<h1>Velo 技术讨论纪要</h1>
+
+<div class="meta">
+<p><strong>副标题：</strong>接入方式 / 构建流程 / 开发工具链 / H5 加载 / 架构界限 / 跨平台</p>
+<p><strong>日期：</strong>2026-10-15</p>
+<p><strong>背景：</strong>基于《Velo：以 Chromium 学习为主线的可执行开发方案 v3.0》的评审与细化；结论均可溯源到 Chromium 源码（M146）中的实际代码与官方文档。</p>
+<p><strong>工作模式：</strong>开发环境为独立平台；本文讨论中产出的代码/文档将以 patch 形式迁移到正式开发环境。</p>
+</div>
+
+<hr>
+
+<h2>0. 核心结论速览</h2>
+<ol>
+<li><strong>接入方式不是两个 APK</strong>：一个 APK、多进程。content 模块编译成 <code>.so</code> 打进自有 APK；Renderer/GPU/Utility 通过 APK 内声明的 <code>SandboxedProcessService</code> / <code>PrivilegedProcessService</code> 拉起（同一 APK 的独立进程）。</li>
+<li><strong>content_shell_apk 是"官方最小 embedder 模板 + 构建冒烟测试"</strong>，不是交付物；最终交付 velo 自己的 APK。</li>
+<li><strong>构建是 GN/Ninja 一条命令全链路</strong>：C++ → JNI 生成 → Java → 资源 → 打包签名，一次产出 APK。Android Studio 不参与构建，只用于编辑和调试。</li>
+<li><strong>全量构建是一次性成本</strong>（数小时）；日常增量是分钟级（C++ 改动 1–3 分钟，Java 改动 &lt;1 分钟）。</li>
+<li><strong>UI 用 Java，不用 Kotlin</strong>（修正 plan 原文）。Chromium Android 层本身就是 Java，官方代码可直接参考。</li>
+<li><strong>H5 加载 = 三件套</strong>：<code>WebContents</code>（内容）+ <code>ContentView</code>（显示 ViewGroup）+ <code>ContentViewRenderView</code>（SurfaceView 容器）。WebView 的说法消失。</li>
+<li><strong>WebContents 由 native 主导创建</strong>（<code>@CalledByNative</code> wrapper 模式）→ C++ 是家，Java 是壳，与 plan 分层一致。</li>
+<li><strong>架构界限：三层</strong>——<code>velo::core</code>（纯 C++，零平台依赖）+ <code>embedder_android</code>（薄 C++ 层）+ Java 平台壳。用 GN 依赖约束强制边界。</li>
+<li><strong>跨平台：Windows 复用度高</strong>（content 桌面版是官方一等公民）；<strong>iOS 无 Blink</strong>（Apple 政策，Chrome for iOS 自己用 WKWebView），是"换路线"而非"迁移"。</li>
+<li><strong>patch 交付模式三原则</strong>：零冲突风险优先、可独立验证优先、错误前置（编译敏感的实现细节留给正式环境）。</li>
+</ol>
+
+<hr>
+
+<h2>1. 难度评估与起点策略</h2>
+
+<h3>1.1 阶段难度分层</h3>
+<table>
+<thead><tr><th>阶段</th><th>难度</th><th>真正的卡点</th></tr></thead>
+<tbody>
+<tr><td>0 构建系统</td><td>★★</td><td>配置工作为主</td></tr>
+<tr><td>1 Android Embedder</td><td>★★★★★</td><td><strong>全项目最难，分水岭</strong>。ContentMain/JNI/进程模型接线</td></tr>
+<tr><td>2 JNI/线程</td><td>★★★</td><td>JNI Zero 有模板，主要防线程错用</td></tr>
+<tr><td>3 网络栈</td><td>★★★★</td><td>自定义 embedder 中 NetworkService 初始化是难点（plan 已有预案）</td></tr>
+<tr><td>4 Mojo/WebUI</td><td>★★★</td><td>相对可控，有现成模式</td></tr>
+<tr><td>5 WebRTC 音频</td><td>★★★★</td><td>native PeerConnection + Janus 信令，链路长</td></tr>
+<tr><td>6 屏幕共享</td><td>★★★★★</td><td>MediaProjection + 自定义 VideoCapturer，第二深水区</td></tr>
+<tr><td>7 Tracing</td><td>★★</td><td>机械性工作为主</td></tr>
+<tr><td>8 综合</td><td>★★★</td><td>集成打磨，量大无新难点</td></tr>
+</tbody>
+</table>
+<p>单人业余时间走完 0–8：保守估计 <strong>3–6 个月起</strong>。里程碑式推进，每阶段独立闭环。</p>
+
+<h3>1.2 patch 交付模式下的起点选择原则</h3>
+<ol>
+<li><strong>零冲突风险优先</strong>：纯新文件优先（<code>velo/</code> 全新目录，patch 几乎不会与上游冲突）；</li>
+<li><strong>可独立验证优先</strong>：能当场跑/看结果的先做（Go 服务端能跑、WebUI 能开、源码能读）；</li>
+<li><strong>错误前置</strong>：凡是"错了要花几小时 debug"的东西（JNI 注册、GN 接线、Content API 签名）<strong>不盲写完整实现</strong>；凡是"错了改一行就行"的东西（接口、文档、服务端、WebUI）现在就可以大量产出。</li>
+</ol>
+
+<h3>1.3 三个可立即开始的起点</h3>
+<ul>
+<li><span class="tag">A</span><strong>读源码 + 写笔记</strong>（零风险）：content_shell 的 5 个关键文件（见 §2.4），产出 <code>01_android_embedder.md</code> 初稿；</li>
+<li><span class="tag">B</span><strong>Go 服务端最小版</strong>（独立可验证）：<code>/healthz</code> + 登录 + 房间 + 消息 + <code>rtc-ticket</code> 骨架；为阶段 3 准备靶子；</li>
+<li><span class="tag">C</span><strong>velo 骨架 patch</strong>（接口先行）：C++ 接口 + Java 骨架 + GN 结构照抄 content_shell + WebUI 静态版。</li>
+</ul>
+
+<h3>1.4 patch 切分与顺序</h3>
+<pre><code>patch-01-scaffold   velo/ 目录 + 文档 + plan 归档        ← 零风险
+patch-02-server     Go 服务端 + compose + janus 配置      ← 独立可验证
+patch-03-webui      诊断页静态版                          ← 独立可验证
+patch-04-core       C++ 接口 + EventDispatcher 骨架       ← 正式环境首验
+patch-05-android    Java + JNI Zero + BUILD.gn 骨架       ← 风险最高，最后做</code></pre>
+<p>正式环境循环：<strong>建分支 → git apply → gn gen/编译 → 报错回传 → 修正 → 重新打包</strong>。</p>
+
+<hr>
+
+<h2>2. Android 接入方式（content_shell 的真实定位）</h2>
+
+<h3>2.1 content_shell_apk 是什么</h3>
+<p>它是 <strong>Chromium 官方的"最小 embedder 参考实现" + Android 构建冒烟测试</strong>。用法：</p>
+<ol>
+<li>先构建它 → 验证 Android 构建链路（smoke test）；</li>
+<li>读它的接线代码 → 复制最小接线到 velo；</li>
+<li>最终交付 <strong>velo 自己的 APK</strong>，content_shell 完成使命。</li>
+</ol>
+
+<h3>2.2 一个 APK、多进程（不是两个 APK）</h3>
+<p>源码证据（<code>content/shell/android/shell_apk/AndroidManifest.xml.jinja2</code>）：</p>
+<pre><code>&lt;!-- 同一个 manifest、同一个 APK --&gt;
+&lt;activity android:name="...ContentShellActivity" ... /&gt;         &lt;!-- 主进程（Browser Process）--&gt;
+&lt;service  android:name="...SandboxedProcessService0..39"          &lt;!-- 40 个 Renderer 进程 --&gt;
+          android:process=":sandboxed_process0"
+          android:isolatedProcess="true" /&gt;
+&lt;service  android:name="...PrivilegedProcessService0..4"          &lt;!-- 5 个 GPU/Utility 进程 --&gt;
+          android:process=":privileged_process0" /&gt;
+&lt;!-- 外加 android:zygotePreloadName 的 zygote 机制 --&gt;</code></pre>
+<pre><code>velo.apk
+├── Java UI（Activity / ViewModel）
+├── Java 层（使用 content_public_java 官方 API）
+├── libvelo_content_view.so   ← velo C++ 代码 + content 模块链接在一起
+├── pak 资源（Chromium 资源文件）
+└── AndroidManifest：声明 child process services
+
+运行时（同一 APK 多进程）：
+├── com.velo.app                    ← Browser Process（主进程）
+├── com.velo.app:sandboxed_process0 ← Renderer（Blink）
+├── com.velo.app:privileged_process0← GPU / Utility
+└── ...</code></pre>
+<p>"两个 APK"的真实场景（不适用于 velo）：<strong>TBS 内核共享模式</strong>（多宿主 app 共享内核，需设计宿主↔内核 IPC）与 <strong>WebView provider 模式</strong>（系统级独立包，Android 系统机制）。</p>
+
+<h3>2.3 接入的本质：4 步接线</h3>
+<pre><code>// 摘自 ContentShellActivity.java
+// 1. 加载 native 库（链接了 content 模块的 .so）
+LibraryLoader.getInstance().ensureInitialized();
+
+// 2. 启动 Browser Process（异步回调）
+BrowserStartupController.getInstance().startBrowserProcessesAsync(
+    LibraryProcessType.PROCESS_BROWSER, ..., new StartupCallback() {
+        public void onSuccess(...) { finishInitialization(); }   // 3. 回调后创建 WebContents
+        public void onFailure() { ... }
+    });
+
+// 4. 用 ShellManager / WebContents 管理页面</code></pre>
+
+<h3>2.4 阶段 1 源码阅读清单（5 个文件，按顺序）</h3>
+<table>
+<thead><tr><th>#</th><th>文件</th><th>看什么</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>content/shell/android/shell_apk/src/.../ContentShellActivity.java</code></td><td>Activity 入口、加载哪个 native 库、4 步接线</td></tr>
+<tr><td>2</td><td><code>content/shell/android/java/src/.../Shell.java</code></td><td>Java 层如何桥接 native、ContentView 挂载</td></tr>
+<tr><td>3</td><td><code>content/app/android/content_main_android.cc</code></td><td>native 入口，ContentMainRunner 启动点</td></tr>
+<tr><td>4</td><td><code>content/app/android/library_loader_hooks.cc</code></td><td>native library 加载钩子</td></tr>
+<tr><td>5</td><td><code>content/shell/android/BUILD.gn</code></td><td>构建结构模板（shared_library_with_jni + android_library + generate_jni + jinja_template）</td></tr>
+</tbody>
+</table>
+
+<h3>2.5 业界参考清单</h3>
+<table>
+<thead><tr><th>分类</th><th>项目</th><th>参考价值</th></tr></thead>
+<tbody>
+<tr><td rowspan="4">官方源码（本地可读）</td><td><code>content/shell/</code>（content_shell）</td><td>⭐ 首选模板，阶段 1 全抄它</td></tr>
+<tr><td><code>components/embedder_support/</code></td><td>官方 embedder 支持层（ContentView 等）</td></tr>
+<tr><td><code>chrome/android/</code></td><td>最完整，进阶按需查</td></tr>
+<tr><td><code>android_webview/</code></td><td>系统 WebView 实现，架构特殊</td></tr>
+<tr><td rowspan="4">业界产品</td><td>微信 XWeb（腾讯）</td><td>最对标的自研内核案例（有公开技术文章）</td></tr>
+<tr><td>TBS（腾讯浏览服务）</td><td>内核共享模式（两 APK 形态的真实样本）</td></tr>
+<tr><td>字节 / 抖音自研内核</td><td>有公开技术分享</td></tr>
+<tr><td>Brave / Edge / Opera Android</td><td>Chromium fork 完整 APK（浏览器形态）</td></tr>
+<tr><td rowspan="2">对比路线</td><td>CEF（Chromium Embedded Framework）</td><td>桌面嵌入事实标准，Android 支持较弱</td></tr>
+<tr><td>GeckoView（Mozilla）</td><td>"内核打成 aar 嵌入 app"模式</td></tr>
+</tbody>
+</table>
+
+<h3>2.6 路线对比（为什么 velo 必须自研内核）</h3>
+<table>
+<thead><tr><th>路线</th><th>你得到什么</th><th>代价</th><th>适合谁</th></tr></thead>
+<tbody>
+<tr><td>系统 WebView</td><td>现成组件直接用</td><td>黑盒、受系统版本制约、拿不到 native 能力</td><td>普通 app</td></tr>
+<tr><td>Cronet</td><td>只有 Chromium 网络栈</td><td>无渲染 / WebRTC</td><td>只需网络能力</td></tr>
+<tr><td><strong>自研内核（velo）</strong></td><td>Browser Process、NetworkService、Mojo、<strong>WebRTC native 全能力</strong></td><td>APK 大、构建数小时（一次性）、跟版本维护</td><td>学习目标 + 自定义媒体链路</td></tr>
+</tbody>
+</table>
+<p><strong>关键判断</strong>：屏幕共享（MediaProjection 帧 → 自定义 VideoCapturer）在 WebView 路线技术上封死；plan 的 7 个学习阶段全部建立在"自己当 embedder"之上。组件包方案对"做产品"更合理，但目标不匹配。</p>
+
+<hr>
+
+<h2>3. 构建与开发流程</h2>
+
+<h3>3.1 一条命令全链路</h3>
+<pre><code># 一次性配置
+gn gen out/android_debug --args='target_os="android" target_cpu="arm64" is_debug=true'
+
+# 日常唯一入口（全链路：C++ → JNI 生成 → Java → 资源 → 打包签名）
+autoninja -C out/android_debug velo_apk
+#        ↓
+# out/android_debug/apks/Velo.apk   ← 最终产物（路径约定已在 rules.gni 验证）
+
+# 部署
+adb install -r out/android_debug/apks/Velo.apk
+adb logcat | grep -i velo</code></pre>
+
+<h3>3.2 工具角色</h3>
+<table>
+<thead><tr><th>工具</th><th>真实角色</th><th>参与构建？</th></tr></thead>
+<tbody>
+<tr><td><strong>终端（gn + autoninja）</strong></td><td><strong>唯一的构建入口</strong></td><td>✅ 全部</td></tr>
+<tr><td>VSCode</td><td>编辑 + clangd 索引（compile_commands.json）</td><td>❌ 纯编辑器</td></tr>
+<tr><td>Android Studio</td><td>可选调试器宿主（影子 Gradle 工程）</td><td>❌ 不参与</td></tr>
+<tr><td>adb / adb_install_apk.py</td><td>安装、logcat</td><td>部署工具</td></tr>
+</tbody>
+</table>
+<blockquote>官方文档 docs/android_studio.md 原文：<em>"Gradle builds are not supported. Only editing is supported in Android Studio. Use ninja to build as usual."</em> 且明确 "No active work is underway or planned to expand Android Studio support"。</blockquote>
+
+<h3>3.3 增量构建耗时（日常真实感受）</h3>
+<table>
+<thead><tr><th>改动</th><th>触发</th><th>典型耗时</th></tr></thead>
+<tbody>
+<tr><td>改 <code>velo/core/*.cc</code></td><td>编译 + 重链接 .so + 重打包</td><td>1–3 分钟</td></tr>
+<tr><td>改 Java</td><td>javac + dex + 打包</td><td>30 秒–1 分钟</td></tr>
+<tr><td>改 WebUI 资源</td><td>资源打包</td><td>秒级</td></tr>
+<tr><td>改 velo BUILD.gn</td><td>重生成 Ninja 图 + 小范围重编</td><td>分钟级</td></tr>
+<tr><td>改上游公共头文件</td><td>大范围重编（≠全量）</td><td>数十分钟起</td></tr>
+</tbody>
+</table>
+<p>全量构建只发生在：第一次、大版本 sync 后、换 out 目录。<strong>只出 arm64-v8a 单 ABI</strong>可显著减负。经验法则：改动集中在自己目录，对上游零依赖。</p>
+
+<h3>3.4 Android Studio 使用方式（影子工程）</h3>
+<pre><code>build/android/gradle/generate_gradle.py --output-directory out/android_debug \
+    --target //velo/android:velo_apk
+# AS "Import Project" → 选 out/android_debug/gradle</code></pre>
+<table>
+<thead><tr><th>AS 能力</th><th>支持度</th></tr></thead>
+<tbody>
+<tr><td>Java 编辑（补全/跳转/重构）</td><td>✅ 好用</td></tr>
+<tr><td>Java 调试（断点 attach）</td><td>✅</td></tr>
+<tr><td>资源 XML 编辑</td><td>✅</td></tr>
+<tr><td>布局编辑器</td><td>⚠️ 有限功能</td></tr>
+<tr><td>Make / Build 按钮</td><td>❌ 不工作</td></tr>
+<tr><td>C++ 编辑</td><td>❌ 已废弃（用 VSCode）</td></tr>
+</tbody>
+</table>
+<p>注意：新增源码目录后要重跑 generate_gradle.py；JNI Zero 生成代码报红线时先 autoninja 构建一次再 Sync；Manifest 是 jinja 模板，AS 补全有限。</p>
+
+<h3>3.5 修正：Java 而非 Kotlin</h3>
+<p>Chromium Android 层本身就是 Java（<code>content_public_java</code> 全 Java），JNI Zero 生成 Java binding。用 Java 可直接参考官方代码；UI 状态用 LiveData 或最朴素 callback + Handler（UI 只是夹具）。</p>
+
+<hr>
+
+<h2>4. H5 加载形式（content embedder 的网页显示）</h2>
+
+<h3>4.1 概念映射：WebView 世界 → content 世界</h3>
+<table>
+<thead><tr><th>WebView 世界（系统组件）</th><th>velo 内核世界（content embedder）</th></tr></thead>
+<tbody>
+<tr><td><code>WebView</code>（一个对象包办一切）</td><td><code>WebContents</code>（内容）+ <code>ContentView</code>（ViewGroup）+ <code>ContentViewRenderView</code>（SurfaceView 容器）</td></tr>
+<tr><td><code>webView.loadUrl(url)</code></td><td><code>webContents.getNavigationController().loadUrl(new LoadUrlParams(url))</code></td></tr>
+<tr><td><code>WebSettings</code></td><td><code>WebPreferences</code>（native 侧）</td></tr>
+<tr><td><code>addJavascriptInterface</code></td><td>Mojo / JNI 桥</td></tr>
+<tr><td><code>WebViewClient</code></td><td><code>WebContentsObserver</code></td></tr>
+<tr><td><code>webView.destroy()</code></td><td><code>webContents.destroy()</code></td></tr>
+<tr><td>渲染进程由系统管理</td><td>渲染跑在<strong>自己 APK 的</strong> <code>:sandboxed_process</code> 里</td></tr>
+</tbody>
+</table>
+
+<h3>4.2 真实调用序列（摘自 content_shell 源码）</h3>
+<pre><code>① ContentViewRenderView renderView = new ContentViewRenderView(context);
+   renderView.onNativeLibraryLoaded(windowAndroid);
+   layout.addView(renderView, MATCH_PARENT...);   // 内部是 SurfaceView
+
+② WebContents 创建 —— ★ native 主导：native 创建 C++ 对象，
+   通过 @CalledByNative 回调给 Java 一个 wrapper（WebContentsImpl.create）
+
+③ ContentView cv = ContentView.createContentView(context, webContents);
+
+④ webContents.setDelegates("", viewDelegate, cv, windowAndroid, internalsHolder);
+   // 连接：内容 ↔ View ↔ 窗口
+
+⑤ layout.addView(cv, MATCH_PARENT...);            // ContentView 也是 FrameLayout
+
+⑥ renderView.setCurrentWebContents(webContents);  // 渲染绑到 SurfaceView
+
+⑦ navigationController.loadUrl(new LoadUrlParams("https://..."));   // 加载 H5
+
+⑧ webContents.updateWebContentsVisibility(Visibility.VISIBLE);</code></pre>
+
+<h3>4.3 渲染路径</h3>
+<pre><code>Renderer 进程（Blink 渲染 H5）
+      ↓
+GPU 进程合成
+      ↓
+Browser 进程：RenderWidgetHostViewAndroid（native）
+      ↓
+SurfaceView（藏在 ContentViewRenderView 里）
+      ↓
+ContentView（FrameLayout）→ Android 布局 → 屏幕</code></pre>
+
+<h3>4.4 对 velo 的含义</h3>
+<ul>
+<li><strong>WebContents 创建是 native 主导</strong>（<code>@CalledByNative</code> 模式）——印证 plan 架构：C++（VeloRuntime）持有和管理 WebContents，Java 只是"显示器 + 输入器"；</li>
+<li>映射到 velo：<code>VeloRuntime.createPage("velo://diagnostics")</code> → JNI → C++ 创建 WebContents → 回调 Java 三件套挂载显示；</li>
+<li>加载远程/本地 H5：三件套 + loadUrl 即可；加载 <code>velo://</code> 自定义 scheme（阶段 4）需要额外注册 scheme 和 WebUI factory——这是阶段 4 的学习点。</li>
+</ul>
+
+<hr>
+
+<h2>5. 架构界限与跨平台</h2>
+
+<h3>5.1 三层架构（"内核"与"平台壳"的界限）</h3>
+<pre><code>velo::core（纯 C++，零平台依赖）      ← "内核"的实体
+  业务状态机：Session/Chat/Room/RTC/事件分发
+  依赖：base/task、net、webrtc、Mojo（全部跨平台）
+─────────────────────────────────────────
+velo::embedder_android（C++，薄层）
+  WebContents 创建/管理、JNI Zero 桥
+─────────────────────────────────────────
+Java 层（平台壳）
+  Activity/View、权限、MediaProjection、前台服务、ContentView 显示</code></pre>
+
+<h3>5.2 三条"接缝"的正确划分</h3>
+<table>
+<thead><tr><th>接缝</th><th>正确划分</th></tr></thead>
+<tbody>
+<tr><td>WebContents 显示</td><td>创建/导航/生命周期归 C++；Java 只做"显示 + 触摸输入"</td></tr>
+<tr><td>Android 系统能力</td><td>Java 执行（权限/MediaProjection/前台服务）→ JNI 回传事件，<strong>状态机归 C++</strong></td></tr>
+<tr><td>屏幕共享协调</td><td>拆成：Java 采集侧（MediaProjection→帧回调）+ C++ 编码/传输侧</td></tr>
+</tbody>
+</table>
+<p><strong>GN 层强制约束</strong>：<code>velo/core</code> 的 target 不允许依赖任何 <code>//android</code>、<code>//ui/android</code> 目标——越界即编译期暴露。</p>
+
+<h3>5.3 "velo 内核"的定性</h3>
+<ul>
+<li>严格说：Blink、网络栈、WebRTC 是 Chromium 的；</li>
+<li>行业惯例：Brave / 微信 XWeb 都称"自家内核"，实为 <strong>Chromium + 自研层</strong>；</li>
+<li>真正属于 velo 的资产：<strong>embedder 接线 + 业务 runtime（VeloRuntime/各 Service）+ 诊断与可观测层</strong>；</li>
+<li>建议：对外称"velo 内核"作为产品叙事；架构文档写清三层，避免内部误解。</li>
+</ul>
+
+<h3>5.4 跨平台迁移矩阵</h3>
+<table>
+<thead><tr><th>层</th><th>Windows</th><th>iOS</th></tr></thead>
+<tbody>
+<tr><td>velo core（纯 C++ 业务/状态机）</td><td>✅ 直接复用（近零改动）</td><td>⚠️ 大概率可复用（前提：零平台依赖）</td></tr>
+<tr><td>Chromium base/task/net/Mojo</td><td>✅ 完全可用</td><td>⚠️ base/net 可用（ios/web 的依赖层）</td></tr>
+<tr><td>渲染（WebContents/Blink）</td><td>✅ 可用（content 桌面版）</td><td>❌ <strong>不可用，用 WKWebView 替代</strong></td></tr>
+<tr><td>WebRTC</td><td>✅ 复用 third_party/webrtc</td><td>⚠️ 换 Google WebRTC iOS SDK（集成重写）</td></tr>
+<tr><td>embedder/显示层</td><td>重写（views/HWND，参考 content/shell/browser/shell.cc）</td><td>重写（ios/web 或直接 WKWebView）</td></tr>
+<tr><td>UI</td><td>重写（C++/views 等）</td><td>重写（Swift/ObjC）</td></tr>
+<tr><td>服务端/协议</td><td>✅ 100% 复用</td><td>✅ 100% 复用</td></tr>
+</tbody>
+</table>
+<blockquote>iOS 决定性事实（官方 ios/web/README.md 原文）：<em>"On iOS, Blink is not available. Instead, ios/web wraps WKWebView (provided by WebKit)..."</em> Chrome for iOS 自己用的就是 WKWebView。</blockquote>
+<p><strong>结论</strong>：Windows 迁移是架构内的事（复用度高）；iOS 是架构外的事（换 WebKit 路线，复用协议/服务端/纯 C++ 状态机）。真正的跨平台复用点：<strong>协议设计 + 服务端 + 纯 C++ 状态机</strong>。</p>
+
+<hr>
+
+<h2>6. 对 v3.0 plan 的修订建议</h2>
+<ol>
+<li><strong>UI 技术栈</strong>："Kotlin + ViewModel/StateFlow" → <strong>Java + 极简 callback/LiveData</strong>；</li>
+<li><strong>新增构建流程说明</strong>：GN/Ninja 一条命令全链路；AS 只编辑调试（影子工程），构建入口永远是终端；</li>
+<li><strong>架构界限明确化</strong>：三层（velo::core 零平台依赖 / embedder_android / Java 平台壳）；新增 GN 依赖约束纪律；</li>
+<li><strong>WebContents 归属说明</strong>：native 主导创建，C++ 持有；DiagnosticsBridge 方向正确；</li>
+<li><strong>新增跨平台章节</strong>：Windows 复用策略；iOS 换路线的事实与对策；</li>
+<li><strong>patch 工作流</strong>：按 patch-01 ~ 05 切分交付；"错误前置"原则写入开发规则；</li>
+<li><strong>H5 加载说明</strong>：三件套（WebContents/ContentView/ContentViewRenderView）+ loadUrl 序列，替代 WebView 心智模型。</li>
+</ol>
+
+<hr>
+
+<h2>7. 今日第一步</h2>
+<p><strong>目标：完成第一个可闭环的 patch + 启动第一份学习产物。</strong></p>
+<ol>
+<li><strong>生成 patch-01-scaffold</strong>：<code>velo/</code> 目录骨架（core/android/java/webui/server/deploy/docs/learning/config）+ 归档 plan 与本纪要到 <code>velo/docs/</code>；</li>
+<li><strong>产出第一份学习产物</strong>：读 §2.4 的 5 个源码文件，把"Activity 启动 → Browser Process 就绪"时序图写入 <code>velo/docs/learning/01_android_embedder.md</code> 初稿；</li>
+<li><strong>正式环境验证</strong>：<code>git apply</code> 本 patch，确认干净应用、<code>git status</code> 无冲突。</li>
+</ol>
+<p>验收标准：patch 可干净应用；时序图能回答"这条链路经过哪些进程和线程"。</p>
+
+</body>
+</html>

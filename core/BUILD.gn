@@ -1,0 +1,16 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+source_set("core") {
+  sources = [
+    "event_dispatcher.cc",
+    "event_dispatcher.h",
+    "velo_runtime.cc",
+    "velo_runtime.h",
+  ]
+
+  # velo::core must stay free of Android/JNI dependencies. Only cross-platform
+  # Chromium code is allowed here.
+  deps = [ "//base" ]
+}

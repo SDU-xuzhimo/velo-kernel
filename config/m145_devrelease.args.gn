@@ -1,0 +1,12 @@
+# Velo baseline build config (saved from out/m145_release/args.gn)
+# Chromium version: 145.0.7632.218
+# Baseline commit:  d864cf709544129e9a4f101247d08628a864dcc5
+# Baseline tag:     baseline/m145.0.7632.218
+# depot_tools rev:  0306e4682b4ac35287c726fa35a983157a625902
+# Out dir:          out/m145_release
+# Captured:         2026-10-16
+
+is_debug = false
+is_component_build = true
+symbol_level = 1
+is_official_build = true

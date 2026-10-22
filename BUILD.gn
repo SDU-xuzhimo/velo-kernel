@@ -1,0 +1,57 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/config/android/rules.gni")
+import("//third_party/jni_zero/jni_zero.gni")
+
+# Generates gen/jni_headers/velo/velo_jni/VeloRuntime_jni.h from the Java file.
+generate_jni("velo_jni") {
+  sources = [ "android/java/src/org/chromium/velo/VeloRuntime.java" ]
+}
+
+android_library("velo_java") {
+  srcjar_deps = [ ":velo_jni" ]
+  sources = [
+    "android/java/src/org/chromium/velo/VeloActivity.java",
+    "android/java/src/org/chromium/velo/VeloRuntime.java",
+  ]
+  deps = [ "//third_party/jni_zero:jni_zero_java" ]
+}
+
+# The JNI bridge that connects the Java facade to velo::core.
+source_set("velo_native") {
+  sources = [ "android/velo_jni.cc" ]
+  deps = [
+    ":velo_jni",
+    "//base",
+    "//third_party/jni_zero",
+    "//velo/core:core",
+  ]
+}
+
+_velo_version_script = "android/velo_lib_version_script.txt"
+
+shared_library_with_jni("libvelo") {
+  sources = [ "android/velo_jni_onload.cc" ]
+  deps = [
+    ":velo_native",
+    "//third_party/jni_zero",
+  ]
+  inputs = [ _velo_version_script ]
+  ldflags =
+      [ "-Wl,--version-script=" + rebase_path(_velo_version_script, root_build_dir) ]
+  java_targets = [ ":velo_apk" ]
+
+  # libvelo links //base, whose JNI headers reference Java not shipped in the
+  # Velo dex. Drop those uncalled registrations instead of dexing all of base.
+  remove_uncalled_jni = true
+}
+
+android_apk("velo_apk") {
+  apk_name = "Velo"
+  android_manifest = "android/AndroidManifest.xml"
+  deps = [ ":velo_java" ]
+  shared_libraries = [ ":libvelo" ]
+  srcjar_deps = [ ":libvelo__jni_registration" ]
+}

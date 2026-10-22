@@ -1,0 +1,15 @@
+# Build outputs
+out/
+
+# IDE local files
+.idea/
+*.iml
+
+# Build artifacts
+*.apk
+*.apk.idsig
+.siso_failed_targets
+*.siso_failed_targets
+
+# OS
+.DS_Store
