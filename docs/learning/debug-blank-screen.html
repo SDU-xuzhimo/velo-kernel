@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>Velo Android Content 嵌入器「白屏」排查记录</title>
+<style>
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; line-height: 1.7; max-width: 980px; margin: 2rem auto; padding: 0 1.5rem; color: #222; }
+  h1 { border-bottom: 2px solid #333; padding-bottom: .5rem; }
+  h2 { border-bottom: 1px solid #ddd; padding-bottom: .3rem; margin-top: 2.5rem; }
+  h3 { margin-top: 1.8rem; color: #333; }
+  code { background: #f4f4f4; padding: 2px 5px; border-radius: 3px; font-family: "SF Mono", Consolas, monospace; font-size: .9em; }
+  pre { background: #f6f8fa; padding: 1rem; border-radius: 6px; overflow-x: auto; border: 1px solid #e1e4e8; }
+  pre code { background: none; padding: 0; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { border: 1px solid #ddd; padding: .6rem .8rem; text-align: left; vertical-align: top; }
+  th { background: #f6f8fa; }
+  blockquote { border-left: 4px solid #ccc; padding-left: 1rem; color: #555; margin-left: 0; background: #fafafa; padding: .5rem 1rem; }
+  .meta { background: #f6f8fa; padding: 1rem 1.5rem; border-radius: 6px; border: 1px solid #e1e4e8; }
+  .meta p { margin: .3rem 0; }
+  hr { border: none; border-top: 1px solid #ddd; margin: 2.5rem 0; }
+  .ok { color: #1a7f37; font-weight: 600; }
+  .bad { color: #cf222e; font-weight: 600; }
+  .warn { color: #9a6700; font-weight: 600; }
+  ul, ol { padding-left: 1.6rem; }
+</style>
+</head>
+<body>
+
+<h1>Velo Android Content 嵌入器「白屏」排查记录</h1>
+
+<div class="meta">
+<p><strong>日期：</strong>2026-10-25</p>
+<p><strong>分支：</strong><code>feat/content-embedder</code></p>
+<p><strong>基线：</strong>Chromium 145.0.7632.218，commit <code>d864cf7</code></p>
+<p><strong>设备：</strong>真机 Xiaomi 14（arm64-v8a，Android 16 / SDK 36）</p>
+<p><strong>现象：</strong>WebContents 导航成功、进程正常，但页面区域纯白/纯色，无文字、无图形</p>
+<p><strong>结论：</strong>两个独立 bug —— ① 资源/UA 样式表为空；② 首帧导航早于视图就绪</p>
+</div>
+
+<hr>
+
+<h2>1. 背景与目标</h2>
+<p>
+把 Velo 从「JNI 壳」升级为真正的 Chromium Content embedder 后，能拉起 Browser / GPU / Renderer
+三个进程，WebContents 导航也成功，但屏幕上始终是白屏。目标是查明「为什么渲染不出来」。
+</p>
+
+<h2>2. 排查过程（时间线）</h2>
+
+<h3>2.1 确认底层链路是通的</h3>
+<ul>
+<li><span class="ok">进程正常：</span><code>org.chromium.velo</code>（Browser）+ <code>:privileged_process0</code>（GPU）+ <code>:sandboxed_process0</code>（Renderer）。</li>
+<li><span class="ok">导航成功：</span>日志里有
+<pre><code>[velo] DidFinishNavigation url=https://www.baidu.com/ committed=1 error=0 error_page=0</code></pre>
+</li>
+<li><span class="ok">网络正常：</span>HTTPS → HTTP 重定向成功，DNS/TLS/HTTP 全通。</li>
+<li><span class="ok">GPU 正常：</span>日志有 Adreno GLES / Vulkan / libEGL 初始化。</li>
+</ul>
+<p>→ 排除「网络」「进程崩溃」「没出帧」等方向。</p>
+
+<h3>2.2 截图抓不到内容，引入 DevTools</h3>
+<p>
+<code>adb screencap</code> 抓到的永远是白/黑/纯色。后来发现网页内容层（<code>ChromeChildSurface</code>）
+在 SurfaceFlinger 里带 <code>eSkipScreenshot</code>（flags=0x102），<b>adb 截图本来就抓不到它</b>。
+于是给 embedder 接入了一个最小 DevTools 服务端（Android abstract unix socket）：
+</p>
+<pre><code>// VeloMainDelegate / VeloBrowserMainParts
+content::DevToolsAgentHost::StartRemoteDebuggingServer(
+    std::make_unique&lt;UnixDomainServerSocketFactory&gt;(),  // socket: velo_devtools_remote
+    browser_context-&gt;GetPath(), base::FilePath());
+
+// 连接
+adb forward tcp:9222 localabstract:velo_devtools_remote
+# http://127.0.0.1:9222/json （注意 curl 要加 --noproxy '*'，否则被本机代理拦截）
+# 桌面 Chrome: chrome://inspect -&gt; Configure -&gt; localhost:9222</code></pre>
+
+<h3>2.3 DevTools 给出决定性证据</h3>
+<p>用 DevTools 协议查 DOM 布局：</p>
+<pre><code>{
+  "docW": 980, "docH": 2180,
+  "bodyHTML": "&lt;div style=\"width:400px;height:400px;background:#00cc00\"&gt;&lt;/div&gt;&lt;h1&gt;GREEN BOX TEST&lt;/h1&gt;",
+  "divRect": { "x": 0, "y": 0, "w": 0, "h": 19 },   // ← 宽度 0！
+  "divDisplay": "inline",                            // ← div 本应是 block！
+  "divBg": "rgb(0, 204, 0)"
+}</code></pre>
+<p>
+<code>&lt;div&gt;</code> 变成了 <code>display:inline</code>、宽 0 → 背景色为 0 宽、画不出来；
+整页布局也随之崩坏。这直接指向：<b>Blink 的 user-agent 样式表（html.css）没有生效</b>。
+</p>
+
+<h3>2.4 顺着源码定位资源读取路径</h3>
+<pre><code>CSSDefaultStyleSheets::CSSDefaultStyleSheets()
+  -&gt; UncompressResourceAsASCIIString(IDR_UASTYLE_HTML_CSS)
+     -&gt; Platform::Current()-&gt;GetDataResourceString(id)
+        -&gt; GetContentClient()-&gt;GetDataResourceString(id)   // ContentClient 单例
+           -&gt; ContentClient::GetDataResourceBytes(id)</code></pre>
+<p>
+默认的 <code>content::ContentClient</code> 实现里，<code>GetDataResourceBytes</code> 直接返回
+<code>nullptr</code>，于是 <code>GetDataResourceString</code> 返回空字符串 —— UA 样式表为空。
+</p>
+<blockquote>
+对比 content_shell：它用的是 <code>ShellContentClient</code>，把
+<code>GetDataResourceBytes/GetDataResourceString/GetNativeImageNamed</code> 覆写为
+<code>ui::ResourceBundle::GetSharedInstance().LoadDataResource*</code>。
+我们用的是默认 <code>ContentClient</code>，所以资源全空。
+</blockquote>
+
+<h3>2.5 修复一：补齐资源（含 UA 样式表）</h3>
+<p>两件事：</p>
+<ol>
+<li>新增 <code>VeloContentClient</code>，从 <code>ui::ResourceBundle</code> 取资源；由
+<code>VeloMainDelegate::CreateContentClient()</code> 返回它。</li>
+<li>打包并加载资源包：<code>repack("velo_pak")</code> 合并
+<code>blink_resources.pak / content_resources.pak / net_resources.pak / ui_resources_*.pak</code> 等，
+随 APK 以 <code>assets/velo.pak</code> 打包（<code>disable_compression = true</code>），
+在 <code>VeloMainDelegate::PreSandboxStartup()</code> 里
+<code>ui::ResourceBundle::InitSharedInstanceWithPakFileRegion(...)</code> 加载。</li>
+</ol>
+<p>修复后布局变为：</p>
+<pre><code>"divRect": { "x": 0, "y": 0, "w": 400, "h": 400 },
+"divDisplay": "block"</code></pre>
+<p><span class="ok">绿块与文字正常渲染。</span></p>
+
+<h3>2.6 新现象：还要手动刷新一次才出现</h3>
+<p>
+修复资源后，页面首次打开仍是白屏，但在 <code>chrome://inspect</code> 里点一次「刷新」就出来了。
+这说明<b>首帧被丢弃</b>：静态页面只画一次，那一次错过了就一直是白的。
+</p>
+<p>根因是时序：</p>
+<pre><code>Java onSuccess
+  -&gt; native createWebContents()
+       -&gt; Java onWebContentsReady()  // 创建 ContentView，并把
+                                     // setCurrentWebContents + updateVisibility
+                                     // 延迟到下一轮 UI（因为要等 layout 拿到尺寸）
+  -&gt; 立刻 LoadURL()                   // ← 此时视图/合成器还没挂好！首帧丢失</code></pre>
+<p>
+手动刷新触发了一次新的导航，此时视图已就绪，于是画出来了。
+</p>
+
+<h3>2.7 修复二：把 LoadURL 放到视图可见之后</h3>
+<p>
+Java 在 <code>setCurrentWebContents</code> + <code>updateWebContentsVisibility(VISIBLE)</code>
+完成之后，再回调 native 的 <code>loadStartUrl()</code> 发起导航：
+</p>
+<pre><code>mContentViewRenderView.post(() -&gt; {
+    mContentViewRenderView.setCurrentWebContents(webContents);
+    webContents.updateWebContentsVisibility(Visibility.VISIBLE);
+    VeloActivityJni.get().loadStartUrl(VeloActivity.this);  // 现在才导航
+});</code></pre>
+<p><span class="ok">首次打开即渲染，无需手动刷新。</span></p>
+
+<hr>
+
+<h2>3. 根因总结</h2>
+<table>
+<thead><tr><th>#</th><th>现象</th><th>根因</th><th>修复</th></tr></thead>
+<tbody>
+<tr>
+<td>①</td>
+<td>纯白、无文字无图形，<code>div</code> 变 inline 宽 0</td>
+<td>默认 <code>ContentClient</code> 不提供 data resources → UA 样式表（html.css）为空 → 布局崩坏</td>
+<td>新增 <code>VeloContentClient</code> 从 <code>ResourceBundle</code> 取资源；打包并加载 <code>velo.pak</code></td>
+</tr>
+<tr>
+<td>②</td>
+<td>修复资源后仍需手动刷新才显示</td>
+<td><code>LoadURL</code> 早于视图/合成器挂载，首帧被丢弃；静态页不重绘</td>
+<td>视图可见后再触发 <code>LoadURL</code></td>
+</tr>
+</tbody>
+</table>
+
+<h2>4. 涉及的关键类 / 文件</h2>
+<table>
+<thead><tr><th>文件</th><th>作用</th></tr></thead>
+<tbody>
+<tr><td><code>velo/android/velo_main_delegate.{h,cc}</code></td><td>ContentMainDelegate；<code>CreateContentClient</code> 返回 VeloContentClient；<code>PreSandboxStartup</code> 加载 pak</td></tr>
+<tr><td><code>velo/android/velo_content_client.{h,cc}</code></td><td>从 <code>ui::ResourceBundle</code> 提供 data resources（修复 ①）</td></tr>
+<tr><td><code>velo/android/velo_browser_main_parts.{h,cc}</code></td><td>BrowserMainParts；创建 BrowserContext / WebContents；启动 DevTools</td></tr>
+<tr><td><code>velo/android/velo_browser_context.{h,cc}</code></td><td>最小 BrowserContext</td></tr>
+<tr><td><code>velo/android/velo_content_browser_client.{h,cc}</code></td><td>CreateBrowserMainParts / CreateDevToolsManagerDelegate</td></tr>
+<tr><td><code>velo/android/velo_devtools_manager_delegate.{h,cc}</code></td><td>最小 DevTools 服务端（abstract unix socket）</td></tr>
+<tr><td><code>velo/android/velo_content.cc</code></td><td>JNI：创建 WebContents、视图就绪后再 <code>loadStartUrl</code></td></tr>
+<tr><td><code>velo/BUILD.gn</code></td><td><code>repack("velo_pak")</code> + <code>android_assets("velo_assets")</code></td></tr>
+<tr><td><code>velo/android/java/.../VeloActivity.java</code></td><td>三件套挂载；延迟 <code>setCurrentWebContents</code> + 就绪后触发导航（修复 ②）</td></tr>
+</tbody>
+</table>
+
+<h2>5. 方法论与经验</h2>
+<ol>
+<li><strong>先分层排除，再看内容。</strong>先确认进程/导航/网络/GPU/帧都正常，再怀疑渲染内容，避免在错误层面空转。</li>
+<li><strong>截图抓不到不等于没渲染。</strong>Surface 的 <code>eSkipScreenshot</code> 让 adb 截图失真；DevTools 的 DOM 数据才是可靠事实。</li>
+<li><strong>用「DOM + 计算样式」定位布局根因。</strong><code>div display:inline / width 0</code> 一句话就锁定了"UA 样式表缺失"，比盲猜快得多。</li>
+<li><strong>顺着调用栈找资源来源。</strong><code>CSSDefaultStyleSheets → UncompressResourceAsASCIIString → ContentClient</code>，最终落在"默认实现返回 null"。</li>
+<li><strong>对照官方最小 embedder。</strong>很多缺项（ContentClient、pak、GlobalDescriptors）content_shell 都实现了，抄它最快。</li>
+<li><strong>区分「没渲染」与「首帧丢失」。</strong>刷新后才出现 = 时序问题，不是渲染能力问题。</li>
+<li><strong>DevTools 是嵌入器开发的必备工具。</strong>接上 <code>chrome://inspect</code> 后，DOM/Console/Layers 全部可观测，排查效率质变。</li>
+</ol>
+
+<h2>6. 当前状态</h2>
+<p>
+页面已切换为 <code>https://www.baidu.com/</code>，真机上可正常加载并渲染
+（导航 <code>committed=1 error=0</code>）。遗留小项：<code>Page.captureScreenshot</code>
+在本 embedder 里仍不可用，属于 DevTools 截图路径未接，不影响实际显示。
+</p>
+
+<blockquote>
+下一步：把这些修复与 DevTools 接线按 <code>fix:</code> / <code>feat:</code> 规范提交；然后回到阶段 2（JNI 与线程模型）。
+</blockquote>
+
+</body>
+</html>
