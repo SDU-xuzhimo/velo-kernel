@@ -5,6 +5,7 @@
 #include "velo/android/velo_content_browser_client.h"
 
 #include "velo/android/velo_browser_main_parts.h"
+#include "velo/android/velo_devtools_manager_delegate.h"
 
 namespace velo {
 
@@ -26,6 +27,11 @@ VeloContentBrowserClient::CreateBrowserMainParts(
 // static
 VeloBrowserMainParts* VeloContentBrowserClient::GetBrowserMainParts() {
   return g_browser_main_parts;
+}
+
+std::unique_ptr<content::DevToolsManagerDelegate>
+VeloContentBrowserClient::CreateDevToolsManagerDelegate() {
+  return std::make_unique<VeloDevToolsManagerDelegate>();
 }
 
 }  // namespace velo

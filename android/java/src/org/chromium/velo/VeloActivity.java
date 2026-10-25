@@ -47,7 +47,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        Log.i(TAG, "VeloActivity.onCreate");
+        Log.i(TAG, "[velo.chromium] VeloActivity.onCreate");
 
         if (!CommandLine.isInitialized()) {
             ((VeloApplication) getApplication()).initCommandLine();
@@ -68,7 +68,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                         ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(layout);
 
-        Log.i(TAG, "[velo] starting browser process...");
+        Log.i(TAG, "[velo.chromium] starting browser process...");
         BrowserStartupController.getInstance()
                 .startBrowserProcessesAsync(
                         LibraryProcessType.PROCESS_BROWSER,
@@ -80,17 +80,17 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                             @Override
                             public void onSuccess(
                                     BrowserStartupController.StartupMetrics metrics) {
-                                Log.i(TAG, "[velo] browser process started");
+                                Log.i(TAG, "[velo.chromium] browser process started");
                                 mBrowserStarted = true;
                                 mRuntime = new VeloRuntime(VeloActivity.this);
-                                appendStatus("[velo] browser started; creating WebContents...");
+                                appendStatus("[velo.chromium] browser started; creating WebContents...");
                                 VeloActivityJni.get().createWebContents(VeloActivity.this);
                             }
 
                             @Override
                             public void onFailure() {
-                                Log.e(TAG, "[velo] browser startup FAILED");
-                                appendStatus("[velo] browser startup FAILED");
+                                Log.e(TAG, "[velo.chromium] browser startup FAILED");
+                                appendStatus("[velo.chromium] browser startup FAILED");
                             }
                         });
     }
@@ -98,7 +98,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     /** Called from native once a WebContents exists; runs on the UI thread. */
     @CalledByNative
     private void onWebContentsReady(WebContents webContents) {
-        Log.i(TAG, "[velo] onWebContentsReady");
+        Log.i(TAG, "[velo.chromium] onWebContentsReady");
 
         IntentRequestTracker intentRequestTracker =
                 IntentRequestTracker.createFromActivity(this);
@@ -130,13 +130,23 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         setContentView(root);
         contentView.requestFocus();
 
-        mContentViewRenderView.setCurrentWebContents(webContents);
-        webContents.updateWebContentsVisibility(Visibility.VISIBLE);
+        // setCurrentWebContents() sizes the WebContents with the render view's
+        // current width/height. Right after setContentView() the first layout has
+        // not run yet, so those are 0 and the page would get a 0x0 viewport.
+        // Defer to the next UI turn so the page is laid out at the real size.
+        mContentViewRenderView.post(
+                () -> {
+                    mContentViewRenderView.setCurrentWebContents(webContents);
+                    webContents.updateWebContentsVisibility(Visibility.VISIBLE);
+                    // Only start navigating once the view is attached and
+                    // visible; starting earlier drops the first paint.
+                    VeloActivityJni.get().loadStartUrl(VeloActivity.this);
+                });
     }
 
     @Override
     public void onEvent(final String type, final String payload) {
-        Log.i(TAG, "event: " + type + " " + payload);
+        Log.i(TAG, "[velo.chromium] event: " + type + " " + payload);
     }
 
     @Override
@@ -158,5 +168,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     @NativeMethods
     interface Natives {
         void createWebContents(VeloActivity activity);
+
+        void loadStartUrl(VeloActivity activity);
     }
 }

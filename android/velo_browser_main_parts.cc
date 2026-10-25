@@ -9,6 +9,7 @@
 #include "base/logging.h"
 #include "content/public/browser/web_contents.h"
 #include "velo/android/velo_browser_context.h"
+#include "velo/android/velo_devtools_manager_delegate.h"
 
 namespace velo {
 
@@ -16,7 +17,8 @@ VeloBrowserMainParts::VeloBrowserMainParts() = default;
 VeloBrowserMainParts::~VeloBrowserMainParts() = default;
 
 int VeloBrowserMainParts::PreMainMessageLoopRun() {
-  LOG(INFO) << "[velo] BrowserMainParts::PreMainMessageLoopRun";
+  LOG(INFO) << "[velo.chromium] BrowserMainParts::PreMainMessageLoopRun";
+  StartVeloDevToolsServer(GetBrowserContext());
   return 0;
 }
 
@@ -31,7 +33,7 @@ content::WebContents* VeloBrowserMainParts::GetOrCreateWebContents() {
   if (!web_contents_) {
     content::WebContents::CreateParams params(GetBrowserContext());
     web_contents_ = content::WebContents::Create(params);
-    LOG(INFO) << "[velo] WebContents created";
+    LOG(INFO) << "[velo.chromium] WebContents created";
   }
   return web_contents_.get();
 }

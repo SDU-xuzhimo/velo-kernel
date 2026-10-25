@@ -4,6 +4,8 @@
 
 import("//build/config/android/rules.gni")
 import("//third_party/jni_zero/jni_zero.gni")
+import("//tools/grit/grit_rule.gni")
+import("//tools/grit/repack.gni")
 
 # Generates gen/jni_headers/velo/velo_jni/VeloRuntime_jni.h from the Java file.
 generate_jni("velo_jni") {
@@ -39,6 +41,8 @@ source_set("velo_native") {
     "android/velo_browser_main_parts.cc",
     "android/velo_content.cc",
     "android/velo_content_browser_client.cc",
+    "android/velo_content_client.cc",
+    "android/velo_devtools_manager_delegate.cc",
     "android/velo_jni.cc",
     "android/velo_main_delegate.cc",
   ]
@@ -55,6 +59,7 @@ source_set("velo_native") {
     "//content/public/gpu",
     "//content/public/renderer",
     "//content/public/utility",
+    "//net",
     "//services/network:network_service",
     "//third_party/jni_zero",
     "//url",
@@ -85,11 +90,44 @@ shared_library_with_jni("libvelo") {
   add_stubs_for_missing_jni = true
 }
 
+# Resource paks needed by Blink (UA stylesheet lives in blink_resources.pak) and
+# by content/net/ui. Without a loaded ResourceBundle the UA stylesheet is empty,
+# so e.g. <div> falls back to display:inline and pages render blank.
+repack("velo_pak") {
+  sources = [
+    "$root_gen_dir/content/content_resources.pak",
+    "$root_gen_dir/net/net_resources.pak",
+    "$root_gen_dir/third_party/blink/public/resources/blink_resources.pak",
+    "$root_gen_dir/third_party/blink/public/resources/blink_scaled_resources_100_percent.pak",
+    "$root_gen_dir/third_party/blink/public/strings/blink_strings_en-US.pak",
+    "$root_gen_dir/ui/resources/ui_resources_100_percent.pak",
+    "$root_gen_dir/ui/strings/app_locale_settings_en-US.pak",
+    "$root_gen_dir/ui/strings/ui_strings_en-US.pak",
+  ]
+  deps = [
+    "//content:content_resources",
+    "//net:net_resources",
+    "//third_party/blink/public:resources",
+    "//third_party/blink/public:scaled_resources_100_percent",
+    "//third_party/blink/public/strings",
+    "//ui/resources",
+    "//ui/strings",
+  ]
+  output = "$root_out_dir/velo.pak"
+}
+
+android_assets("velo_assets") {
+  sources = [ "$root_out_dir/velo.pak" ]
+  deps = [ ":velo_pak" ]
+  disable_compression = true
+}
+
 android_apk("velo_apk") {
   apk_name = "Velo"
   android_manifest = "android/AndroidManifest.xml"
   deps = [
     ":velo_java",
+    ":velo_assets",
     "//gin:v8_snapshot_assets",
     "//third_party/icu:icu_assets",
   ]

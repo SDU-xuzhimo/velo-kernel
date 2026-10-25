@@ -19,6 +19,7 @@
 
         <activity
             android:name="org.chromium.velo.VeloActivity"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

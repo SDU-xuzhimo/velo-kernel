@@ -16,6 +16,7 @@
 namespace velo {
 
 class VeloContentBrowserClient;
+class VeloContentClient;
 
 // Minimal ContentMainDelegate for Velo. Mirrors content_shell's delegate but
 // keeps only what is needed to boot the Content browser process.
@@ -30,9 +31,14 @@ class VeloMainDelegate : public content::ContentMainDelegate {
   std::variant<int, content::MainFunctionParams> RunProcess(
       const std::string& process_type,
       content::MainFunctionParams main_function_params) override;
+  void PreSandboxStartup() override;
+  content::ContentClient* CreateContentClient() override;
   content::ContentBrowserClient* CreateContentBrowserClient() override;
 
  private:
+  static void InitializeResourceBundle();
+
+  std::unique_ptr<VeloContentClient> content_client_;
   std::unique_ptr<VeloContentBrowserClient> browser_client_;
 };
 
