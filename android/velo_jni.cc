@@ -62,8 +62,6 @@ class VeloBridge : public EventSink {
 
   VeloRuntime* runtime() { return runtime_.get(); }
 
-  base::WeakPtr<VeloBridge> AsWeakPtr() { return weak_factory_.GetWeakPtr(); }
-
   // EventSink 实现：可能从任意线程被调用。
   void OnEvent(const std::string& type, const std::string& payload) override {
     const base::PlatformThreadId source_thread =
@@ -153,9 +151,13 @@ static void JNI_VeloRuntime_PostEventFromBackground(
     const JavaRef<jstring>& payload) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_PostEventFromBackground");
   VeloBridge* bridge = FromHandle(handle);
+  // 注意：这里不能用 UI 所属的 WeakPtr。WeakReference 的序列检查会在任务
+  // 第一次被 IsValid() 时绑定到执行线程，若把 UI 的 WeakPtr 放进线程池任务，
+  // 会被绑定到池线程，随后 UI 任务检查就会 DCHECK。调试路径假设 runtime
+  // 生命周期长于这个短任务，故用 Unretained；生产事件源应先投回 UI。
   base::ThreadPool::PostTask(
       FROM_HERE, base::BindOnce(&VeloBridge::DispatchFromBackground,
-                                bridge->AsWeakPtr(),
+                                base::Unretained(bridge),
                                 ConvertJavaStringToUTF8(env, type),
                                 ConvertJavaStringToUTF8(env, payload)));
 }

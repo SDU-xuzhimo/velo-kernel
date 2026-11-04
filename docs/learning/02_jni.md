@@ -189,3 +189,12 @@ Velo: [velo.chromium] event: debug.background posted-off-ui
 - 诊断通道（WebUI）以后走 Mojo，与 EventDispatcher 并行存在。
 
 下一步：**阶段 3 网络栈**（NetworkService / URLLoader / WebSocket），事件会第一次真正从网络线程产生，正好检验本阶段的线程契约。
+
+## 10. 踩坑：WeakPtr 不能跨序列绑定（真机验证时发现）
+
+首次真机运行直接崩溃：`DCHECK failed: checker.CalledOnValidSequence`。
+
+- `WeakReference::Flag::IsValid()` 带序列检查（`base/memory/weak_ptr.cc:36`），并在**第一次 `IsValid()`** 时把 checker 绑定到当时的序列。
+- 把 UI 所属的 WeakPtr 绑进 `ThreadPool` 任务后，任务在线程池被选中时会先走 `IsCancelled()` → `IsValid()`，于是 checker 被绑到了池线程；随后 UI 任务再检查就序列不匹配。
+- 修复：**线程池任务不携带 UI 的 WeakPtr**。调试探针用 `base::Unretained(bridge)`；UI 投递仍用 `weak_factory_.GetWeakPtr()`（在 UI 上检查）。
+- 规则：**WeakPtr 只在它所属的序列上解引用**；跨线程只允许"把任务投递到目标序列"，不要在非所属序列上执行携带该 WeakPtr 的任务。
