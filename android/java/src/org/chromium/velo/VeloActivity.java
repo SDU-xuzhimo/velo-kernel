@@ -83,6 +83,10 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                                 Log.i(TAG, "[velo.chromium] browser process started");
                                 mBrowserStarted = true;
                                 mRuntime = new VeloRuntime(VeloActivity.this);
+                                mRuntime.start();
+                                // 阶段 2 验证：从后台线程发一个事件，确认回调被切回 UI 线程。
+                                mRuntime.simulateBackgroundEvent(
+                                        "debug.background", "posted-off-ui");
                                 appendStatus("[velo.chromium] browser started; creating WebContents...");
                                 VeloActivityJni.get().createWebContents(VeloActivity.this);
                             }
@@ -152,6 +156,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     @Override
     protected void onDestroy() {
         if (mRuntime != null) {
+            mRuntime.stop();
             mRuntime.destroy();
             mRuntime = null;
         }
