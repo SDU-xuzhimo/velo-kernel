@@ -45,6 +45,7 @@ source_set("velo_native") {
     "android/velo_devtools_manager_delegate.cc",
     "android/velo_jni.cc",
     "android/velo_main_delegate.cc",
+    "android/velo_network_service.cc",
   ]
   deps = [
     ":velo_jni",
@@ -61,6 +62,8 @@ source_set("velo_native") {
     "//content/public/utility",
     "//net",
     "//services/network:network_service",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
     "//third_party/jni_zero",
     "//url",
     "//velo/core:core",

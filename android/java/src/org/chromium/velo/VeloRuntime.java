@@ -4,6 +4,8 @@
 
 package org.chromium.velo;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 import org.jni_zero.CalledByNative;
 import org.jni_zero.JNINamespace;
 import org.jni_zero.NativeMethods;
@@ -24,6 +26,7 @@ public class VeloRuntime {
 
     private long mNativeVeloRuntime;
     private final EventListener mListener;
+    private final AtomicInteger mNextRequestId = new AtomicInteger(1);
 
     public VeloRuntime(EventListener listener) {
         mListener = listener;
@@ -41,6 +44,15 @@ public class VeloRuntime {
     /** Round-trips a string through the C++ core. Returns e.g. "pong:<message>". */
     public String ping(String message) {
         return VeloRuntimeJni.get().ping(mNativeVeloRuntime, message);
+    }
+
+    /**
+     * 发起一次应用级 HTTP GET，返回用于关联 "net.http.response" 事件的 request id。
+     */
+    public int fetch(String url) {
+        int requestId = mNextRequestId.getAndIncrement();
+        VeloRuntimeJni.get().fetch(mNativeVeloRuntime, requestId, url);
+        return requestId;
     }
 
     /** 仅用于阶段 2 验证：从后台线程触发一次事件，确认回调被切回 UI 线程。 */
@@ -71,6 +83,8 @@ public class VeloRuntime {
         void stop(long handle);
 
         String ping(long handle, String message);
+
+        void fetch(long handle, int requestId, String url);
 
         void postEventFromBackground(long handle, String type, String payload);
 
