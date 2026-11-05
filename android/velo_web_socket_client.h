@@ -1,0 +1,103 @@
+// Copyright 2026 The Velo Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+#ifndef VELO_ANDROID_VELO_WEB_SOCKET_CLIENT_H_
+#define VELO_ANDROID_VELO_WEB_SOCKET_CLIENT_H_
+
+#include <cstdint>
+#include <deque>
+#include <string>
+#include <vector>
+
+#include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
+#include "base/sequence_checker.h"
+#include "base/values.h"
+#include "mojo/public/cpp/bindings/pending_receiver.h"
+#include "mojo/public/cpp/bindings/pending_remote.h"
+#include "mojo/public/cpp/bindings/receiver.h"
+#include "mojo/public/cpp/bindings/remote.h"
+#include "mojo/public/cpp/system/data_pipe.h"
+#include "mojo/public/cpp/system/simple_watcher.h"
+#include "services/network/public/mojom/websocket.mojom.h"
+#include "url/gurl.h"
+
+namespace network::mojom {
+class NetworkContext;
+}  // namespace network::mojom
+
+namespace velo {
+
+class EventDispatcher;
+
+// 阶段 3.2：browser 进程内的最小 WebSocket 客户端（文本消息）。
+// 握手/收发走 network::mojom::WebSocket + Mojo data pipe；状态与消息通过
+// EventDispatcher 以 net.ws.state / net.ws.message 事件送回 UI。
+class VeloWebSocketClient : public network::mojom::WebSocketHandshakeClient,
+                            public network::mojom::WebSocketClient {
+ public:
+  VeloWebSocketClient(EventDispatcher* dispatcher, int connection_id);
+  VeloWebSocketClient(const VeloWebSocketClient&) = delete;
+  VeloWebSocketClient& operator=(const VeloWebSocketClient&) = delete;
+  ~VeloWebSocketClient() override;
+
+  void Connect(network::mojom::NetworkContext* network_context, const GURL& url);
+  void SendText(const std::string& text);
+
+ private:
+  // network::mojom::WebSocketHandshakeClient:
+  void OnOpeningHandshakeStarted(
+      network::mojom::WebSocketHandshakeRequestPtr request) override;
+  void OnFailure(const std::string& message,
+                 int net_error,
+                 int response_code) override;
+  void OnConnectionEstablished(
+      mojo::PendingRemote<network::mojom::WebSocket> socket,
+      mojo::PendingReceiver<network::mojom::WebSocketClient> client_receiver,
+      network::mojom::WebSocketHandshakeResponsePtr response,
+      mojo::ScopedDataPipeConsumerHandle readable,
+      mojo::ScopedDataPipeProducerHandle writable) override;
+
+  // network::mojom::WebSocketClient:
+  void OnDataFrame(bool finish,
+                   network::mojom::WebSocketMessageType type,
+                   uint64_t data_len) override;
+  void OnDropChannel(bool was_clean,
+                     uint16_t code,
+                     const std::string& reason) override;
+  void OnClosingHandshake() override;
+
+  void ReadFromDataPipe(MojoResult result,
+                        const mojo::HandleSignalsState& state);
+  void CompleteMessage();
+  void FlushPendingWrites();
+  void SendNow(const std::string& text);
+  void DispatchState(const std::string& state);
+  void DispatchMessage(const std::string& text);
+  void DispatchJson(const std::string& type, base::Value::Dict payload);
+
+  raw_ptr<EventDispatcher> dispatcher_;
+  const int connection_id_;
+  bool open_ = false;
+
+  std::vector<uint8_t> read_buffer_;
+  size_t read_index_ = 0;
+  bool read_finished_ = false;
+  std::deque<std::string> pending_writes_;
+
+  mojo::Receiver<network::mojom::WebSocketHandshakeClient> handshake_receiver_{
+      this};
+  mojo::Receiver<network::mojom::WebSocketClient> client_receiver_{this};
+  mojo::Remote<network::mojom::WebSocket> websocket_;
+  mojo::ScopedDataPipeConsumerHandle readable_;
+  mojo::ScopedDataPipeProducerHandle writable_;
+  mojo::SimpleWatcher readable_watcher_;
+
+  SEQUENCE_CHECKER(sequence_checker_);
+  base::WeakPtrFactory<VeloWebSocketClient> weak_factory_{this};
+};
+
+}  // namespace velo
+
+#endif  // VELO_ANDROID_VELO_WEB_SOCKET_CLIENT_H_

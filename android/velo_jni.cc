@@ -159,6 +159,25 @@ static void JNI_VeloRuntime_Fetch(JNIEnv* env,
       request_id, ConvertJavaStringToUTF8(env, url));
 }
 
+// 阶段 3.2：建立 WebSocket 连接；状态/消息以 net.ws.* 事件回到 Java。
+static void JNI_VeloRuntime_ConnectWebSocket(JNIEnv* env,
+                                             jlong handle,
+                                             jint connection_id,
+                                             const JavaRef<jstring>& url) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_ConnectWebSocket");
+  FromHandle(handle)->network_service()->ConnectWebSocket(
+      connection_id, ConvertJavaStringToUTF8(env, url));
+}
+
+static void JNI_VeloRuntime_SendWebSocketText(JNIEnv* env,
+                                              jlong handle,
+                                              jint connection_id,
+                                              const JavaRef<jstring>& text) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_SendWebSocketText");
+  FromHandle(handle)->network_service()->SendWebSocketText(
+      connection_id, ConvertJavaStringToUTF8(env, text));
+}
+
 // 仅用于阶段 2 验证：把事件投递到线程池，模拟非 UI 线程的事件来源。
 static void JNI_VeloRuntime_PostEventFromBackground(
     JNIEnv* env,

@@ -46,6 +46,7 @@ source_set("velo_native") {
     "android/velo_jni.cc",
     "android/velo_main_delegate.cc",
     "android/velo_network_service.cc",
+    "android/velo_web_socket_client.cc",
   ]
   deps = [
     ":velo_jni",
@@ -60,6 +61,8 @@ source_set("velo_native") {
     "//content/public/gpu",
     "//content/public/renderer",
     "//content/public/utility",
+    "//mojo/public/cpp/bindings",
+    "//mojo/public/cpp/system",
     "//net",
     "//services/network:network_service",
     "//services/network/public/cpp",

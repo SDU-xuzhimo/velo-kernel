@@ -17,11 +17,13 @@
 #include "net/http/http_response_headers.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
 #include "services/network/public/cpp/resource_request.h"
+#include "services/network/public/mojom/network_context.mojom.h"
 #include "services/network/public/mojom/url_response_head.mojom.h"
 #include "url/gurl.h"
 #include "velo/android/velo_browser_context.h"
 #include "velo/android/velo_browser_main_parts.h"
 #include "velo/android/velo_content_browser_client.h"
+#include "velo/android/velo_web_socket_client.h"
 #include "velo/core/event_dispatcher.h"
 
 namespace velo {
@@ -135,6 +137,49 @@ void VeloNetworkService::DispatchResponse(int request_id,
   std::string json;
   base::JSONWriter::Write(payload, &json);
   dispatcher_->Dispatch("net.http.response", json);
+}
+
+network::mojom::NetworkContext* VeloNetworkService::GetNetworkContext() {
+  VeloBrowserMainParts* parts = VeloContentBrowserClient::GetBrowserMainParts();
+  if (!parts) {
+    return nullptr;
+  }
+  content::BrowserContext* context = parts->GetBrowserContext();
+  if (!context) {
+    return nullptr;
+  }
+  content::StoragePartition* partition = context->GetDefaultStoragePartition();
+  if (!partition) {
+    return nullptr;
+  }
+  return partition->GetNetworkContext();
+}
+
+void VeloNetworkService::ConnectWebSocket(int connection_id,
+                                          const std::string& url) {
+  network::mojom::NetworkContext* context = GetNetworkContext();
+  if (!context) {
+    base::Value::Dict payload;
+    payload.Set("connection_id", connection_id);
+    payload.Set("state", "error");
+    std::string json;
+    base::JSONWriter::Write(payload, &json);
+    dispatcher_->Dispatch("net.ws.state", json);
+    return;
+  }
+
+  auto client = std::make_unique<VeloWebSocketClient>(dispatcher_, connection_id);
+  VeloWebSocketClient* client_ptr = client.get();
+  websockets_[connection_id] = std::move(client);
+  client_ptr->Connect(context, GURL(url));
+}
+
+void VeloNetworkService::SendWebSocketText(int connection_id,
+                                           const std::string& text) {
+  auto it = websockets_.find(connection_id);
+  if (it != websockets_.end()) {
+    it->second->SendText(text);
+  }
 }
 
 }  // namespace velo

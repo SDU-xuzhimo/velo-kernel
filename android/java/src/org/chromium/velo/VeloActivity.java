@@ -91,6 +91,12 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                                 int requestId =
                                         mRuntime.fetch("https://www.baidu.com/robots.txt");
                                 Log.i(TAG, "[velo.chromium] fetch request_id=" + requestId);
+                                // 阶段 3.2：连接 WebSocket echo 并发送一条消息。
+                                int wsId =
+                                        mRuntime.connectWebSocket(
+                                                "wss://ws.postman-echo.com/raw");
+                                mRuntime.sendWebSocketText(wsId, "hello from velo");
+                                Log.i(TAG, "[velo.chromium] ws connection_id=" + wsId);
                                 appendStatus("[velo.chromium] browser started; creating WebContents...");
                                 VeloActivityJni.get().createWebContents(VeloActivity.this);
                             }
