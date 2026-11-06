@@ -33,8 +33,10 @@ public class VeloApplication extends Application {
                         isBrowserProcess
                                 ? LibraryProcessType.PROCESS_BROWSER
                                 : LibraryProcessType.PROCESS_CHILD);
+        // 所有进程都要设置，否则子进程里任何 PathService 访问都会触发
+        // "setDataDirectorySuffix must be called first" 断言。
+        PathUtils.setPrivateDataDirectorySuffix(PRIVATE_DATA_DIRECTORY_SUFFIX);
         if (isBrowserProcess) {
-            PathUtils.setPrivateDataDirectorySuffix(PRIVATE_DATA_DIRECTORY_SUFFIX);
             ApplicationStatus.initialize(this);
         }
     }
