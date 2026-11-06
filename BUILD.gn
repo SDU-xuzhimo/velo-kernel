@@ -45,6 +45,8 @@ source_set("velo_native") {
     "android/velo_devtools_manager_delegate.cc",
     "android/velo_jni.cc",
     "android/velo_main_delegate.cc",
+    "android/velo_network_service.cc",
+    "android/velo_web_socket_client.cc",
   ]
   deps = [
     ":velo_jni",
@@ -59,8 +61,12 @@ source_set("velo_native") {
     "//content/public/gpu",
     "//content/public/renderer",
     "//content/public/utility",
+    "//mojo/public/cpp/bindings",
+    "//mojo/public/cpp/system",
     "//net",
     "//services/network:network_service",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
     "//third_party/jni_zero",
     "//url",
     "//velo/core:core",
@@ -93,27 +99,68 @@ shared_library_with_jni("libvelo") {
 # Resource paks needed by Blink (UA stylesheet lives in blink_resources.pak) and
 # by content/net/ui. Without a loaded ResourceBundle the UA stylesheet is empty,
 # so e.g. <div> falls back to display:inline and pages render blank.
+# 数据 pak：只放非字符串资源（UA 样式表、图片、HTML 等）。
+# 字符串资源由下面的 velo_locales 单独生成。
 repack("velo_pak") {
   sources = [
     "$root_gen_dir/content/content_resources.pak",
     "$root_gen_dir/net/net_resources.pak",
     "$root_gen_dir/third_party/blink/public/resources/blink_resources.pak",
     "$root_gen_dir/third_party/blink/public/resources/blink_scaled_resources_100_percent.pak",
-    "$root_gen_dir/third_party/blink/public/strings/blink_strings_en-US.pak",
     "$root_gen_dir/ui/resources/ui_resources_100_percent.pak",
-    "$root_gen_dir/ui/strings/app_locale_settings_en-US.pak",
-    "$root_gen_dir/ui/strings/ui_strings_en-US.pak",
   ]
   deps = [
     "//content:content_resources",
     "//net:net_resources",
     "//third_party/blink/public:resources",
     "//third_party/blink/public:scaled_resources_100_percent",
-    "//third_party/blink/public/strings",
     "//ui/resources",
-    "//ui/strings",
   ]
   output = "$root_out_dir/velo.pak"
+}
+
+# 完整 locale pak：把浏览器/renderer 会用到的所有字符串 grd 合并成
+# <locale>.pak。运行时按设备语言选包，找不到则回退 en-US。
+repack_locales("velo_locales") {
+  input_locales = [
+    "en-US",
+    "zh-CN",
+    "zh-TW",
+  ]
+  output_locales = [
+    "en-US",
+    "zh-CN",
+    "zh-TW",
+  ]
+  source_patterns = [
+    "$root_gen_dir/components/strings/components_branded_strings_",
+    "$root_gen_dir/components/strings/components_locale_settings_",
+    "$root_gen_dir/components/strings/components_strings_",
+    "$root_gen_dir/components/strings/privacy_sandbox_strings_",
+    "$root_gen_dir/device/bluetooth/strings/bluetooth_strings_",
+    "$root_gen_dir/device/fido/strings/fido_strings_",
+    "$root_gen_dir/third_party/blink/public/strings/blink_strings_",
+    "$root_gen_dir/third_party/libaddressinput/address_input_strings_",
+    "$root_gen_dir/ui/strings/app_locale_settings_",
+    "$root_gen_dir/ui/strings/auto_image_annotation_strings_",
+    "$root_gen_dir/ui/strings/ax_strings_",
+    "$root_gen_dir/ui/strings/ui_strings_",
+  ]
+  deps = [
+    "//components/strings:components_branded_strings",
+    "//components/strings:components_locale_settings",
+    "//components/strings:components_strings",
+    "//components/strings:privacy_sandbox_strings",
+    "//device/bluetooth/strings",
+    "//device/fido/strings",
+    "//third_party/blink/public/strings",
+    "//third_party/libaddressinput:strings",
+    "//ui/strings:app_locale_settings",
+    "//ui/strings:auto_image_annotation_strings",
+    "//ui/strings:ax_strings",
+    "//ui/strings:ui_strings",
+  ]
+  output_dir = "$root_out_dir/velo/locales"
 }
 
 android_assets("velo_assets") {
@@ -122,12 +169,28 @@ android_assets("velo_assets") {
   disable_compression = true
 }
 
+android_assets("velo_locale_assets") {
+  disable_compression = true
+  renaming_sources = [
+    "$root_out_dir/velo/locales/en-US.pak",
+    "$root_out_dir/velo/locales/zh-CN.pak",
+    "$root_out_dir/velo/locales/zh-TW.pak",
+  ]
+  renaming_destinations = [
+    "velo-locales/en-US.pak",
+    "velo-locales/zh-CN.pak",
+    "velo-locales/zh-TW.pak",
+  ]
+  deps = [ ":velo_locales" ]
+}
+
 android_apk("velo_apk") {
   apk_name = "Velo"
   android_manifest = "android/AndroidManifest.xml"
   deps = [
     ":velo_java",
     ":velo_assets",
+    ":velo_locale_assets",
     "//gin:v8_snapshot_assets",
     "//third_party/icu:icu_assets",
   ]

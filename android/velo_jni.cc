@@ -23,6 +23,7 @@
 // Must come after all headers that specialize FromJniType() / ToJniType().
 #include "velo/velo_jni/VeloRuntime_jni.h"
 
+#include "velo/android/velo_network_service.h"
 #include "velo/core/velo_runtime.h"
 
 using base::android::AttachCurrentThread;
@@ -46,7 +47,9 @@ class VeloBridge : public EventSink {
              std::unique_ptr<VeloRuntime> runtime)
       : java_runtime_(env, java_runtime),
         runtime_(std::move(runtime)),
-        ui_task_runner_(content::GetUIThreadTaskRunner({})) {
+        ui_task_runner_(content::GetUIThreadTaskRunner({})),
+        network_service_(
+            std::make_unique<VeloNetworkService>(&runtime_->event_dispatcher())) {
     runtime_->event_dispatcher().SetSink(this);
   }
 
@@ -61,6 +64,7 @@ class VeloBridge : public EventSink {
   }
 
   VeloRuntime* runtime() { return runtime_.get(); }
+  VeloNetworkService* network_service() { return network_service_.get(); }
 
   // EventSink 实现：可能从任意线程被调用。
   void OnEvent(const std::string& type, const std::string& payload) override {
@@ -106,6 +110,8 @@ class VeloBridge : public EventSink {
   ScopedJavaGlobalRef<jobject> java_runtime_;
   std::unique_ptr<VeloRuntime> runtime_;
   scoped_refptr<base::SequencedTaskRunner> ui_task_runner_;
+  // 声明在 runtime_ 之后：析构时先于 runtime_ 销毁，保证 dispatcher_ 仍有效。
+  std::unique_ptr<VeloNetworkService> network_service_;
   // 必须是最后一个成员：析构时先失效，保证没有悬空回调。
   base::WeakPtrFactory<VeloBridge> weak_factory_{this};
 };
@@ -141,6 +147,35 @@ static ScopedJavaLocalRef<jstring> JNI_VeloRuntime_Ping(
   std::string reply =
       FromHandle(handle)->runtime()->Ping(ConvertJavaStringToUTF8(env, message));
   return ConvertUTF8ToJavaString(env, reply);
+}
+
+// 阶段 3.1：发起应用级 HTTP GET；结果以 "net.http.response" 事件回到 Java。
+static void JNI_VeloRuntime_Fetch(JNIEnv* env,
+                                  jlong handle,
+                                  jint request_id,
+                                  const JavaRef<jstring>& url) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_Fetch");
+  FromHandle(handle)->network_service()->Fetch(
+      request_id, ConvertJavaStringToUTF8(env, url));
+}
+
+// 阶段 3.2：建立 WebSocket 连接；状态/消息以 net.ws.* 事件回到 Java。
+static void JNI_VeloRuntime_ConnectWebSocket(JNIEnv* env,
+                                             jlong handle,
+                                             jint connection_id,
+                                             const JavaRef<jstring>& url) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_ConnectWebSocket");
+  FromHandle(handle)->network_service()->ConnectWebSocket(
+      connection_id, ConvertJavaStringToUTF8(env, url));
+}
+
+static void JNI_VeloRuntime_SendWebSocketText(JNIEnv* env,
+                                              jlong handle,
+                                              jint connection_id,
+                                              const JavaRef<jstring>& text) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_SendWebSocketText");
+  FromHandle(handle)->network_service()->SendWebSocketText(
+      connection_id, ConvertJavaStringToUTF8(env, text));
 }
 
 // 仅用于阶段 2 验证：把事件投递到线程池，模拟非 UI 线程的事件来源。

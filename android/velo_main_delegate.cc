@@ -8,11 +8,14 @@
 #include <utility>
 
 #include "base/android/apk_assets.h"
+#include "base/android/locale_utils.h"
 #include "base/check.h"
 #include "base/command_line.h"
 #include "base/files/file.h"
 #include "base/files/memory_mapped_file.h"
+#include "base/i18n/rtl.h"
 #include "base/logging.h"
+#include "base/strings/string_util.h"
 #include "content/public/browser/browser_main_runner.h"
 #include "content/public/common/content_switches.h"
 #include "ui/base/layout.h"
@@ -21,6 +24,28 @@
 #include "velo/android/velo_content_client.h"
 
 namespace velo {
+
+namespace {
+
+// 选择要加载的 locale pak。目前只打包 en-US / zh-CN / zh-TW，
+// 其它语言一律回退到 en-US，保证缺失时也不会崩溃。
+// 注意：这里不能用 l10n_util::GetApplicationLocale()——它会访问
+// PathService/DIR_ANDROID_APP_DATA，可能触发子进程的 PathUtils 断言。
+std::string PickLocale(const std::string& device_locale) {
+  if (base::StartsWith(device_locale, "zh-TW",
+                       base::CompareCase::INSENSITIVE_ASCII) ||
+      base::StartsWith(device_locale, "zh-HK",
+                       base::CompareCase::INSENSITIVE_ASCII)) {
+    return "zh-TW";
+  }
+  if (base::StartsWith(device_locale, "zh",
+                       base::CompareCase::INSENSITIVE_ASCII)) {
+    return "zh-CN";
+  }
+  return "en-US";
+}
+
+}  // namespace
 
 VeloMainDelegate::VeloMainDelegate() = default;
 VeloMainDelegate::~VeloMainDelegate() = default;
@@ -64,21 +89,34 @@ void VeloMainDelegate::PreSandboxStartup() {
 
 // static
 void VeloMainDelegate::InitializeResourceBundle() {
-  // Load the merged pak that carries Blink's UA stylesheet (html.css) plus
-  // content/net/ui resources. Without it the UA stylesheet is empty and pages
-  // lay out incorrectly (e.g. <div> becomes display:inline).
-  base::MemoryMappedFile::Region pak_region;
-  int pak_fd = base::android::OpenApkAsset("assets/velo.pak", &pak_region);
+  const std::string device_locale = base::android::GetDefaultLocaleString();
+  const std::string locale = PickLocale(device_locale);
+
+  // 1) locale pak：所有本地化字符串（blink/ui/ax/components...）。
+  //    它会被 ResourceBundle 当作 locale 字符串包。
+  const std::string locale_asset = "assets/velo-locales/" + locale + ".pak";
+  base::MemoryMappedFile::Region locale_region;
+  int locale_fd = base::android::OpenApkAsset(locale_asset, &locale_region);
   LOG(INFO) << "[velo.chromium] InitializeResourceBundle type="
             << base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
                    switches::kProcessType)
-            << " fd=" << pak_fd;
+            << " device_locale=" << device_locale << " locale=" << locale
+            << " fd=" << locale_fd;
+  CHECK_GE(locale_fd, 0) << "missing " << locale_asset;
+  base::File locale_file(locale_fd);
+  ui::ResourceBundle::InitSharedInstanceWithPakFileRegion(
+      locale_file.Duplicate(), locale_region);
+
+  // 2) 数据 pak：Blink 的 UA 样式表（html.css）、图片、HTML 等
+  //    非字符串资源。没有它 UA 样式表为空，页面会布局错乱。
+  base::MemoryMappedFile::Region pak_region;
+  int pak_fd = base::android::OpenApkAsset("assets/velo.pak", &pak_region);
   CHECK_GE(pak_fd, 0) << "assets/velo.pak is missing from the APK";
   base::File android_pak_file(pak_fd);
-  ui::ResourceBundle::InitSharedInstanceWithPakFileRegion(
-      android_pak_file.Duplicate(), pak_region);
   ui::ResourceBundle::GetSharedInstance().AddDataPackFromFileRegion(
       std::move(android_pak_file), pak_region, ui::k100Percent);
+
+  base::i18n::SetICUDefaultLocale(locale);
 }
 
 }  // namespace velo

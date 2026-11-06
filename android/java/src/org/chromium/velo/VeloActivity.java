@@ -87,6 +87,16 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                                 // 阶段 2 验证：从后台线程发一个事件，确认回调被切回 UI 线程。
                                 mRuntime.simulateBackgroundEvent(
                                         "debug.background", "posted-off-ui");
+                                // 阶段 3.1：应用级 HTTP 请求，结果通过事件回到 onEvent。
+                                int requestId =
+                                        mRuntime.fetch("https://www.baidu.com/robots.txt");
+                                Log.i(TAG, "[velo.chromium] fetch request_id=" + requestId);
+                                // 阶段 3.2：连接 WebSocket echo 并发送一条消息。
+                                int wsId =
+                                        mRuntime.connectWebSocket(
+                                                "wss://ws.postman-echo.com/raw");
+                                mRuntime.sendWebSocketText(wsId, "hello from velo");
+                                Log.i(TAG, "[velo.chromium] ws connection_id=" + wsId);
                                 appendStatus("[velo.chromium] browser started; creating WebContents...");
                                 VeloActivityJni.get().createWebContents(VeloActivity.this);
                             }
