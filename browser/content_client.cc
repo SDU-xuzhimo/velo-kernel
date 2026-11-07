@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/android/velo_content_client.h"
+#include "velo/browser/content_client.h"
 
 #include "base/memory/ref_counted_memory.h"
 #include "ui/base/resource/resource_bundle.h"

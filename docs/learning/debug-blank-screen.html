@@ -174,13 +174,13 @@ Java 在 <code>setCurrentWebContents</code> + <code>updateWebContentsVisibility(
 <table>
 <thead><tr><th>文件</th><th>作用</th></tr></thead>
 <tbody>
-<tr><td><code>velo/android/velo_main_delegate.{h,cc}</code></td><td>ContentMainDelegate；<code>CreateContentClient</code> 返回 VeloContentClient；<code>PreSandboxStartup</code> 加载 pak</td></tr>
-<tr><td><code>velo/android/velo_content_client.{h,cc}</code></td><td>从 <code>ui::ResourceBundle</code> 提供 data resources（修复 ①）</td></tr>
-<tr><td><code>velo/android/velo_browser_main_parts.{h,cc}</code></td><td>BrowserMainParts；创建 BrowserContext / WebContents；启动 DevTools</td></tr>
-<tr><td><code>velo/android/velo_browser_context.{h,cc}</code></td><td>最小 BrowserContext</td></tr>
-<tr><td><code>velo/android/velo_content_browser_client.{h,cc}</code></td><td>CreateBrowserMainParts / CreateDevToolsManagerDelegate</td></tr>
-<tr><td><code>velo/android/velo_devtools_manager_delegate.{h,cc}</code></td><td>最小 DevTools 服务端（abstract unix socket）</td></tr>
-<tr><td><code>velo/android/velo_content.cc</code></td><td>JNI：创建 WebContents、视图就绪后再 <code>loadStartUrl</code></td></tr>
+<tr><td><code>velo/browser/main_delegate.{h,cc}</code></td><td>ContentMainDelegate；<code>CreateContentClient</code> 返回 VeloContentClient；<code>PreSandboxStartup</code> 加载 pak</td></tr>
+<tr><td><code>velo/browser/content_client.{h,cc}</code></td><td>从 <code>ui::ResourceBundle</code> 提供 data resources（修复 ①）</td></tr>
+<tr><td><code>velo/browser/browser_main_parts.{h,cc}</code></td><td>BrowserMainParts；创建 BrowserContext / WebContents；启动 DevTools</td></tr>
+<tr><td><code>velo/browser/browser_context.{h,cc}</code></td><td>最小 BrowserContext</td></tr>
+<tr><td><code>velo/browser/content_browser_client.{h,cc}</code></td><td>CreateBrowserMainParts / CreateDevToolsManagerDelegate</td></tr>
+<tr><td><code>velo/browser/devtools_manager_delegate.{h,cc}</code></td><td>最小 DevTools 服务端（abstract unix socket）</td></tr>
+<tr><td><code>velo/browser/content.cc</code></td><td>JNI：创建 WebContents、视图就绪后再 <code>loadStartUrl</code></td></tr>
 <tr><td><code>velo/BUILD.gn</code></td><td><code>repack("velo_pak")</code> + <code>android_assets("velo_assets")</code></td></tr>
 <tr><td><code>velo/android/java/.../VeloActivity.java</code></td><td>三件套挂载；延迟 <code>setCurrentWebContents</code> + 就绪后触发导航（修复 ②）</td></tr>
 </tbody>

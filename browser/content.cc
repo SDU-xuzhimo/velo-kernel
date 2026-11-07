@@ -5,6 +5,7 @@
 #include <memory>
 #include <string>
 
+#include "base/android/jni_string.h"
 #include "base/logging.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_handle.h"
@@ -12,8 +13,8 @@
 #include "content/public/browser/web_contents_observer.h"
 #include "third_party/jni_zero/jni_zero.h"
 #include "url/gurl.h"
-#include "velo/android/velo_browser_main_parts.h"
-#include "velo/android/velo_content_browser_client.h"
+#include "velo/browser/browser_main_parts.h"
+#include "velo/browser/content_browser_client.h"
 
 // Must come after all headers that specialize FromJniType() / ToJniType().
 #include "velo/velo_jni/VeloActivity_jni.h"
@@ -54,14 +55,15 @@ static void JNI_VeloActivity_CreateWebContents(
 
   // Hand the Java WebContents wrapper to the Activity so it can build the
   // ContentView / ContentViewRenderView (the "three-piece" set). The Java side
-  // calls back into LoadStartUrl() once the view is attached and visible.
+  // calls back into LoadUrl() once the view is attached and visible.
   Java_VeloActivity_onWebContentsReady(env, activity,
                                        web_contents->GetJavaWebContents());
 }
 
-static void JNI_VeloActivity_LoadStartUrl(
+static void JNI_VeloActivity_LoadUrl(
     JNIEnv* env,
-    const jni_zero::JavaRef<jobject>& activity) {
+    const jni_zero::JavaRef<jobject>& activity,
+    const jni_zero::JavaRef<jstring>& url) {
   VeloBrowserMainParts* parts = VeloContentBrowserClient::GetBrowserMainParts();
   if (!parts) {
     return;
@@ -69,7 +71,7 @@ static void JNI_VeloActivity_LoadStartUrl(
   content::WebContents* web_contents = parts->GetOrCreateWebContents();
 
   content::NavigationController::LoadURLParams params(
-      GURL("https://www.baidu.com/"));
+      GURL(base::android::ConvertJavaStringToUTF8(env, url)));
   web_contents->GetController().LoadURLWithParams(params);
 }
 

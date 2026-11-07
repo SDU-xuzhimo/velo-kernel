@@ -70,11 +70,6 @@ public class VeloRuntime {
         VeloRuntimeJni.get().sendWebSocketText(mNativeVeloRuntime, connectionId, text);
     }
 
-    /** 仅用于阶段 2 验证：从后台线程触发一次事件，确认回调被切回 UI 线程。 */
-    public void simulateBackgroundEvent(String type, String payload) {
-        VeloRuntimeJni.get().postEventFromBackground(mNativeVeloRuntime, type, payload);
-    }
-
     /** Releases the native object. Safe to call more than once. */
     public void destroy() {
         if (mNativeVeloRuntime == 0) return;
@@ -104,8 +99,6 @@ public class VeloRuntime {
         void connectWebSocket(long handle, int connectionId, String url);
 
         void sendWebSocketText(long handle, int connectionId, String text);
-
-        void postEventFromBackground(long handle, String type, String payload);
 
         void destroy(long handle);
     }

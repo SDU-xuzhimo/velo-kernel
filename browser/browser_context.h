@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#ifndef VELO_ANDROID_VELO_BROWSER_CONTEXT_H_
-#define VELO_ANDROID_VELO_BROWSER_CONTEXT_H_
+#ifndef VELO_BROWSER_BROWSER_CONTEXT_H_
+#define VELO_BROWSER_BROWSER_CONTEXT_H_
 
 #include <memory>
 
@@ -56,4 +56,4 @@ class VeloBrowserContext : public content::BrowserContext {
 
 }  // namespace velo
 
-#endif  // VELO_ANDROID_VELO_BROWSER_CONTEXT_H_
+#endif  // VELO_BROWSER_BROWSER_CONTEXT_H_

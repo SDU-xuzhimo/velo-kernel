@@ -6,7 +6,7 @@
 #include "base/android/library_loader/library_loader_hooks.h"
 #include "content/public/app/content_jni_onload.h"
 #include "content/public/app/content_main.h"
-#include "velo/android/velo_main_delegate.h"
+#include "velo/browser/main_delegate.h"
 
 namespace {
 
