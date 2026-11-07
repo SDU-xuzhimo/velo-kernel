@@ -47,6 +47,7 @@ source_set("velo_native") {
     "android/velo_main_delegate.cc",
     "android/velo_network_service.cc",
     "android/velo_web_socket_client.cc",
+    "browser/webui/velo_diagnostics_ui.cc",
   ]
   deps = [
     ":velo_jni",
@@ -68,8 +69,11 @@ source_set("velo_native") {
     "//services/network/public/cpp",
     "//services/network/public/mojom",
     "//third_party/jni_zero",
+    "//ui/webui",
     "//url",
+    "//velo/browser/resources/diagnostics:resources",
     "//velo/core:core",
+    "//velo/mojom:diagnostics",
   ]
 }
 
@@ -104,17 +108,23 @@ shared_library_with_jni("libvelo") {
 repack("velo_pak") {
   sources = [
     "$root_gen_dir/content/content_resources.pak",
+    "$root_gen_dir/mojo/public/js/mojo_bindings_resources.pak",
     "$root_gen_dir/net/net_resources.pak",
     "$root_gen_dir/third_party/blink/public/resources/blink_resources.pak",
     "$root_gen_dir/third_party/blink/public/resources/blink_scaled_resources_100_percent.pak",
     "$root_gen_dir/ui/resources/ui_resources_100_percent.pak",
+    "$root_gen_dir/ui/webui/resources/webui_resources.pak",
+    "$root_gen_dir/velo/velo_diagnostics_resources.pak",
   ]
   deps = [
     "//content:content_resources",
+    "//mojo/public/js:resources",
     "//net:net_resources",
     "//third_party/blink/public:resources",
     "//third_party/blink/public:scaled_resources_100_percent",
     "//ui/resources",
+    "//ui/webui/resources:resources",
+    "//velo/browser/resources/diagnostics:resources",
   ]
   output = "$root_out_dir/velo.pak"
 }

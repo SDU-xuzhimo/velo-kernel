@@ -1,0 +1,11 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//mojo/public/tools/bindings/mojom.gni")
+
+# 同时生成 C++ 绑定和 WebUI 用的 TypeScript 绑定。
+mojom("diagnostics") {
+  sources = [ "diagnostics.mojom" ]
+  webui_module_path = "/"
+}

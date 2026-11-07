@@ -26,6 +26,7 @@ git clone git@github.com:SDU-xuzhimo/velo-kernel.git <chromium>/src/velo
 本仓库只含 Velo 源码。Velo 需要的 Chromium 集成改动都保存在 **Chromium checkout 的本地分支 `chromium-main`**（只在本地，不推送到这里，也不推送到上游）：
 
 - `//BUILD.gn` 末尾的 `group("velo")`（让 `//velo:velo_apk` 进入 GN 图，必需）；
+- `tools/gritsettings/resource_ids.spec` 里为 `velo/browser/resources/diagnostics/resources.grd` 分配起始资源 ID（阶段 4 WebUI 必需）；
 - 本机 AMD Zen5/WSL2 的 JDK C2/AVX 绕过（可选）。
 
 更新 velo 源码后，Chromium 侧一般不需要改动；只有新增需要从 GN 根可达的 target、或改构建参数时才动 `chromium-main`。

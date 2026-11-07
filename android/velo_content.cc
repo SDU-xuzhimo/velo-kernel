@@ -68,8 +68,9 @@ static void JNI_VeloActivity_LoadStartUrl(
   }
   content::WebContents* web_contents = parts->GetOrCreateWebContents();
 
+  // 阶段 4 验证：直接打开诊断 WebUI（后续加固阶段会移除此硬编码）。
   content::NavigationController::LoadURLParams params(
-      GURL("https://www.baidu.com/"));
+      GURL("chrome://velo-diagnostics/"));
   web_contents->GetController().LoadURLWithParams(params);
 }
 

@@ -1,0 +1,23 @@
+// Copyright 2026 The Velo Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+module velo.mojom;
+
+// 浏览器 -> 诊断页的推送通道。
+interface DiagnosticsObserver {
+  // type 形如 "net.ws.message"，payload 是 JSON 字符串。
+  OnEvent(string type, string payload);
+};
+
+// chrome://velo-diagnostics/ 调用的浏览器侧接口。
+interface Diagnostics {
+  // 返回一份运行时快照（JSON）。
+  GetSnapshot() => (string json);
+
+  // 往返验证：页面 -> 浏览器 -> 页面。
+  Ping(string message) => (string reply);
+
+  // 页面订阅事件流；浏览器通过 observer 推送。
+  Subscribe(pending_remote<DiagnosticsObserver> observer);
+};

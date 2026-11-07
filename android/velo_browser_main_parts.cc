@@ -8,8 +8,12 @@
 
 #include "base/logging.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_ui_browser_interface_broker_registry.h"
+#include "content/public/browser/webui_config_map.h"
 #include "velo/android/velo_browser_context.h"
 #include "velo/android/velo_devtools_manager_delegate.h"
+#include "velo/browser/webui/velo_diagnostics_ui.h"
+#include "velo/mojom/diagnostics.mojom.h"
 
 namespace velo {
 
@@ -19,6 +23,14 @@ VeloBrowserMainParts::~VeloBrowserMainParts() = default;
 int VeloBrowserMainParts::PreMainMessageLoopRun() {
   LOG(INFO) << "[velo.chromium] BrowserMainParts::PreMainMessageLoopRun";
   StartVeloDevToolsServer(GetBrowserContext());
+
+  // 注册 chrome://velo-diagnostics/ 及其 Mojo 接口。
+  content::WebUIConfigMap::GetInstance().AddWebUIConfig(
+      std::make_unique<VeloDiagnosticsUIConfig>());
+  content::WebUIBrowserInterfaceBrokerRegistry::GetTrustedRegistry()
+      .ForWebUI<VeloDiagnosticsUI>()
+      .Add<mojom::Diagnostics>();
+
   return 0;
 }
 
