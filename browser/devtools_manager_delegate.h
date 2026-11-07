@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#ifndef VELO_ANDROID_VELO_DEVTOOLS_MANAGER_DELEGATE_H_
-#define VELO_ANDROID_VELO_DEVTOOLS_MANAGER_DELEGATE_H_
+#ifndef VELO_BROWSER_DEVTOOLS_MANAGER_DELEGATE_H_
+#define VELO_BROWSER_DEVTOOLS_MANAGER_DELEGATE_H_
 
 #include <memory>
 
@@ -36,4 +36,4 @@ class VeloDevToolsManagerDelegate : public content::DevToolsManagerDelegate {
 
 }  // namespace velo
 
-#endif  // VELO_ANDROID_VELO_DEVTOOLS_MANAGER_DELEGATE_H_
+#endif  // VELO_BROWSER_DEVTOOLS_MANAGER_DELEGATE_H_

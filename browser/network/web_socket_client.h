@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#ifndef VELO_ANDROID_VELO_WEB_SOCKET_CLIENT_H_
-#define VELO_ANDROID_VELO_WEB_SOCKET_CLIENT_H_
+#ifndef VELO_BROWSER_NETWORK_WEB_SOCKET_CLIENT_H_
+#define VELO_BROWSER_NETWORK_WEB_SOCKET_CLIENT_H_
 
 #include <cstdint>
 #include <deque>
@@ -100,4 +100,4 @@ class VeloWebSocketClient : public network::mojom::WebSocketHandshakeClient,
 
 }  // namespace velo
 
-#endif  // VELO_ANDROID_VELO_WEB_SOCKET_CLIENT_H_
+#endif  // VELO_BROWSER_NETWORK_WEB_SOCKET_CLIENT_H_

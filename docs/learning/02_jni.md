@@ -92,7 +92,7 @@ core 事件可能来自任意线程（以后是 net / WebRTC signaling / audio�
   → Java_VeloRuntime_onEvent → VeloRuntime.onEvent → EventListener.onEvent
 ```
 
-关键约束（`velo_jni.cc:68`、`:96`）：
+关键约束（`velo_jni.cc:69`、`:91`）：
 
 - `NotifyJava()` 是**唯一**触碰 `Java_*` 和 `java_runtime_` 的地方。
 - `OnEvent()` 用 `ui_task_runner_->RunsTasksInCurrentSequence()` 判断是否已在 UI 线程。
@@ -109,21 +109,21 @@ core 事件可能来自任意线程（以后是 net / WebRTC signaling / audio�
 
 | 位置 | 作用 |
 |---|---|
-| `velo_jni.cc:42` `VeloBridge` | 平台桥：core + Java 全局引用 + UI TaskRunner |
-| `velo_jni.cc:49` `ui_task_runner_` | 捕获 `content::GetUIThreadTaskRunner({})` |
-| `velo_jni.cc:68` `OnEvent` | 任意线程入口，负责切回 UI |
-| `velo_jni.cc:89` `DispatchFromBackground` | 阶段 2 验证：后台线程触发事件 |
-| `velo_jni.cc:96` `NotifyJava` | **唯一**的 Java 调用点（UI 线程） |
-| `velo_jni.cc:110` `WeakPtrFactory` | 必须是最后一个成员，保证析构安全 |
-| `velo_jni.cc:147` `PostEventFromBackground` | 用 `base::ThreadPool` 模拟非 UI 线程来源 |
-| `VeloActivity.java` `onSuccess` | `mRuntime.start()` + `simulateBackgroundEvent(...)` |
-| `VeloRuntime.java` `simulateBackgroundEvent` | 调试用 Java 入口 |
+| `android/velo_jni.cc:42` `VeloBridge` | 平台桥：core + Java 全局引用 + UI TaskRunner |
+| `android/velo_jni.cc:50` `ui_task_runner_` | 捕获 `content::GetUIThreadTaskRunner({})` |
+| `android/velo_jni.cc:69` `OnEvent` | 任意线程入口，负责切回 UI |
+| `android/velo_jni.cc:91` `NotifyJava` | **唯一**的 Java 调用点（UI 线程） |
+| `android/velo_jni.cc:109` `WeakPtrFactory` | 必须是最后一个成员，保证析构安全 |
+| `VeloActivity.java` `onSuccess` | `mRuntime.start()` |
+
+> 阶段 2 的 `simulateBackgroundEvent` / `DispatchFromBackground` / `PostEventFromBackground`
+> 调试探针已在目录重构时移除；`OnEvent` 的跨线程投递机制仍保留，供网络/WebRTC 事件使用。
 
 ## 5. Trace
 
 在 JNI 边界与线程切换处加了 `TRACE_EVENT0/2`：
 
-- `JNI_VeloRuntime_Start/Stop/Ping/PostEventFromBackground`
+- `JNI_VeloRuntime_Start/Stop/Ping/Fetch/ConnectWebSocket/SendWebSocketText`
 - `VeloBridge::OnEvent`（含 `type`、`thread` 参数）
 - `VeloBridge::DispatchFromBackground`
 - `VeloBridge::NotifyJava`（含 `type`、`thread`）
@@ -165,19 +165,14 @@ adb -s 56233323 shell am start -n org.chromium.velo/.VeloActivity
 adb -s 56233323 logcat -s Velo:V chromium:V
 ```
 
-期望看到（线程 id 前后不同即证明切回了 UI）：
+期望看到：
 
 ```
 [velo.chromium] event 'started' ... delivering event 'started' on thread <UI>
-[velo.chromium] event 'debug.background' from thread <后台>; posting to UI thread
-[velo.chromium] delivering event 'debug.background' on thread <UI>
 ```
 
-Java 侧：
-
-```
-Velo: [velo.chromium] event: debug.background posted-off-ui
-```
+> 阶段 2 曾用 `debug.background` 探针验证"后台线程 → UI 线程"投递；
+> 该调试探针已在目录重构时移除。阶段 3 的 `net.*` 事件同样走这条跨线程投递路径。
 
 ## 9. 已知限制与下一步
 

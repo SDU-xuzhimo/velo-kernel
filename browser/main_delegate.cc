@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/android/velo_main_delegate.h"
+#include "velo/browser/main_delegate.h"
 
 #include <tuple>
 #include <utility>
@@ -20,8 +20,8 @@
 #include "content/public/common/content_switches.h"
 #include "ui/base/layout.h"
 #include "ui/base/resource/resource_bundle.h"
-#include "velo/android/velo_content_browser_client.h"
-#include "velo/android/velo_content_client.h"
+#include "velo/browser/content_browser_client.h"
+#include "velo/browser/content_client.h"
 
 namespace velo {
 

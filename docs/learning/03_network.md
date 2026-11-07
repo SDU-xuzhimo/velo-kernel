@@ -43,7 +43,7 @@ content::StoragePartition* partition = context->GetDefaultStoragePartition();
 url_loader_factory_ = partition->GetURLLoaderFactoryForBrowserProcess();
 ```
 
-代码：`android/velo_network_service.cc:55`。
+代码：`browser/network/network_service.cc:55`。
 
 ### 2.2 发请求
 
@@ -61,7 +61,7 @@ loader->DownloadToString(factory, callback,
 - `loader` 必须活到回调；我们把它存进 `pending_requests_[request_id]`。
 - 回调签名：`void(std::optional<std::string> body)`。
 
-代码：`android/velo_network_service.cc:75`、`:99`。
+代码：`browser/network/network_service.cc:75`、`:99`。
 
 ### 2.3 结果事件
 
@@ -76,7 +76,7 @@ loader->DownloadToString(factory, callback,
 | `body_size` | body 字节数 |
 | `body_prefix` | body 前 200 字节（便于验证） |
 
-代码：`android/velo_network_service.cc:121`。
+代码：`browser/network/network_service.cc:121`。
 
 ### 2.4 真机验证（3.1）
 
@@ -105,7 +105,7 @@ network_context->CreateWebSocket(
 
 简化理解：对象是 `StoragePartition::GetNetworkContext()`，其余参数大多可给默认值。
 
-代码：`android/velo_web_socket_client.cc:54`。
+代码：`browser/network/web_socket_client.cc:54`。
 
 ### 3.2 握手成功
 
@@ -123,7 +123,7 @@ void OnConnectionEstablished(
 - `readable_watcher_.Watch(readable, READABLE, ReadFromDataPipe)`
 - `websocket_->StartReceiving()`
 
-代码：`android/velo_web_socket_client.cc:113`。
+代码：`browser/network/web_socket_client.cc:113`。
 
 ### 3.3 收消息
 
@@ -135,7 +135,7 @@ OnDataFrame(fin, type, data_len)
         └─ 读满后 Resume；若 fin -> CompleteMessage()
 ```
 
-代码：`android/velo_web_socket_client.cc:145`、`:181`、`:210`。
+代码：`browser/network/web_socket_client.cc:145`、`:181`、`:210`。
 
 ### 3.4 发消息
 
@@ -146,7 +146,7 @@ writable_->WriteAllData(base::as_byte_span(text));
 
 顺序很重要：先告诉网络服务"有一条多长的消息"，再把字节写进 data pipe。连接未建立时先排队，`open` 后 flush。
 
-代码：`android/velo_web_socket_client.cc:226`、`:218`。
+代码：`browser/network/web_socket_client.cc:226`、`:218`。
 
 ### 3.5 状态/消息事件
 
@@ -172,8 +172,8 @@ net.ws.message {"connection_id":1,"text":"hello from velo"}
 
 | 文件 | 作用 |
 |---|---|
-| `android/velo_network_service.{h,cc}` | HTTP + WebSocket 的入口；持有 factory/network context 和连接表 |
-| `android/velo_web_socket_client.{h,cc}` | WebSocket 握手/收发实现 |
+| `browser/network/network_service.{h,cc}` | HTTP + WebSocket 的入口；持有 factory/network context 和连接表 |
+| `browser/network/web_socket_client.{h,cc}` | WebSocket 握手/收发实现 |
 | `android/velo_jni.cc:153` | `JNI_VeloRuntime_Fetch` |
 | `android/velo_jni.cc:163` | `JNI_VeloRuntime_ConnectWebSocket` |
 | `android/velo_jni.cc:172` | `JNI_VeloRuntime_SendWebSocketText` |

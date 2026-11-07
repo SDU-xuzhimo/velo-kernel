@@ -37,16 +37,18 @@ android_library("velo_java") {
 # Velo's Content embedder wiring + JNI bridge to velo::core.
 source_set("velo_native") {
   sources = [
-    "android/velo_browser_context.cc",
-    "android/velo_browser_main_parts.cc",
-    "android/velo_content.cc",
-    "android/velo_content_browser_client.cc",
-    "android/velo_content_client.cc",
-    "android/velo_devtools_manager_delegate.cc",
+    # Content embedder (browser process).
+    "browser/browser_context.cc",
+    "browser/browser_main_parts.cc",
+    "browser/content.cc",
+    "browser/content_browser_client.cc",
+    "browser/content_client.cc",
+    "browser/devtools_manager_delegate.cc",
+    "browser/main_delegate.cc",
+    "browser/network/network_service.cc",
+    "browser/network/web_socket_client.cc",
+    # Android platform bridge.
     "android/velo_jni.cc",
-    "android/velo_main_delegate.cc",
-    "android/velo_network_service.cc",
-    "android/velo_web_socket_client.cc",
   ]
   deps = [
     ":velo_jni",

@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/android/velo_network_service.h"
+#include "velo/browser/network/network_service.h"
 
 #include <optional>
 #include <string>
@@ -20,10 +20,10 @@
 #include "services/network/public/mojom/network_context.mojom.h"
 #include "services/network/public/mojom/url_response_head.mojom.h"
 #include "url/gurl.h"
-#include "velo/android/velo_browser_context.h"
-#include "velo/android/velo_browser_main_parts.h"
-#include "velo/android/velo_content_browser_client.h"
-#include "velo/android/velo_web_socket_client.h"
+#include "velo/browser/browser_context.h"
+#include "velo/browser/browser_main_parts.h"
+#include "velo/browser/content_browser_client.h"
+#include "velo/browser/network/web_socket_client.h"
 #include "velo/core/event_dispatcher.h"
 
 namespace velo {

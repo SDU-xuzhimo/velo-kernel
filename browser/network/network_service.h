@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#ifndef VELO_ANDROID_VELO_NETWORK_SERVICE_H_
-#define VELO_ANDROID_VELO_NETWORK_SERVICE_H_
+#ifndef VELO_BROWSER_NETWORK_NETWORK_SERVICE_H_
+#define VELO_BROWSER_NETWORK_NETWORK_SERVICE_H_
 
 #include <map>
 #include <memory>
@@ -63,4 +63,4 @@ class VeloNetworkService {
 
 }  // namespace velo
 
-#endif  // VELO_ANDROID_VELO_NETWORK_SERVICE_H_
+#endif  // VELO_BROWSER_NETWORK_NETWORK_SERVICE_H_

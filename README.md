@@ -34,9 +34,12 @@ git clone git@github.com:SDU-xuzhimo/velo-kernel.git <chromium>/src/velo
 
 ```
 .
-├── BUILD.gn                 # //velo 的构建入口（velo_apk 等）
-├── core/                    # 纯 C++：VeloRuntime / EventDispatcher
-├── android/                 # JNI 桥 + Java + Manifest
+├── BUILD.gn                 # //velo 构建入口（velo_apk / pak / locales）
+├── core/                    # 纯 C++、平台无关：VeloRuntime / EventDispatcher
+├── browser/                 # 依赖 content 的 browser 进程逻辑
+│   ├── main_delegate / browser_main_parts / content / ...
+│   └── network/             # 应用级 HTTP（URLLoader）与 WebSocket
+├── android/                 # 平台壳：JNI、Java、Manifest、version script
 ├── config/                  # 构建 args.gn
 ├── docs/
 └── scripts/install-apk.sh   # 拷贝 + adb 安装

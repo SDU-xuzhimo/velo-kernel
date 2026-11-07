@@ -2,10 +2,10 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/android/velo_content_browser_client.h"
+#include "velo/browser/content_browser_client.h"
 
-#include "velo/android/velo_browser_main_parts.h"
-#include "velo/android/velo_devtools_manager_delegate.h"
+#include "velo/browser/browser_main_parts.h"
+#include "velo/browser/devtools_manager_delegate.h"
 
 namespace velo {
 

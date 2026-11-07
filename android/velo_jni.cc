@@ -14,7 +14,6 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/task/sequenced_task_runner.h"
-#include "base/task/thread_pool.h"
 #include "base/threading/platform_thread.h"
 #include "base/trace_event/trace_event.h"
 #include "content/public/browser/browser_task_traits.h"
@@ -23,7 +22,7 @@
 // Must come after all headers that specialize FromJniType() / ToJniType().
 #include "velo/velo_jni/VeloRuntime_jni.h"
 
-#include "velo/android/velo_network_service.h"
+#include "velo/browser/network/network_service.h"
 #include "velo/core/velo_runtime.h"
 
 using base::android::AttachCurrentThread;
@@ -85,12 +84,6 @@ class VeloBridge : public EventSink {
     ui_task_runner_->PostTask(
         FROM_HERE, base::BindOnce(&VeloBridge::NotifyJava,
                                   weak_factory_.GetWeakPtr(), type, payload));
-  }
-
-  // 仅用于阶段 2 验证：在后台线程触发一次事件，观察它被切回 UI 线程。
-  void DispatchFromBackground(std::string type, std::string payload) {
-    TRACE_EVENT0("toplevel", "VeloBridge::DispatchFromBackground");
-    runtime_->event_dispatcher().Dispatch(type, payload);
   }
 
  private:
@@ -176,25 +169,6 @@ static void JNI_VeloRuntime_SendWebSocketText(JNIEnv* env,
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_SendWebSocketText");
   FromHandle(handle)->network_service()->SendWebSocketText(
       connection_id, ConvertJavaStringToUTF8(env, text));
-}
-
-// 仅用于阶段 2 验证：把事件投递到线程池，模拟非 UI 线程的事件来源。
-static void JNI_VeloRuntime_PostEventFromBackground(
-    JNIEnv* env,
-    jlong handle,
-    const JavaRef<jstring>& type,
-    const JavaRef<jstring>& payload) {
-  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_PostEventFromBackground");
-  VeloBridge* bridge = FromHandle(handle);
-  // 注意：这里不能用 UI 所属的 WeakPtr。WeakReference 的序列检查会在任务
-  // 第一次被 IsValid() 时绑定到执行线程，若把 UI 的 WeakPtr 放进线程池任务，
-  // 会被绑定到池线程，随后 UI 任务检查就会 DCHECK。调试路径假设 runtime
-  // 生命周期长于这个短任务，故用 Unretained；生产事件源应先投回 UI。
-  base::ThreadPool::PostTask(
-      FROM_HERE, base::BindOnce(&VeloBridge::DispatchFromBackground,
-                                base::Unretained(bridge),
-                                ConvertJavaStringToUTF8(env, type),
-                                ConvertJavaStringToUTF8(env, payload)));
 }
 
 static void JNI_VeloRuntime_Destroy(JNIEnv* env, jlong handle) {

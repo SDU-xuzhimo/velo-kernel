@@ -37,7 +37,12 @@ import org.chromium.ui.base.ViewAndroidDelegate;
 public class VeloActivity extends Activity implements VeloRuntime.EventListener {
     private static final String TAG = "Velo";
 
+    // 启动页由宿主指定；默认空白页，后续由业务层替换。
+    private static final String EXTRA_START_URL = "org.chromium.velo.START_URL";
+    private static final String DEFAULT_START_URL = "about:blank";
+
     private VeloRuntime mRuntime;
+    private String mStartUrl;
     private TextView mStatus;
     private boolean mBrowserStarted;
 
@@ -48,6 +53,11 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Log.i(TAG, "[velo.chromium] VeloActivity.onCreate");
+
+        mStartUrl = getIntent().getStringExtra(EXTRA_START_URL);
+        if (mStartUrl == null) {
+            mStartUrl = DEFAULT_START_URL;
+        }
 
         if (!CommandLine.isInitialized()) {
             ((VeloApplication) getApplication()).initCommandLine();
@@ -84,19 +94,6 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                                 mBrowserStarted = true;
                                 mRuntime = new VeloRuntime(VeloActivity.this);
                                 mRuntime.start();
-                                // 阶段 2 验证：从后台线程发一个事件，确认回调被切回 UI 线程。
-                                mRuntime.simulateBackgroundEvent(
-                                        "debug.background", "posted-off-ui");
-                                // 阶段 3.1：应用级 HTTP 请求，结果通过事件回到 onEvent。
-                                int requestId =
-                                        mRuntime.fetch("https://www.baidu.com/robots.txt");
-                                Log.i(TAG, "[velo.chromium] fetch request_id=" + requestId);
-                                // 阶段 3.2：连接 WebSocket echo 并发送一条消息。
-                                int wsId =
-                                        mRuntime.connectWebSocket(
-                                                "wss://ws.postman-echo.com/raw");
-                                mRuntime.sendWebSocketText(wsId, "hello from velo");
-                                Log.i(TAG, "[velo.chromium] ws connection_id=" + wsId);
                                 appendStatus("[velo.chromium] browser started; creating WebContents...");
                                 VeloActivityJni.get().createWebContents(VeloActivity.this);
                             }
@@ -154,7 +151,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                     webContents.updateWebContentsVisibility(Visibility.VISIBLE);
                     // Only start navigating once the view is attached and
                     // visible; starting earlier drops the first paint.
-                    VeloActivityJni.get().loadStartUrl(VeloActivity.this);
+                    VeloActivityJni.get().loadUrl(VeloActivity.this, mStartUrl);
                 });
     }
 
@@ -184,6 +181,6 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     interface Natives {
         void createWebContents(VeloActivity activity);
 
-        void loadStartUrl(VeloActivity activity);
+        void loadUrl(VeloActivity activity, String url);
     }
 }

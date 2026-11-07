@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/android/velo_devtools_manager_delegate.h"
+#include "velo/browser/devtools_manager_delegate.h"
 
 #include <memory>
 #include <string>
@@ -17,9 +17,9 @@
 #include "net/base/net_errors.h"
 #include "net/socket/server_socket.h"
 #include "net/socket/unix_domain_server_socket_posix.h"
-#include "velo/android/velo_browser_context.h"
-#include "velo/android/velo_browser_main_parts.h"
-#include "velo/android/velo_content_browser_client.h"
+#include "velo/browser/browser_context.h"
+#include "velo/browser/browser_main_parts.h"
+#include "velo/browser/content_browser_client.h"
 
 namespace velo {
 
