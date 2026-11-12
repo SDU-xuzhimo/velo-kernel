@@ -47,6 +47,7 @@ source_set("velo_native") {
     "browser/main_delegate.cc",
     "browser/network/network_service.cc",
     "browser/network/web_socket_client.cc",
+    "browser/web_contents_delegate.cc",
     # Android platform bridge.
     "android/velo_jni.cc",
   ]
