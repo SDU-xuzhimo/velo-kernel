@@ -50,6 +50,7 @@ source_set("velo_native") {
     "browser/web_contents_delegate.cc",
     # Android platform bridge.
     "android/velo_jni.cc",
+    "android/vlog/chromium_log_bridge.cc",
   ]
   deps = [
     ":velo_jni",
@@ -73,6 +74,7 @@ source_set("velo_native") {
     "//third_party/jni_zero",
     "//url",
     "//velo/core:core",
+    "//velo/core/vlog:vlog",
   ]
 }
 

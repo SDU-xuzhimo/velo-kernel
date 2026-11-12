@@ -20,6 +20,7 @@
 #include "content/public/common/content_switches.h"
 #include "ui/base/layout.h"
 #include "ui/base/resource/resource_bundle.h"
+#include "velo/android/vlog/chromium_log_bridge.h"
 #include "velo/browser/content_browser_client.h"
 #include "velo/browser/content_client.h"
 
@@ -84,6 +85,13 @@ content::ContentBrowserClient* VeloMainDelegate::CreateContentBrowserClient() {
 }
 
 void VeloMainDelegate::PreSandboxStartup() {
+  // 只在浏览器进程装日志系统（logcat + 文件双路）；子进程仍走默认 logcat。
+  const bool is_browser = base::CommandLine::ForCurrentProcess()
+                              ->GetSwitchValueASCII(switches::kProcessType)
+                              .empty();
+  if (is_browser) {
+    InitializeVLog(/*enable_file_logging=*/true);
+  }
   InitializeResourceBundle();
 }
 

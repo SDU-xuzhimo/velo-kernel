@@ -1,0 +1,22 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# 平台无关的日志核心：记录、格式、logger、异步文件 sink、轮转。
+source_set("vlog") {
+  sources = [
+    "async_file_writer.cc",
+    "async_file_writer.h",
+    "log_level.h",
+    "log_record.cc",
+    "log_record.h",
+    "log_sink.h",
+    "velo_logger.cc",
+    "velo_logger.h",
+    "vlog.h",
+    "vlog_formatter.cc",
+    "vlog_formatter.h",
+  ]
+
+  deps = [ "//base" ]
+}
