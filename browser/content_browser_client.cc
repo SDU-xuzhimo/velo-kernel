@@ -34,4 +34,10 @@ VeloContentBrowserClient::CreateDevToolsManagerDelegate() {
   return std::make_unique<VeloDevToolsManagerDelegate>();
 }
 
+bool VeloContentBrowserClient::ShouldAnimateBackForwardTransitions() {
+  // 最小 embedder 的 RenderWidgetHostView 不走 back-forward 转场所需路径，
+  // 截图会触发 CHECK(using_browser_compositor_)。先关闭转场动画。
+  return false;
+}
+
 }  // namespace velo

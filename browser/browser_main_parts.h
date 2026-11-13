@@ -16,6 +16,7 @@ class WebContents;
 namespace velo {
 
 class VeloBrowserContext;
+class VeloWebContentsDelegate;
 
 class VeloBrowserMainParts : public content::BrowserMainParts {
  public:
@@ -33,6 +34,8 @@ class VeloBrowserMainParts : public content::BrowserMainParts {
 
  private:
   std::unique_ptr<VeloBrowserContext> browser_context_;
+  // 必须在 web_contents_ 之前声明：析构时 delegate 比 WebContents 晚销毁。
+  std::unique_ptr<VeloWebContentsDelegate> web_contents_delegate_;
   std::unique_ptr<content::WebContents> web_contents_;
 };
 
