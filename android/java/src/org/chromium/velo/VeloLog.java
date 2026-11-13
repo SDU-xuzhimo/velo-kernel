@@ -5,18 +5,21 @@
 package org.chromium.velo;
 
 import android.os.Process;
+import android.util.Base64;
 import android.util.Log;
 
 import org.jni_zero.JNINamespace;
 import org.jni_zero.NativeMethods;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 
 /**
  * Velo 统一日志门面（Java 侧）。
  *
- * <p>Logcat 直接输出（tag "velo"）；文件日志通过后台线程批量交给 native 的
- * VeloLogger，最终和 native 日志写进同一个 browser-&lt;pid&gt;.log。
+ * <p>Logcat 直接输出（tag "velo"）；文件日志先进入有界队列，由后台线程
+ * <b>按批</b>序列化后一次 JNI 交给 native 的 VeloLogger，最终和 native 日志
+ * 写进同一个 browser-&lt;pid&gt;.log。
  */
 @JNINamespace("velo")
 public final class VeloLog {
@@ -24,6 +27,7 @@ public final class VeloLog {
     private static final int LOGCAT_MIN_PRIORITY = Log.DEBUG;
     private static final int FILE_MIN_PRIORITY = Log.INFO;
     private static final int MAX_PENDING = 10000;
+    private static final int MAX_BATCH = 64;
 
     private static final Object LOCK = new Object();
     private static final ArrayDeque<PendingRecord> QUEUE = new ArrayDeque<>();
@@ -91,7 +95,7 @@ public final class VeloLog {
 
     private static void runWorker() {
         while (true) {
-            PendingRecord record;
+            String batch;
             synchronized (LOCK) {
                 while (QUEUE.isEmpty()) {
                     try {
@@ -100,16 +104,38 @@ public final class VeloLog {
                         return;
                     }
                 }
-                record = QUEUE.pollFirst();
+                StringBuilder sb = new StringBuilder();
+                int count = 0;
+                while (count < MAX_BATCH && !QUEUE.isEmpty()) {
+                    appendEncoded(sb, QUEUE.pollFirst());
+                    count++;
+                }
+                batch = sb.toString();
             }
-            VeloLogJni.get()
-                    .append(
-                            record.priority,
-                            record.module,
-                            record.message,
-                            record.timestampMs,
-                            record.tid);
+            if (!batch.isEmpty()) {
+                VeloLogJni.get().appendBatch(batch);
+            }
         }
+    }
+
+    // 每条记录：<priority>\t<tid>\t<timestamp_ms>\t<base64(module)>\t<base64(message)>
+    // 记录之间用 '\n'。内容 base64 后不会包含 \t/\n，解析安全。
+    private static void appendEncoded(StringBuilder sb, PendingRecord r) {
+        sb.append(r.priority)
+                .append('\t')
+                .append(r.tid)
+                .append('\t')
+                .append(r.timestampMs)
+                .append('\t')
+                .append(base64(r.module))
+                .append('\t')
+                .append(base64(r.message))
+                .append('\n');
+    }
+
+    private static String base64(String value) {
+        return Base64.encodeToString(
+                value.getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
     }
 
     private static final class PendingRecord {
@@ -130,6 +156,6 @@ public final class VeloLog {
 
     @NativeMethods
     interface Natives {
-        void append(int priority, String module, String message, long timestampMs, int tid);
+        void appendBatch(String batch);
     }
 }

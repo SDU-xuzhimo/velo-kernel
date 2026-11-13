@@ -63,8 +63,6 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         }
 
         LibraryLoader.getInstance().ensureInitialized();
-        // native 库已加载，启动 Java 日志的后台 JNI 线程。
-        VeloLog.initialize();
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -91,6 +89,9 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                             @Override
                             public void onSuccess(
                                     BrowserStartupController.StartupMetrics metrics) {
+                                // 此时 native 日志 sink 已就绪，启动 Java 日志线程；
+                                // 之前排队的日志会在这时补发。
+                                VeloLog.initialize();
                                 VeloLog.i(TAG, "[velo.chromium] browser process started");
                                 mBrowserStarted = true;
                                 mRuntime = new VeloRuntime(VeloActivity.this);
