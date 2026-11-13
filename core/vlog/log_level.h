@@ -9,16 +9,19 @@ namespace velo::vlog {
 
 enum class LogLevel {
   kVerbose = 0,
-  kInfo = 1,
-  kWarning = 2,
-  kError = 3,
-  kFatal = 4,
+  kDebug = 1,
+  kInfo = 2,
+  kWarning = 3,
+  kError = 4,
+  kFatal = 5,
 };
 
 constexpr char LogLevelChar(LogLevel level) {
   switch (level) {
     case LogLevel::kVerbose:
       return 'V';
+    case LogLevel::kDebug:
+      return 'D';
     case LogLevel::kInfo:
       return 'I';
     case LogLevel::kWarning:

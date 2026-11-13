@@ -19,16 +19,21 @@ std::string FormatLogRecord(const LogRecord& record) {
   base::Time::Exploded exploded;
   time.LocalExplode(&exploded);
 
-  const std::string file_name =
-      base::FilePath::FromUTF8Unsafe(record.file).BaseName().value();
+  // Java 记录用 module，native 记录用 file:line。
+  const std::string source =
+      !record.module.empty()
+          ? record.module
+          : base::StringPrintf(
+                "%s:%d",
+                base::FilePath::FromUTF8Unsafe(record.file).BaseName().value().c_str(),
+                record.line);
 
   return base::StringPrintf(
-      "[%04d-%02d-%02d %02d:%02d:%02d.%03d][%c][%d,%" PRId64 "][%s:%d] %s\n",
+      "[%04d-%02d-%02d %02d:%02d:%02d.%03d][%c][%d,%d][%s] %s\n",
       exploded.year, exploded.month, exploded.day_of_month, exploded.hour,
       exploded.minute, exploded.second, exploded.millisecond,
       LogLevelChar(record.level), static_cast<int>(record.pid),
-      static_cast<int64_t>(record.tid), file_name.c_str(), record.line,
-      record.message.c_str());
+      static_cast<int>(record.tid), source.c_str(), record.message.c_str());
 }
 
 }  // namespace velo::vlog

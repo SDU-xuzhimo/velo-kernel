@@ -11,6 +11,7 @@ import("//tools/grit/repack.gni")
 generate_jni("velo_jni") {
   sources = [
     "android/java/src/org/chromium/velo/VeloActivity.java",
+    "android/java/src/org/chromium/velo/VeloLog.java",
     "android/java/src/org/chromium/velo/VeloRuntime.java",
   ]
 }
@@ -20,7 +21,6 @@ android_library("velo_java") {
   sources = [
     "android/java/src/org/chromium/velo/VeloActivity.java",
     "android/java/src/org/chromium/velo/VeloApplication.java",
-    "android/java/src/org/chromium/velo/VeloFileSink.java",
     "android/java/src/org/chromium/velo/VeloLog.java",
     "android/java/src/org/chromium/velo/VeloRuntime.java",
     "android/java/src/org/chromium/velo/VeloViewAndroidDelegate.java",
@@ -53,6 +53,7 @@ source_set("velo_native") {
     # Android platform bridge.
     "android/velo_jni.cc",
     "android/vlog/chromium_log_bridge.cc",
+    "android/vlog/velo_log_jni.cc",
   ]
   deps = [
     ":velo_jni",

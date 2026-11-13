@@ -4,40 +4,43 @@
 
 package org.chromium.velo;
 
-import android.content.Context;
+import android.os.Process;
 import android.util.Log;
+
+import org.jni_zero.JNINamespace;
+import org.jni_zero.NativeMethods;
+
+import java.util.ArrayDeque;
 
 /**
  * Velo 统一日志门面（Java 侧）。
  *
- * <p>同时输出到 Logcat 和本地文件（java-main.log）。文件写入在独立后台线程，
- * 不阻塞调用线程；与 native 的 browser-&lt;pid&gt;.log 分开存放。
+ * <p>Logcat 直接输出（tag "velo"）；文件日志通过后台线程批量交给 native 的
+ * VeloLogger，最终和 native 日志写进同一个 browser-&lt;pid&gt;.log。
  */
+@JNINamespace("velo")
 public final class VeloLog {
     private static final String LOGCAT_TAG = "velo";
     private static final int LOGCAT_MIN_PRIORITY = Log.DEBUG;
     private static final int FILE_MIN_PRIORITY = Log.INFO;
+    private static final int MAX_PENDING = 10000;
 
-    private static volatile VeloFileSink sFileSink;
-    private static volatile boolean sInitialized;
+    private static final Object LOCK = new Object();
+    private static final ArrayDeque<PendingRecord> QUEUE = new ArrayDeque<>();
+    private static Thread sWorker;
 
     private VeloLog() {}
 
-    /** 在浏览器进程、Application 启动时调用。幂等。 */
-    public static void initialize(Context context) {
-        if (sInitialized) return;
-        synchronized (VeloLog.class) {
-            if (sInitialized) return;
-            // 与 native 的 DIR_ANDROID_APP_DATA 对齐：
-            // <data>/app_velo/velo/diagnostics/logs
-            java.io.File logDir =
-                    new java.io.File(
-                            context.getDir(
-                                    VeloApplication.PRIVATE_DATA_DIRECTORY_SUFFIX,
-                                    Context.MODE_PRIVATE),
-                            "velo/diagnostics/logs");
-            sFileSink = new VeloFileSink(logDir, "java-main");
-            sInitialized = true;
+    /**
+     * 在 native 库加载完成后调用（浏览器进程）。幂等。
+     * 调用前产生的日志会先进入队列，初始化后由后台线程补发。
+     */
+    public static void initialize() {
+        synchronized (LOCK) {
+            if (sWorker != null) return;
+            sWorker = new Thread(VeloLog::runWorker, "velo-vlog-jni");
+            sWorker.setDaemon(true);
+            sWorker.start();
         }
     }
 
@@ -67,15 +70,66 @@ public final class VeloLog {
             body += "\n" + Log.getStackTraceString(t);
         }
 
-        // Logcat：统一 tag 为 "velo"，module 放在消息前缀里，便于 tag:velo 过滤。
+        // Logcat：统一 tag "velo"，便于 tag:velo 过滤。
         if (priority >= LOGCAT_MIN_PRIORITY) {
             Log.println(priority, LOGCAT_TAG, "[" + module + "] " + body);
         }
 
-        // 文件：独立 java-main.log，由后台线程写。
-        VeloFileSink sink = sFileSink;
-        if (sink != null && priority >= FILE_MIN_PRIORITY) {
-            sink.write(priority, module, body);
+        if (priority < FILE_MIN_PRIORITY) return;
+
+        synchronized (LOCK) {
+            if (QUEUE.size() >= MAX_PENDING) {
+                return;  // 丢弃，不阻塞业务线程。
+            }
+            QUEUE.addLast(
+                    new PendingRecord(
+                            priority, module, body, System.currentTimeMillis(),
+                            Process.myTid()));
+            LOCK.notifyAll();
         }
+    }
+
+    private static void runWorker() {
+        while (true) {
+            PendingRecord record;
+            synchronized (LOCK) {
+                while (QUEUE.isEmpty()) {
+                    try {
+                        LOCK.wait();
+                    } catch (InterruptedException e) {
+                        return;
+                    }
+                }
+                record = QUEUE.pollFirst();
+            }
+            VeloLogJni.get()
+                    .append(
+                            record.priority,
+                            record.module,
+                            record.message,
+                            record.timestampMs,
+                            record.tid);
+        }
+    }
+
+    private static final class PendingRecord {
+        final int priority;
+        final String module;
+        final String message;
+        final long timestampMs;
+        final int tid;
+
+        PendingRecord(int priority, String module, String message, long timestampMs, int tid) {
+            this.priority = priority;
+            this.module = module;
+            this.message = message;
+            this.timestampMs = timestampMs;
+            this.tid = tid;
+        }
+    }
+
+    @NativeMethods
+    interface Natives {
+        void append(int priority, String module, String message, long timestampMs, int tid);
     }
 }

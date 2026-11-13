@@ -63,6 +63,8 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         }
 
         LibraryLoader.getInstance().ensureInitialized();
+        // native 库已加载，启动 Java 日志的后台 JNI 线程。
+        VeloLog.initialize();
 
         LinearLayout layout = new LinearLayout(this);
         layout.setOrientation(LinearLayout.VERTICAL);

@@ -9,7 +9,6 @@
 #include <string>
 
 #include "base/process/process_handle.h"
-#include "base/threading/platform_thread.h"
 #include "velo/core/vlog/log_level.h"
 
 namespace velo::vlog {
@@ -21,9 +20,11 @@ struct LogRecord {
   LogLevel level = LogLevel::kInfo;
   int64_t timestamp_ms = 0;  // 自 Unix epoch 的毫秒时间戳。
   base::ProcessId pid = 0;
-  base::PlatformThreadId tid;
-  std::string file;  // 源码文件路径。
+  int32_t tid = 0;  // 仅用于展示。
+  std::string file;  // 源码文件路径（native）。
   int line = 0;
+  // Java 侧模块名。非空时格式化用 [module]，否则用 [file:line]。
+  std::string module;
   std::string message;
 
   ~LogRecord();

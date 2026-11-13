@@ -50,7 +50,8 @@ bool VeloLogMessageHandler(int severity,
   record.level = ToVLogLevel(severity);
   record.timestamp_ms = base::Time::Now().InMillisecondsSinceUnixEpoch();
   record.pid = base::GetCurrentProcId();
-  record.tid = base::PlatformThread::CurrentId();
+  record.tid =
+      base::PlatformThread::CurrentId().truncate_to_int32_for_display_only();
   record.file = file ? file : "";
   record.line = line;
   record.message = str.substr(message_start);
