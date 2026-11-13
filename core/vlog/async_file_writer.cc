@@ -17,6 +17,7 @@
 #include "base/process/process_handle.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/task/thread_pool.h"
+#include "base/task/task_traits.h"
 #include "velo/core/vlog/vlog_formatter.h"
 
 namespace velo::vlog {
@@ -27,7 +28,7 @@ AsyncFileWriter::AsyncFileWriter(const base::FilePath& log_dir,
   active_path_ = ActivePath();
   task_runner_ = base::ThreadPool::CreateSequencedTaskRunner(
       {base::TaskPriority::BEST_EFFORT,
-       base::TaskShutdownBehavior::BLOCK_SHUTDOWN});
+       base::TaskShutdownBehavior::BLOCK_SHUTDOWN, base::MayBlock()});
   task_runner_->PostTask(
       FROM_HERE, base::BindOnce(&AsyncFileWriter::OpenActiveFile,
                                 base::Unretained(this)));
