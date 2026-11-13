@@ -85,6 +85,9 @@ content::ContentBrowserClient* VeloMainDelegate::CreateContentBrowserClient() {
 }
 
 void VeloMainDelegate::PreSandboxStartup() {
+  // 让 embedder_support::GetUserAgent() 输出移动版 UA（含 "Mobile"）。
+  base::CommandLine::ForCurrentProcess()->AppendSwitch("use-mobile-user-agent");
+
   // 只在浏览器进程装日志系统（logcat + 文件双路）；子进程仍走默认 logcat。
   const bool is_browser = base::CommandLine::ForCurrentProcess()
                               ->GetSwitchValueASCII(switches::kProcessType)

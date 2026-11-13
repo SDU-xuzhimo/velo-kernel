@@ -28,6 +28,9 @@ class VeloContentBrowserClient : public content::ContentBrowserClient {
   std::unique_ptr<content::DevToolsManagerDelegate>
   CreateDevToolsManagerDelegate() override;
   bool ShouldAnimateBackForwardTransitions() override;
+  void OverrideWebPreferences(content::WebContents* web_contents,
+                              content::SiteInstance& main_frame_site,
+                              blink::web_pref::WebPreferences* prefs) override;
 
   // The BrowserMainParts owned by the browser; used by the JNI bridge to create
   // the WebContents. Null until CreateBrowserMainParts() has run.

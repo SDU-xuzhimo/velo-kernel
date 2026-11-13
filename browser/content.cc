@@ -72,6 +72,8 @@ static void JNI_VeloActivity_LoadUrl(
 
   content::NavigationController::LoadURLParams params(
       GURL(base::android::ConvertJavaStringToUTF8(env, url)));
+  // 使用 WebContents 上设置的 Velo UA；后续链接导航会继承该覆盖。
+  params.override_user_agent = content::NavigationController::UA_OVERRIDE_TRUE;
   web_contents->GetController().LoadURLWithParams(params);
 }
 
