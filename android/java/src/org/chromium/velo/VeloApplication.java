@@ -20,7 +20,7 @@ import org.chromium.ui.base.ResourceBundle;
  * library process type before the native library is loaded.
  */
 public class VeloApplication extends Application {
-    private static final String PRIVATE_DATA_DIRECTORY_SUFFIX = "velo";
+    static final String PRIVATE_DATA_DIRECTORY_SUFFIX = "velo";
 
     @Override
     protected void attachBaseContext(Context base) {
@@ -45,6 +45,15 @@ public class VeloApplication extends Application {
     public void initCommandLine() {
         if (!CommandLine.isInitialized()) {
             CommandLine.init(null);
+        }
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        // Java 日志只在浏览器进程落盘；子进程（renderer/gpu）不跑 VeloLog。
+        if (!ContextUtils.getProcessName().contains(":")) {
+            VeloLog.initialize(this);
         }
     }
 }

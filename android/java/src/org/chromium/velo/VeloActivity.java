@@ -6,7 +6,6 @@ package org.chromium.velo;
 
 import android.app.Activity;
 import android.os.Bundle;
-import android.util.Log;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -52,7 +51,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        Log.i(TAG, "[velo.chromium] VeloActivity.onCreate");
+        VeloLog.i(TAG, "[velo.chromium] VeloActivity.onCreate");
 
         mStartUrl = getIntent().getStringExtra(EXTRA_START_URL);
         if (mStartUrl == null) {
@@ -78,7 +77,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                         ViewGroup.LayoutParams.WRAP_CONTENT));
         setContentView(layout);
 
-        Log.i(TAG, "[velo.chromium] starting browser process...");
+        VeloLog.i(TAG, "[velo.chromium] starting browser process...");
         BrowserStartupController.getInstance()
                 .startBrowserProcessesAsync(
                         LibraryProcessType.PROCESS_BROWSER,
@@ -90,7 +89,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                             @Override
                             public void onSuccess(
                                     BrowserStartupController.StartupMetrics metrics) {
-                                Log.i(TAG, "[velo.chromium] browser process started");
+                                VeloLog.i(TAG, "[velo.chromium] browser process started");
                                 mBrowserStarted = true;
                                 mRuntime = new VeloRuntime(VeloActivity.this);
                                 mRuntime.start();
@@ -100,7 +99,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
 
                             @Override
                             public void onFailure() {
-                                Log.e(TAG, "[velo.chromium] browser startup FAILED");
+                                VeloLog.e(TAG, "[velo.chromium] browser startup FAILED");
                                 appendStatus("[velo.chromium] browser startup FAILED");
                             }
                         });
@@ -109,7 +108,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     /** Called from native once a WebContents exists; runs on the UI thread. */
     @CalledByNative
     private void onWebContentsReady(WebContents webContents) {
-        Log.i(TAG, "[velo.chromium] onWebContentsReady");
+        VeloLog.i(TAG, "[velo.chromium] onWebContentsReady");
 
         IntentRequestTracker intentRequestTracker =
                 IntentRequestTracker.createFromActivity(this);
@@ -157,7 +156,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
 
     @Override
     public void onEvent(final String type, final String payload) {
-        Log.i(TAG, "[velo.chromium] event: " + type + " " + payload);
+        VeloLog.i(TAG, "[velo.chromium] event: " + type + " " + payload);
     }
 
     @Override
@@ -171,7 +170,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     }
 
     private void appendStatus(String line) {
-        Log.i(TAG, line);
+        VeloLog.i(TAG, line);
         if (mStatus != null) {
             mStatus.setText(line + "\n" + mStatus.getText());
         }

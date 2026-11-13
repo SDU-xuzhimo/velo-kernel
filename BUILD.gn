@@ -20,6 +20,8 @@ android_library("velo_java") {
   sources = [
     "android/java/src/org/chromium/velo/VeloActivity.java",
     "android/java/src/org/chromium/velo/VeloApplication.java",
+    "android/java/src/org/chromium/velo/VeloFileSink.java",
+    "android/java/src/org/chromium/velo/VeloLog.java",
     "android/java/src/org/chromium/velo/VeloRuntime.java",
     "android/java/src/org/chromium/velo/VeloViewAndroidDelegate.java",
   ]
