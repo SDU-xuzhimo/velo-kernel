@@ -36,49 +36,14 @@ android_library("velo_java") {
   ]
 }
 
-# Velo's Content embedder, network services, and Android JNI bridge.
-source_set("velo_native") {
-  sources = [
-    # Content embedder (browser process).
-    "core/chromium/embedder/browser_context.cc",
-    "core/chromium/embedder/browser_main_parts.cc",
-    "core/chromium/embedder/content.cc",
-    "core/chromium/embedder/content_browser_client.cc",
-    "core/chromium/embedder/content_client.cc",
-    "core/chromium/embedder/devtools_manager_delegate.cc",
-    "core/chromium/embedder/main_delegate.cc",
-    "core/chromium/embedder/mobile_settings.cc",
-    "core/chromium/network/network_service.cc",
-    "core/chromium/network/web_socket_client.cc",
-    "core/chromium/embedder/web_contents_delegate.cc",
-    # Android platform bridge.
-    "platform/android/jni/velo_jni.cc",
-    "platform/android/jni/velo_log_jni.cc",
-  ]
-  deps = [
-    ":velo_jni",
-    "//base",
-    "//components/embedder_support/android:view",
-    "//components/embedder_support:user_agent",
-    "//components/keyed_service/content",
-    "//components/keyed_service/core",
-    "//content/public/app",
-    "//content/public/browser",
-    "//content/public/child",
-    "//content/public/common",
-    "//content/public/gpu",
-    "//content/public/renderer",
-    "//content/public/utility",
-    "//mojo/public/cpp/bindings",
-    "//mojo/public/cpp/system",
-    "//net",
-    "//services/network:network_service",
-    "//services/network/public/cpp",
-    "//services/network/public/mojom",
-    "//third_party/jni_zero",
-    "//url",
-    "//velo/app/runtime",
-    "//velo/observability/logging",
+# Velo native code, split by layer. Dependencies point inward:
+# platform -> core/chromium -> core/services, app -> core/services;
+# observability is usable from anywhere.
+group("velo_native") {
+  public_deps = [
+    "//velo/core/chromium/embedder",
+    "//velo/core/chromium/network",
+    "//velo/platform/android/jni",
   ]
 }
 

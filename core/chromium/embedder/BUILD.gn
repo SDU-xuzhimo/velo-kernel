@@ -1,0 +1,50 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# Chromium Content embedder：browser 进程接入 content，不含业务。
+source_set("embedder") {
+  sources = [
+    "browser_context.cc",
+    "browser_context.h",
+    "browser_main_parts.cc",
+    "browser_main_parts.h",
+    "content.cc",
+    "content_browser_client.cc",
+    "content_browser_client.h",
+    "content_client.cc",
+    "content_client.h",
+    "devtools_manager_delegate.cc",
+    "devtools_manager_delegate.h",
+    "main_delegate.cc",
+    "main_delegate.h",
+    "mobile_settings.cc",
+    "mobile_settings.h",
+    "web_contents_delegate.cc",
+    "web_contents_delegate.h",
+  ]
+
+  deps = [
+    "//base",
+    "//velo:velo_jni",
+    "//components/embedder_support/android:view",
+    "//components/embedder_support:user_agent",
+    "//components/keyed_service/content",
+    "//components/keyed_service/core",
+    "//content/public/app",
+    "//content/public/browser",
+    "//content/public/child",
+    "//content/public/common",
+    "//content/public/gpu",
+    "//content/public/renderer",
+    "//content/public/utility",
+    "//mojo/public/cpp/bindings",
+    "//mojo/public/cpp/system",
+    "//net",
+    "//services/network:network_service",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//url",
+    "//velo/observability/logging",
+  ]
+}
