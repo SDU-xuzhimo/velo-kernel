@@ -1,0 +1,16 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# 组合根：App 层拥有运行时与业务生命周期，只做装配。
+source_set("runtime") {
+  sources = [
+    "velo_runtime.cc",
+    "velo_runtime.h",
+  ]
+
+  deps = [
+    "//base",
+    "//velo/core/services/event",
+  ]
+}

@@ -1,0 +1,13 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# 进程内事件总线：业务层向 UI 层单向通知。
+source_set("event") {
+  sources = [
+    "event_dispatcher.cc",
+    "event_dispatcher.h",
+  ]
+
+  deps = [ "//base" ]
+}

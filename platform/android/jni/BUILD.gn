@@ -1,0 +1,22 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# Android JNI 边界：把 Java 对象绑定到 core/app。
+source_set("jni") {
+  sources = [
+    "velo_jni.cc",
+    "velo_log_jni.cc",
+  ]
+
+  deps = [
+    "//base",
+    "//content/public/browser",
+    "//third_party/jni_zero",
+    "//velo:velo_jni",
+    "//velo/app/runtime",
+    "//velo/core/chromium/embedder",
+    "//velo/core/chromium/network",
+    "//velo/observability/logging",
+  ]
+}

@@ -10,20 +10,20 @@ import("//tools/grit/repack.gni")
 # Generates gen/jni_headers/velo/velo_jni/VeloRuntime_jni.h from the Java file.
 generate_jni("velo_jni") {
   sources = [
-    "android/java/src/org/chromium/velo/VeloActivity.java",
-    "android/java/src/org/chromium/velo/VeloLog.java",
-    "android/java/src/org/chromium/velo/VeloRuntime.java",
+    "platform/android/ui/java/src/org/chromium/velo/VeloActivity.java",
+    "observability/logging/java/src/org/chromium/velo/VeloLog.java",
+    "platform/android/jni/java/src/org/chromium/velo/VeloRuntime.java",
   ]
 }
 
 android_library("velo_java") {
   srcjar_deps = [ ":velo_jni" ]
   sources = [
-    "android/java/src/org/chromium/velo/VeloActivity.java",
-    "android/java/src/org/chromium/velo/VeloApplication.java",
-    "android/java/src/org/chromium/velo/VeloLog.java",
-    "android/java/src/org/chromium/velo/VeloRuntime.java",
-    "android/java/src/org/chromium/velo/VeloViewAndroidDelegate.java",
+    "platform/android/ui/java/src/org/chromium/velo/VeloActivity.java",
+    "platform/android/ui/java/src/org/chromium/velo/VeloApplication.java",
+    "observability/logging/java/src/org/chromium/velo/VeloLog.java",
+    "platform/android/jni/java/src/org/chromium/velo/VeloRuntime.java",
+    "platform/android/ui/java/src/org/chromium/velo/VeloViewAndroidDelegate.java",
   ]
   deps = [
     "//base:base_java",
@@ -36,57 +36,21 @@ android_library("velo_java") {
   ]
 }
 
-# Velo's Content embedder wiring + JNI bridge to velo::core.
-source_set("velo_native") {
-  sources = [
-    # Content embedder (browser process).
-    "browser/browser_context.cc",
-    "browser/browser_main_parts.cc",
-    "browser/content.cc",
-    "browser/content_browser_client.cc",
-    "browser/content_client.cc",
-    "browser/devtools_manager_delegate.cc",
-    "browser/main_delegate.cc",
-    "browser/mobile_settings.cc",
-    "browser/network/network_service.cc",
-    "browser/network/web_socket_client.cc",
-    "browser/web_contents_delegate.cc",
-    # Android platform bridge.
-    "android/velo_jni.cc",
-    "android/vlog/chromium_log_bridge.cc",
-    "android/vlog/velo_log_jni.cc",
-  ]
-  deps = [
-    ":velo_jni",
-    "//base",
-    "//components/embedder_support/android:view",
-    "//components/embedder_support:user_agent",
-    "//components/keyed_service/content",
-    "//components/keyed_service/core",
-    "//content/public/app",
-    "//content/public/browser",
-    "//content/public/child",
-    "//content/public/common",
-    "//content/public/gpu",
-    "//content/public/renderer",
-    "//content/public/utility",
-    "//mojo/public/cpp/bindings",
-    "//mojo/public/cpp/system",
-    "//net",
-    "//services/network:network_service",
-    "//services/network/public/cpp",
-    "//services/network/public/mojom",
-    "//third_party/jni_zero",
-    "//url",
-    "//velo/core:core",
-    "//velo/core/vlog:vlog",
+# Velo native code, split by layer. Dependencies point inward:
+# platform -> core/chromium -> core/services, app -> core/services;
+# observability is usable from anywhere.
+group("velo_native") {
+  public_deps = [
+    "//velo/core/chromium/embedder",
+    "//velo/core/chromium/network",
+    "//velo/platform/android/jni",
   ]
 }
 
-_velo_version_script = "android/velo_lib_version_script.txt"
+_velo_version_script = "platform/android/jni/velo_lib_version_script.txt"
 
 shared_library_with_jni("libvelo") {
-  sources = [ "android/velo_jni_onload.cc" ]
+  sources = [ "platform/android/jni/velo_jni_onload.cc" ]
   deps = [
     ":velo_native",
     "//content/public/app",
@@ -196,7 +160,7 @@ android_assets("velo_locale_assets") {
 
 android_apk("velo_apk") {
   apk_name = "Velo"
-  android_manifest = "android/AndroidManifest.xml"
+  android_manifest = "platform/android/AndroidManifest.xml"
   deps = [
     ":velo_java",
     ":velo_assets",
