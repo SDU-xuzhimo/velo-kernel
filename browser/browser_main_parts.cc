@@ -8,8 +8,10 @@
 
 #include "base/logging.h"
 #include "content/public/browser/web_contents.h"
+#include "third_party/blink/public/common/user_agent/user_agent_metadata.h"
 #include "velo/browser/browser_context.h"
 #include "velo/browser/devtools_manager_delegate.h"
+#include "velo/browser/mobile_settings.h"
 #include "velo/browser/web_contents_delegate.h"
 
 namespace velo {
@@ -36,7 +38,11 @@ content::WebContents* VeloBrowserMainParts::GetOrCreateWebContents() {
     web_contents_ = content::WebContents::Create(params);
     web_contents_delegate_ = std::make_unique<VeloWebContentsDelegate>();
     web_contents_->SetDelegate(web_contents_delegate_.get());
-    LOG(INFO) << "[velo.chromium] WebContents created";
+    web_contents_->SetUserAgentOverride(
+        blink::UserAgentOverride::UserAgentOnly(BuildVeloUserAgent()),
+        /*override_in_new_tabs=*/true);
+    LOG(INFO) << "[velo.chromium] WebContents created; UA="
+              << BuildVeloUserAgent();
   }
   return web_contents_.get();
 }

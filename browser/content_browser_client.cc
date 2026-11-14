@@ -6,6 +6,7 @@
 
 #include "velo/browser/browser_main_parts.h"
 #include "velo/browser/devtools_manager_delegate.h"
+#include "velo/browser/mobile_settings.h"
 
 namespace velo {
 
@@ -38,6 +39,13 @@ bool VeloContentBrowserClient::ShouldAnimateBackForwardTransitions() {
   // 最小 embedder 的 RenderWidgetHostView 不走 back-forward 转场所需路径，
   // 截图会触发 CHECK(using_browser_compositor_)。先关闭转场动画。
   return false;
+}
+
+void VeloContentBrowserClient::OverrideWebPreferences(
+    content::WebContents* web_contents,
+    content::SiteInstance& main_frame_site,
+    blink::web_pref::WebPreferences* prefs) {
+  ApplyVeloMobileWebPreferences(prefs);
 }
 
 }  // namespace velo
