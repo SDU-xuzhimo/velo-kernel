@@ -13,6 +13,8 @@ source_set("logging") {
     "log_level.h",
     "log_record.cc",
     "log_record.h",
+    "log_redaction.cc",
+    "log_redaction.h",
     "log_sink.h",
     "velo_logger.cc",
     "velo_logger.h",

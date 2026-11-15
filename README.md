@@ -36,16 +36,20 @@ git clone git@github.com:SDU-xuzhimo/velo-kernel.git <chromium>/src/velo
 .
 ├── BUILD.gn                     # //velo 构建入口（velo_apk / pak / locales）
 ├── app/                         # 组合根：运行时与业务生命周期装配
-│   └── runtime/                 # VeloRuntime
+│   └── runtime/                 # VeloRuntime（Application 持有，进程级）
 ├── core/                        # 纯 core，不含平台 UI
-│   ├── services/                # 业务无关服务：event / signaling / storage ...
+│   ├── services/                # 业务无关服务
+│   │   ├── auth/                # 认证协议/传输抽象（HttpTransport）
+│   │   └── event/               # EventDispatcher
 │   └── chromium/                # Chromium 集成
 │       ├── embedder/            # Content embedder（main_delegate / browser_main_parts / ...）
 │       └── network/             # 应用级 HTTP（URLLoader）与 WebSocket
-├── features/                    # 产品业务：room / messaging / voice / screen
+├── features/                    # 产品业务（按需创建）：room / messaging / voice / screen
 ├── platform/                    # 平台实现
 │   └── android/
+│       ├── identity/            # device_id 等设备身份持久化
 │       ├── jni/                 # JNI、version script、Java runtime facade
+│       ├── res/                 # network_security_config / data_extraction_rules
 │       └── ui/                  # Activity / Application / View delegate
 ├── observability/               # 横向能力
 │   └── logging/                 # VLog C++ 核心 + Chromium log 桥接 + Java facade
@@ -53,6 +57,15 @@ git clone git@github.com:SDU-xuzhimo/velo-kernel.git <chromium>/src/velo
 ├── docs/
 └── scripts/install-apk.sh       # 拷贝 + adb 安装
 ```
+
+## 认证与会话（A0）
+
+- Chromium 与 Velo Runtime 由 `VeloApplication` 持有（进程级）；Activity 重建不重启 Runtime，
+  `VeloRuntime.getState()` 供 UI 恢复状态。
+- `device_id` 每个安装实例固定，持久化在 `platform/android/identity`，与登录态解耦。
+- 认证传输抽象为 `core/services/auth/HttpTransport`，后续由 `core/chromium/network` 实现。
+- 认证凭证禁止备份；仅 debug 构建放行本机明文 HTTP，配置见 `platform/android/res/xml/`。
+- Token/密码不得写入日志；`observability/logging/log_redaction` 提供脱敏工具。
 
 ## 构建
 

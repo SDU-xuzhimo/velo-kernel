@@ -1,0 +1,12 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# 认证协议与传输抽象；平台无关。
+source_set("auth") {
+  sources = [
+    "http_transport.h",
+  ]
+
+  deps = [ "//base" ]
+}

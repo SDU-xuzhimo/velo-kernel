@@ -25,6 +25,9 @@ class VeloRuntime {
   void Stop();
   bool IsRunning() const { return running_; }
 
+  // 供平台层在 Activity 重建后查询状态（后续扩展为登录态）。
+  std::string GetState() const;
+
   // Minimal Java<->C++ round trip used by the bubble skeleton.
   std::string Ping(const std::string& message);
 

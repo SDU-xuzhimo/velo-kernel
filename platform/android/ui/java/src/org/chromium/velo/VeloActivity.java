@@ -28,12 +28,8 @@ import org.jni_zero.CalledByNative;
 import org.jni_zero.JNINamespace;
 import org.jni_zero.NativeMethods;
 
-import org.chromium.base.CommandLine;
-import org.chromium.base.library_loader.LibraryLoader;
-import org.chromium.base.library_loader.LibraryProcessType;
 import org.chromium.components.embedder_support.view.ContentView;
 import org.chromium.components.embedder_support.view.ContentViewRenderView;
-import org.chromium.content_public.browser.BrowserStartupController;
 import org.chromium.content_public.browser.Visibility;
 import org.chromium.content_public.browser.WebContents;
 import org.chromium.ui.base.ActivityWindowAndroid;
@@ -56,6 +52,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private static final int TAB_PROFILE = 2;
 
     private VeloRuntime mRuntime;
+    private Runnable mRuntimeReadyCallback;
     private String mStartUrl;
 
     private View mRoot;
@@ -83,44 +80,28 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             mStartUrl = DEFAULT_START_URL;
         }
 
-        if (!CommandLine.isInitialized()) {
-            ((VeloApplication) getApplication()).initCommandLine();
-        }
-
-        LibraryLoader.getInstance().ensureInitialized();
-
         setupTabsUi();
         configureSystemBars();
         applyWindowInsets(mRoot);
 
-        VeloLog.i(TAG, "[velo.chromium] starting browser process...");
-        BrowserStartupController.getInstance()
-                .startBrowserProcessesAsync(
-                        LibraryProcessType.PROCESS_BROWSER,
-                        /* startGpuProcess= */ true,
-                        /* startMinimalBrowser= */ false,
-                        /* singleProcess= */ false,
-                        /* scheduleFlushStartupTasks= */ false,
-                        new BrowserStartupController.StartupCallback() {
-                            @Override
-                            public void onSuccess(
-                                    BrowserStartupController.StartupMetrics metrics) {
-                                // native 日志 sink 已就绪，启动 Java 日志线程。
-                                VeloLog.initialize();
-                                VeloLog.i(TAG, "[velo.chromium] browser process started");
-                                mRuntime = new VeloRuntime(VeloActivity.this);
-                                mRuntime.start();
-                                VeloLog.i(
-                                        TAG,
-                                        "[velo.chromium] browser started; creating WebContents...");
-                                VeloActivityJni.get().createWebContents(VeloActivity.this);
-                            }
+        // Runtime 由 Application 持有；这里只注册回调，Activity 重建不影响登录态。
+        VeloApplication app = (VeloApplication) getApplication();
+        mRuntimeReadyCallback = this::onRuntimeReady;
+        app.addEventListener(this);
+        app.addRuntimeReadyCallback(mRuntimeReadyCallback);
+    }
 
-                            @Override
-                            public void onFailure() {
-                                VeloLog.e(TAG, "[velo.chromium] browser startup FAILED");
-                            }
-                        });
+    private void onRuntimeReady() {
+        VeloApplication app = (VeloApplication) getApplication();
+        mRuntime = app.getRuntime();
+        if (mRuntime == null) {
+            VeloLog.e(TAG, "[velo.chromium] runtime ready without runtime");
+            return;
+        }
+        VeloLog.i(TAG, "[velo.chromium] runtime ready; state=" + mRuntime.getState());
+        if (!mWebContentsReady) {
+            VeloActivityJni.get().createWebContents(VeloActivity.this);
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -391,11 +372,14 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
 
     @Override
     protected void onDestroy() {
-        if (mRuntime != null) {
-            mRuntime.stop();
-            mRuntime.destroy();
-            mRuntime = null;
+        VeloApplication app = (VeloApplication) getApplication();
+        if (mRuntimeReadyCallback != null) {
+            app.removeRuntimeReadyCallback(mRuntimeReadyCallback);
+            mRuntimeReadyCallback = null;
         }
+        app.removeEventListener(this);
+        // Runtime 归 Application 所有，Activity 销毁时不停止/销毁。
+        mRuntime = null;
         super.onDestroy();
     }
 

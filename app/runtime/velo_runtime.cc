@@ -11,6 +11,10 @@ namespace velo {
 VeloRuntime::VeloRuntime() = default;
 VeloRuntime::~VeloRuntime() = default;
 
+std::string VeloRuntime::GetState() const {
+  return running_ ? "running" : "stopped";
+}
+
 void VeloRuntime::Start() {
   if (running_) {
     return;
