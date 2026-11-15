@@ -16,6 +16,10 @@
         android:name="org.chromium.velo.VeloApplication"
         android:label="Velo"
         android:debuggable="true"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:zygotePreloadName="org.chromium.content_public.app.ZygotePreload">
 
         <activity

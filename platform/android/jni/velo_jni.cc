@@ -132,6 +132,13 @@ static void JNI_VeloRuntime_Stop(JNIEnv* env, jlong handle) {
   FromHandle(handle)->runtime()->Stop();
 }
 
+// 供 Activity 重建后恢复 UI；后续扩展为登录态。
+static ScopedJavaLocalRef<jstring> JNI_VeloRuntime_GetState(JNIEnv* env,
+                                                            jlong handle) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_GetState");
+  return ConvertUTF8ToJavaString(env, FromHandle(handle)->runtime()->GetState());
+}
+
 static ScopedJavaLocalRef<jstring> JNI_VeloRuntime_Ping(
     JNIEnv* env,
     jlong handle,

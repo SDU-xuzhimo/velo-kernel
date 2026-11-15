@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright 2026 The Velo Authors
+  Use of this source code is governed by a BSD-style license that can be
+  found in the LICENSE file.
+
+  生产环境默认禁止明文 HTTP。下面仅放行本机开发地址（adb reverse / 模拟器），
+  正式发布前应移除该 domain-config，或通过构建变体替换为 HTTPS-only 配置。
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

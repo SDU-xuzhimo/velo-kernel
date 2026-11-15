@@ -23,6 +23,7 @@ android_library("velo_java") {
     "platform/android/ui/java/src/org/chromium/velo/VeloApplication.java",
     "observability/logging/java/src/org/chromium/velo/VeloLog.java",
     "platform/android/jni/java/src/org/chromium/velo/VeloRuntime.java",
+    "platform/android/identity/java/src/org/chromium/velo/DeviceInfo.java",
     "platform/android/ui/java/src/org/chromium/velo/VeloViewAndroidDelegate.java",
   ]
   deps = [
@@ -158,11 +159,19 @@ android_assets("velo_locale_assets") {
   deps = [ ":velo_locales" ]
 }
 
+android_resources("velo_resources") {
+  sources = [
+    "platform/android/res/xml/data_extraction_rules.xml",
+    "platform/android/res/xml/network_security_config.xml",
+  ]
+}
+
 android_apk("velo_apk") {
   apk_name = "Velo"
   android_manifest = "platform/android/AndroidManifest.xml"
   deps = [
     ":velo_java",
+    ":velo_resources",
     ":velo_assets",
     ":velo_locale_assets",
     "//gin:v8_snapshot_assets",

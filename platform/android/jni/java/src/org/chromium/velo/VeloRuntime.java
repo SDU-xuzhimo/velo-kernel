@@ -4,6 +4,7 @@
 
 package org.chromium.velo;
 
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.jni_zero.CalledByNative;
@@ -15,7 +16,7 @@ import org.jni_zero.NativeMethods;
  *
  * <p>The native side owns the actual state machine (velo::core); this class only
  * forwards commands across the JNI boundary and receives events pushed back from
- * native code. It is the single Java entry point into Velo's C++ core.
+ * native code. It is process-scoped: the runtime outlives any single Activity.
  */
 @JNINamespace("velo")
 public class VeloRuntime {
@@ -25,13 +26,23 @@ public class VeloRuntime {
     }
 
     private long mNativeVeloRuntime;
-    private final EventListener mListener;
+    private final CopyOnWriteArrayList<EventListener> mListeners = new CopyOnWriteArrayList<>();
     private final AtomicInteger mNextRequestId = new AtomicInteger(1);
     private final AtomicInteger mNextConnectionId = new AtomicInteger(1);
 
-    public VeloRuntime(EventListener listener) {
-        mListener = listener;
+    public VeloRuntime() {
         mNativeVeloRuntime = VeloRuntimeJni.get().create(this);
+    }
+
+    /** 注册事件监听者；Activity 重建时重新注册即可。 */
+    public void addEventListener(EventListener listener) {
+        if (listener != null) {
+            mListeners.addIfAbsent(listener);
+        }
+    }
+
+    public void removeEventListener(EventListener listener) {
+        mListeners.remove(listener);
     }
 
     public void start() {
@@ -40,6 +51,15 @@ public class VeloRuntime {
 
     public void stop() {
         VeloRuntimeJni.get().stop(mNativeVeloRuntime);
+    }
+
+    /**
+     * 返回 native runtime 的当前状态，供 Activity 重建后恢复 UI。
+     * 当前为 "running"/"stopped"，后续会扩展为登录态。
+     */
+    public String getState() {
+        if (mNativeVeloRuntime == 0) return "destroyed";
+        return VeloRuntimeJni.get().getState(mNativeVeloRuntime);
     }
 
     /** Round-trips a string through the C++ core. Returns e.g. "pong:<message>". */
@@ -75,12 +95,13 @@ public class VeloRuntime {
         if (mNativeVeloRuntime == 0) return;
         VeloRuntimeJni.get().destroy(mNativeVeloRuntime);
         mNativeVeloRuntime = 0;
+        mListeners.clear();
     }
 
     @CalledByNative
     private void onEvent(String type, String payload) {
-        if (mListener != null) {
-            mListener.onEvent(type, payload);
+        for (EventListener listener : mListeners) {
+            listener.onEvent(type, payload);
         }
     }
 
@@ -91,6 +112,8 @@ public class VeloRuntime {
         void start(long handle);
 
         void stop(long handle);
+
+        String getState(long handle);
 
         String ping(long handle, String message);
 
