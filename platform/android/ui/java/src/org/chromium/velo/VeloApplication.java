@@ -102,6 +102,8 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
                                 mRuntime = new VeloRuntime();
                                 mRuntime.addEventListener(VeloApplication.this);
                                 mRuntime.start();
+                                // 启动恢复：读取本地凭证并用服务端校验。
+                                mRuntime.restoreSession();
                                 VeloLog.i(
                                         TAG,
                                         "[velo.chromium] runtime started; state="

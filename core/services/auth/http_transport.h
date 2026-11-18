@@ -14,13 +14,25 @@ namespace velo {
 
 // 一次应用级 HTTP 请求。认证请求只允许发往可信 Velo 服务端。
 struct HttpRequest {
+  HttpRequest();
+  HttpRequest(const HttpRequest&);
+  HttpRequest& operator=(const HttpRequest&);
+  ~HttpRequest();
+
   std::string method;  // GET / POST / DELETE
   std::string url;
   std::map<std::string, std::string> headers;
   std::string body;
+  // 认证请求默认不跟随重定向，避免 Authorization 被转发到其他 Origin。
+  bool follow_redirects = false;
 };
 
 struct HttpResponse {
+  HttpResponse();
+  HttpResponse(const HttpResponse&);
+  HttpResponse& operator=(const HttpResponse&);
+  ~HttpResponse();
+
   // 0 表示请求成功到达 HTTP 层；否则为 Chromium net error。
   int net_error = 0;
   // net_error == 0 时有效。

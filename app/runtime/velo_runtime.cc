@@ -5,6 +5,8 @@
 #include "velo/app/runtime/velo_runtime.h"
 
 #include "base/logging.h"
+#include "velo/app/session/session_manager.h"
+#include "velo/core/services/auth/auth_client.h"
 
 namespace velo {
 
@@ -13,6 +15,28 @@ VeloRuntime::~VeloRuntime() = default;
 
 std::string VeloRuntime::GetState() const {
   return running_ ? "running" : "stopped";
+}
+
+void VeloRuntime::InitializeAuth(
+    std::unique_ptr<HttpTransport> http_transport,
+    std::unique_ptr<TokenStore> token_store,
+    std::string base_url) {
+  session_manager_.reset();
+  auth_client_.reset();
+  token_store_.reset();
+  http_transport_.reset();
+
+  http_transport_ = std::move(http_transport);
+  token_store_ = std::move(token_store);
+  auth_client_ = std::make_unique<AuthClient>(http_transport_.get(),
+                                              std::move(base_url));
+  session_manager_ = std::make_unique<SessionManager>(
+      auth_client_.get(), token_store_.get(), &event_dispatcher_);
+}
+
+std::string VeloRuntime::GetAuthState() const {
+  return session_manager_ ? session_manager_->GetStateString()
+                          : "uninitialized";
 }
 
 void VeloRuntime::Start() {

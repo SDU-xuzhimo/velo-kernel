@@ -90,6 +90,56 @@ public class VeloRuntime {
         VeloRuntimeJni.get().sendWebSocketText(mNativeVeloRuntime, connectionId, text);
     }
 
+    // ---------------------------------------------------------------------
+    // 认证（A2）
+    // ---------------------------------------------------------------------
+
+    public void restoreSession() {
+        VeloRuntimeJni.get().restoreSession(mNativeVeloRuntime);
+    }
+
+    public void login(
+            String username,
+            String password,
+            String deviceId,
+            String deviceName,
+            String platform) {
+        VeloRuntimeJni.get()
+                .login(
+                        mNativeVeloRuntime,
+                        username,
+                        password,
+                        deviceId,
+                        deviceName,
+                        platform);
+    }
+
+    public void register(
+            String username,
+            String password,
+            String deviceId,
+            String deviceName,
+            String platform) {
+        VeloRuntimeJni.get()
+                .register(
+                        mNativeVeloRuntime,
+                        username,
+                        password,
+                        deviceId,
+                        deviceName,
+                        platform);
+    }
+
+    public void logout() {
+        VeloRuntimeJni.get().logout(mNativeVeloRuntime);
+    }
+
+    /** 当前登录态，如 logged_out / restoring / logged_in。 */
+    public String getAuthState() {
+        if (mNativeVeloRuntime == 0) return "destroyed";
+        return VeloRuntimeJni.get().getAuthState(mNativeVeloRuntime);
+    }
+
     /** Releases the native object. Safe to call more than once. */
     public void destroy() {
         if (mNativeVeloRuntime == 0) return;
@@ -122,6 +172,28 @@ public class VeloRuntime {
         void connectWebSocket(long handle, int connectionId, String url);
 
         void sendWebSocketText(long handle, int connectionId, String text);
+
+        void restoreSession(long handle);
+
+        void login(
+                long handle,
+                String username,
+                String password,
+                String deviceId,
+                String deviceName,
+                String platform);
+
+        void register(
+                long handle,
+                String username,
+                String password,
+                String deviceId,
+                String deviceName,
+                String platform);
+
+        void logout(long handle);
+
+        String getAuthState(long handle);
 
         void destroy(long handle);
     }

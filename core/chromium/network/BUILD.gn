@@ -5,6 +5,8 @@
 # 应用级网络：HTTP（SimpleURLLoader）与 WebSocket transport。
 source_set("network") {
   sources = [
+    "http_client.cc",
+    "http_client.h",
     "network_service.cc",
     "network_service.h",
     "web_socket_client.cc",
@@ -22,6 +24,7 @@ source_set("network") {
     "//services/network/public/mojom",
     "//url",
     "//velo/core/chromium/embedder",
+    "//velo/core/services/auth",
     "//velo/core/services/event",
   ]
 }

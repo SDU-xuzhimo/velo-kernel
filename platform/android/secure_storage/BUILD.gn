@@ -1,0 +1,18 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# Android Keystore + AES/GCM 凭证存储（native 适配器）。
+source_set("secure_storage") {
+  sources = [
+    "android_secure_token_store.cc",
+    "android_secure_token_store.h",
+  ]
+
+  deps = [
+    "//base",
+    "//third_party/jni_zero",
+    "//velo:velo_jni",
+    "//velo/core/services/auth",
+  ]
+}

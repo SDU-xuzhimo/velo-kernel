@@ -67,6 +67,22 @@ git clone git@github.com:SDU-xuzhimo/velo-kernel.git <chromium>/src/velo
 - 认证凭证禁止备份；仅 debug 构建放行本机明文 HTTP，配置见 `platform/android/res/xml/`。
 - Token/密码不得写入日志；`observability/logging/log_redaction` 提供脱敏工具。
 
+## 认证调试（A2）
+
+- 启动 dev server（独立目录 `~/chromium-dev/velo-server`）：
+  `npm run dev`（监听 `127.0.0.1:8787`）
+- 设备联调：`adb reverse tcp:8787 tcp:8787`
+- 通过 Intent extras 触发认证（无需正式 UI）：
+  ```bash
+  adb shell am start -n org.chromium.velo/.VeloActivity \
+    --es velo_auth_mode register \
+    --es velo_auth_username demo_user \
+    --es velo_auth_password password123
+  ```
+  `velo_auth_mode` 支持 `login / register / logout / restore / fetch`。
+- 事件：`auth.state` / `auth.user` / `auth.error`；Token 不会出现在事件或日志中。
+- 凭证加密存储在 app 私有目录 `files/session.bin`（Android Keystore AES/GCM）。
+
 ## 构建
 
 ```bash

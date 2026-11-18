@@ -5,11 +5,17 @@
 #ifndef VELO_APP_RUNTIME_VELO_RUNTIME_H_
 #define VELO_APP_RUNTIME_VELO_RUNTIME_H_
 
+#include <memory>
 #include <string>
 
 #include "velo/core/services/event/event_dispatcher.h"
 
 namespace velo {
+
+class AuthClient;
+class HttpTransport;
+class SessionManager;
+class TokenStore;
 
 // Platform-independent heart of Velo. It owns all business state and knows
 // nothing about Android or JNI; the platform layer drives it and observes it
@@ -25,8 +31,15 @@ class VeloRuntime {
   void Stop();
   bool IsRunning() const { return running_; }
 
-  // 供平台层在 Activity 重建后查询状态（后续扩展为登录态）。
+  // 供平台层在 Activity 重建后查询状态（运行状态）。
   std::string GetState() const;
+
+  // 由平台层注入 HTTP/凭证存储实现，并创建认证栈。
+  void InitializeAuth(std::unique_ptr<HttpTransport> http_transport,
+                      std::unique_ptr<TokenStore> token_store,
+                      std::string base_url);
+  SessionManager* session_manager() { return session_manager_.get(); }
+  std::string GetAuthState() const;
 
   // Minimal Java<->C++ round trip used by the bubble skeleton.
   std::string Ping(const std::string& message);
@@ -36,6 +49,12 @@ class VeloRuntime {
  private:
   bool running_ = false;
   EventDispatcher event_dispatcher_;
+
+  // 声明顺序保证析构顺序：session -> auth_client -> token_store -> transport。
+  std::unique_ptr<HttpTransport> http_transport_;
+  std::unique_ptr<TokenStore> token_store_;
+  std::unique_ptr<AuthClient> auth_client_;
+  std::unique_ptr<SessionManager> session_manager_;
 };
 
 }  // namespace velo

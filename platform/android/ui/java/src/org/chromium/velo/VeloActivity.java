@@ -47,6 +47,12 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private static final String EXTRA_START_URL = "org.chromium.velo.START_URL";
     private static final String DEFAULT_START_URL = "about:blank";
 
+    // 调试用：adb start 传入，触发认证流程，不需要正式登录 UI。
+    private static final String EXTRA_AUTH_MODE = "velo_auth_mode";
+    private static final String EXTRA_AUTH_USERNAME = "velo_auth_username";
+    private static final String EXTRA_AUTH_PASSWORD = "velo_auth_password";
+    private static final String EXTRA_AUTH_URL = "velo_auth_url";
+
     private static final int TAB_VOICE = 0;
     private static final int TAB_NAVIGATION = 1;
     private static final int TAB_PROFILE = 2;
@@ -66,6 +72,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private EditText mUrlInput;
     private FrameLayout mContentContainer;
     private boolean mWebContentsReady;
+    private boolean mAuthDebugCommandRan;
 
     private ActivityWindowAndroid mWindowAndroid;
     private ContentViewRenderView mContentViewRenderView;
@@ -99,8 +106,62 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             return;
         }
         VeloLog.i(TAG, "[velo.chromium] runtime ready; state=" + mRuntime.getState());
+        maybeRunAuthDebugCommand(app);
         if (!mWebContentsReady) {
             VeloActivityJni.get().createWebContents(VeloActivity.this);
+        }
+    }
+
+    /** 调试用：通过 Intent extras 触发登录/注册/登出/恢复。 */
+    private void maybeRunAuthDebugCommand(VeloApplication app) {
+        if (mAuthDebugCommandRan || mRuntime == null) {
+            return;
+        }
+        String mode = getIntent().getStringExtra(EXTRA_AUTH_MODE);
+        if (mode == null) {
+            return;
+        }
+        mAuthDebugCommandRan = true;
+        String deviceId = app.getVeloDeviceId();
+        String deviceName = DeviceInfo.getDeviceName();
+        String platform = DeviceInfo.getPlatform();
+        switch (mode) {
+            case "login":
+            case "register": {
+                String username = getIntent().getStringExtra(EXTRA_AUTH_USERNAME);
+                String password = getIntent().getStringExtra(EXTRA_AUTH_PASSWORD);
+                if (username == null || password == null) {
+                    VeloLog.w(TAG, "[velo.auth] debug " + mode + ": missing credentials");
+                    return;
+                }
+                VeloLog.i(TAG, "[velo.auth] debug " + mode + " user=" + username);
+                if ("login".equals(mode)) {
+                    mRuntime.login(username, password, deviceId, deviceName, platform);
+                } else {
+                    mRuntime.register(username, password, deviceId, deviceName, platform);
+                }
+                break;
+            }
+            case "logout":
+                VeloLog.i(TAG, "[velo.auth] debug logout");
+                mRuntime.logout();
+                break;
+            case "restore":
+                VeloLog.i(TAG, "[velo.auth] debug restore");
+                mRuntime.restoreSession();
+                break;
+            case "fetch": {
+                String url = getIntent().getStringExtra(EXTRA_AUTH_URL);
+                if (url == null) {
+                    url = "http://127.0.0.1:8787/health";
+                }
+                VeloLog.i(TAG, "[velo.auth] debug fetch " + url);
+                mRuntime.fetch(url);
+                break;
+            }
+            default:
+                VeloLog.w(TAG, "[velo.auth] unknown debug mode: " + mode);
+                break;
         }
     }
 

@@ -22,8 +22,12 @@
 // Must come after all headers that specialize FromJniType() / ToJniType().
 #include "velo/velo_jni/VeloRuntime_jni.h"
 
-#include "velo/core/chromium/network/network_service.h"
 #include "velo/app/runtime/velo_runtime.h"
+#include "velo/app/session/session_manager.h"
+#include "velo/core/chromium/network/http_client.h"
+#include "velo/core/chromium/network/network_service.h"
+#include "velo/platform/android/secure_storage/android_secure_token_store.h"
+#include "velo/core/services/identity/device.h"
 
 using base::android::AttachCurrentThread;
 using base::android::ConvertJavaStringToUTF8;
@@ -50,6 +54,15 @@ class VeloBridge : public EventSink {
         network_service_(
             std::make_unique<VeloNetworkService>(&runtime_->event_dispatcher())) {
     runtime_->event_dispatcher().SetSink(this);
+
+    // A2：注入 Chromium HTTP 与 Android Keystore 凭证存储。
+    auto factory = network_service_->GetURLLoaderFactory();
+    LOG(INFO) << "[velo.auth] URLLoaderFactory "
+              << (factory ? "ready" : "null");
+    auto transport = std::make_unique<ChromiumHttpTransport>(std::move(factory));
+    auto token_store = std::make_unique<AndroidSecureTokenStore>();
+    runtime_->InitializeAuth(std::move(transport), std::move(token_store),
+                             "http://127.0.0.1:8787");
   }
 
   VeloBridge(const VeloBridge&) = delete;
@@ -176,6 +189,69 @@ static void JNI_VeloRuntime_SendWebSocketText(JNIEnv* env,
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_SendWebSocketText");
   FromHandle(handle)->network_service()->SendWebSocketText(
       connection_id, ConvertJavaStringToUTF8(env, text));
+}
+
+static void JNI_VeloRuntime_RestoreSession(JNIEnv* env, jlong handle) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_RestoreSession");
+  auto* manager = FromHandle(handle)->runtime()->session_manager();
+  if (manager) {
+    manager->Restore();
+  }
+}
+
+static void JNI_VeloRuntime_Login(JNIEnv* env,
+                                  jlong handle,
+                                  const JavaRef<jstring>& username,
+                                  const JavaRef<jstring>& password,
+                                  const JavaRef<jstring>& device_id,
+                                  const JavaRef<jstring>& device_name,
+                                  const JavaRef<jstring>& platform) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_Login");
+  auto* manager = FromHandle(handle)->runtime()->session_manager();
+  if (!manager) {
+    return;
+  }
+  Device device;
+  device.id = ConvertJavaStringToUTF8(env, device_id);
+  device.name = ConvertJavaStringToUTF8(env, device_name);
+  device.platform = ConvertJavaStringToUTF8(env, platform);
+  manager->Login(ConvertJavaStringToUTF8(env, username),
+                 ConvertJavaStringToUTF8(env, password), device);
+}
+
+static void JNI_VeloRuntime_Register(JNIEnv* env,
+                                     jlong handle,
+                                     const JavaRef<jstring>& username,
+                                     const JavaRef<jstring>& password,
+                                     const JavaRef<jstring>& device_id,
+                                     const JavaRef<jstring>& device_name,
+                                     const JavaRef<jstring>& platform) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_Register");
+  auto* manager = FromHandle(handle)->runtime()->session_manager();
+  if (!manager) {
+    return;
+  }
+  Device device;
+  device.id = ConvertJavaStringToUTF8(env, device_id);
+  device.name = ConvertJavaStringToUTF8(env, device_name);
+  device.platform = ConvertJavaStringToUTF8(env, platform);
+  manager->Register(ConvertJavaStringToUTF8(env, username),
+                    ConvertJavaStringToUTF8(env, password), device);
+}
+
+static void JNI_VeloRuntime_Logout(JNIEnv* env, jlong handle) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_Logout");
+  auto* manager = FromHandle(handle)->runtime()->session_manager();
+  if (manager) {
+    manager->Logout();
+  }
+}
+
+static ScopedJavaLocalRef<jstring> JNI_VeloRuntime_GetAuthState(JNIEnv* env,
+                                                                jlong handle) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_GetAuthState");
+  return ConvertUTF8ToJavaString(env,
+                                 FromHandle(handle)->runtime()->GetAuthState());
 }
 
 static void JNI_VeloRuntime_Destroy(JNIEnv* env, jlong handle) {

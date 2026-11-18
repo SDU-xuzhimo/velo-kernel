@@ -41,8 +41,10 @@ class VeloNetworkService {
   void ConnectWebSocket(int connection_id, const std::string& url);
   void SendWebSocketText(int connection_id, const std::string& text);
 
+  // 供 ChromiumHttpTransport 等应用级传输复用。
+  scoped_refptr<network::SharedURLLoaderFactory> GetURLLoaderFactory();
+
  private:
-  network::SharedURLLoaderFactory* GetURLLoaderFactory();
   network::mojom::NetworkContext* GetNetworkContext();
   void OnFetchComplete(int request_id,
                        std::string url,
