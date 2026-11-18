@@ -82,6 +82,8 @@ git clone git@github.com:SDU-xuzhimo/velo-kernel.git <chromium>/src/velo
   `velo_auth_mode` 支持 `login / register / logout / restore / fetch`。
 - 事件：`auth.state` / `auth.user` / `auth.error`；Token 不会出现在事件或日志中。
 - 凭证加密存储在 app 私有目录 `files/session.bin`（Android Keystore AES/GCM）。
+- A3 起：启动先进入登录/注册页；`logged_in` 后才显示主 Tab；「我的」可退出登录；
+  `restoring` / `authenticating` / `logging_out` 期间表单禁用，`network_unavailable` 提供重试。
 
 ## 构建
 

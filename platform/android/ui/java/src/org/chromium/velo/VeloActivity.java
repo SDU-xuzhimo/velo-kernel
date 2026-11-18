@@ -5,6 +5,9 @@
 package org.chromium.velo;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Context;
+import android.content.Intent;
 import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.graphics.Typeface;
@@ -18,15 +21,20 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.jni_zero.CalledByNative;
 import org.jni_zero.JNINamespace;
 import org.jni_zero.NativeMethods;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import org.chromium.components.embedder_support.view.ContentView;
 import org.chromium.components.embedder_support.view.ContentViewRenderView;
@@ -37,8 +45,10 @@ import org.chromium.ui.base.IntentRequestTracker;
 import org.chromium.ui.base.ViewAndroidDelegate;
 
 /**
- * Velo 主界面：底部 3 个 Tab（语音 / 导航 / 我的）。
- * 「导航」Tab 复用当前加载 H5 的能力（URL 栏 + WebContents），其余为占位。
+ * Velo 主界面。
+ *
+ * <p>启动时先显示登录/注册页；登录态来自进程级 VeloRuntime，Activity 重建不会丢失。
+ * 登录成功后显示底部 Tab（语音 / 导航 / 我的），「我的」里可退出登录。
  */
 @JNINamespace("velo")
 public class VeloActivity extends Activity implements VeloRuntime.EventListener {
@@ -61,12 +71,29 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private Runnable mRuntimeReadyCallback;
     private String mStartUrl;
 
-    private View mRoot;
+    private FrameLayout mRootContainer;
+    private LinearLayout mMainView;
+    private ScrollView mAuthView;
+
+    // 登录/注册表单。
+    private TextView mAuthTitleView;
+    private TextView mAuthStatusView;
+    private TextView mAuthErrorView;
+    private ProgressBar mAuthProgress;
+    private EditText mUsernameInput;
+    private EditText mPasswordInput;
+    private Button mAuthPrimaryButton;
+    private Button mAuthSwitchButton;
+    private Button mAuthRetryButton;
+    private boolean mRegisterMode;
+
     private FrameLayout mTabContent;
     private View mVoiceView;
     private View mNavigationView;
     private View mProfileView;
     private TextView[] mTabButtons;
+    private TextView mProfileNameView;
+    private TextView mProfileSubtitleView;
 
     // 「导航」Tab 内部：URL 栏 + WebContents 显示区。
     private EditText mUrlInput;
@@ -87,9 +114,9 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             mStartUrl = DEFAULT_START_URL;
         }
 
-        setupTabsUi();
+        buildRootUi();
         configureSystemBars();
-        applyWindowInsets(mRoot);
+        applyWindowInsets(mRootContainer);
 
         // Runtime 由 Application 持有；这里只注册回调，Activity 重建不影响登录态。
         VeloApplication app = (VeloApplication) getApplication();
@@ -106,10 +133,27 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             return;
         }
         VeloLog.i(TAG, "[velo.chromium] runtime ready; state=" + mRuntime.getState());
+
+        // Activity 可能在恢复流程之后才创建；用 Application 缓存的事件恢复 UI。
+        String statePayload = app.getLastAuthStatePayload();
+        if (statePayload == null || statePayload.isEmpty()) {
+            statePayload = "{\"state\":\"" + mRuntime.getAuthState() + "\"}";
+        }
+        applyAuthStatePayload(statePayload);
+        applyAuthUserPayload(app.getLastAuthUserJson());
+
         maybeRunAuthDebugCommand(app);
         if (!mWebContentsReady) {
             VeloActivityJni.get().createWebContents(VeloActivity.this);
         }
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        mAuthDebugCommandRan = false;
+        maybeRunAuthDebugCommand((VeloApplication) getApplication());
     }
 
     /** 调试用：通过 Intent extras 触发登录/注册/登出/恢复。 */
@@ -118,10 +162,11 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             return;
         }
         String mode = getIntent().getStringExtra(EXTRA_AUTH_MODE);
-        if (mode == null) {
+        if (mode == null || app.hasAuthDebugCommandExecuted()) {
             return;
         }
         mAuthDebugCommandRan = true;
+        app.markAuthDebugCommandExecuted();
         String deviceId = app.getVeloDeviceId();
         String deviceName = DeviceInfo.getDeviceName();
         String platform = DeviceInfo.getPlatform();
@@ -166,17 +211,122 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     }
 
     // ---------------------------------------------------------------------
-    // Tab 框架
+    // 根视图 / 登录门禁
     // ---------------------------------------------------------------------
 
-    private void setupTabsUi() {
+    private void buildRootUi() {
+        mRootContainer = new FrameLayout(this);
+        mMainView = buildMainView();
+        mMainView.setVisibility(View.GONE);
+        mAuthView = buildAuthView();
+
+        mRootContainer.addView(mMainView, matchParent());
+        mRootContainer.addView(mAuthView, matchParent());
+        setContentView(mRootContainer);
+
+        // 启动早期先展示启动态；Runtime 就绪后再按真实登录态切换。
+        applyAuthStatePayload("");
+    }
+
+    private ScrollView buildAuthView() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setGravity(Gravity.CENTER_HORIZONTAL);
+        form.setPadding(dp(24), dp(56), dp(24), dp(24));
+
+        TextView brand = new TextView(this);
+        brand.setText("Velo");
+        brand.setTextSize(34);
+        brand.setTypeface(Typeface.DEFAULT_BOLD);
+        brand.setGravity(Gravity.CENTER);
+        form.addView(brand, matchWidthWrap());
+
+        mAuthTitleView = new TextView(this);
+        mAuthTitleView.setText("登录 Velo");
+        mAuthTitleView.setTextSize(18);
+        mAuthTitleView.setGravity(Gravity.CENTER);
+        mAuthTitleView.setPadding(0, dp(12), 0, dp(24));
+        form.addView(mAuthTitleView, matchWidthWrap());
+
+        mUsernameInput = new EditText(this);
+        mUsernameInput.setHint("用户名");
+        mUsernameInput.setSingleLine(true);
+        mUsernameInput.setInputType(
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        form.addView(mUsernameInput, matchWidthWrap());
+
+        mPasswordInput = new EditText(this);
+        mPasswordInput.setHint("密码");
+        mPasswordInput.setSingleLine(true);
+        mPasswordInput.setInputType(
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        mPasswordInput.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        mPasswordInput.setOnEditorActionListener(
+                (v, actionId, event) -> {
+                    if (actionId == EditorInfo.IME_ACTION_DONE
+                            || actionId == EditorInfo.IME_ACTION_GO) {
+                        submitAuth();
+                        return true;
+                    }
+                    return false;
+                });
+        form.addView(mPasswordInput, matchWidthWrap());
+
+        mAuthPrimaryButton = new Button(this);
+        mAuthPrimaryButton.setText("登录");
+        mAuthPrimaryButton.setOnClickListener(v -> submitAuth());
+        form.addView(mAuthPrimaryButton, matchWidthWrapWithTop(dp(16)));
+
+        mAuthSwitchButton = new Button(this);
+        mAuthSwitchButton.setText("没有账号？注册");
+        mAuthSwitchButton.setOnClickListener(v -> toggleAuthMode());
+        form.addView(mAuthSwitchButton, matchWidthWrap());
+
+        mAuthRetryButton = new Button(this);
+        mAuthRetryButton.setText("重试恢复登录");
+        mAuthRetryButton.setVisibility(View.GONE);
+        mAuthRetryButton.setOnClickListener(
+                v -> {
+                    if (mRuntime != null) {
+                        mRuntime.restoreSession();
+                    }
+                });
+        form.addView(mAuthRetryButton, matchWidthWrap());
+
+        mAuthProgress = new ProgressBar(this);
+        mAuthProgress.setIndeterminate(true);
+        mAuthProgress.setVisibility(View.GONE);
+        form.addView(mAuthProgress, wrapWithTop(dp(16)));
+
+        mAuthStatusView = new TextView(this);
+        mAuthStatusView.setTextSize(14);
+        mAuthStatusView.setGravity(Gravity.CENTER);
+        mAuthStatusView.setVisibility(View.GONE);
+        form.addView(mAuthStatusView, matchWidthWrap());
+
+        mAuthErrorView = new TextView(this);
+        mAuthErrorView.setTextSize(14);
+        mAuthErrorView.setTextColor(0xFFB00020);
+        mAuthErrorView.setGravity(Gravity.CENTER);
+        mAuthErrorView.setVisibility(View.GONE);
+        form.addView(mAuthErrorView, matchWidthWrap());
+
+        scroll.addView(form, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return scroll;
+    }
+
+    private LinearLayout buildMainView() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
 
         mTabContent = new FrameLayout(this);
         mVoiceView = buildPlaceholderView("语音", "语音（占位）");
         mNavigationView = buildNavigationView();
-        mProfileView = buildPlaceholderView("我的", "我的（占位）");
+        mProfileView = buildProfileView();
 
         mTabContent.addView(mVoiceView, matchParent());
         mTabContent.addView(mNavigationView, matchParent());
@@ -194,10 +344,241 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        setContentView(root);
-        mRoot = root;
         selectTab(TAB_NAVIGATION);
+        return root;
     }
+
+    private View buildProfileView() {
+        LinearLayout view = new LinearLayout(this);
+        view.setOrientation(LinearLayout.VERTICAL);
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(dp(24), dp(24), dp(24), dp(24));
+
+        mProfileNameView = new TextView(this);
+        mProfileNameView.setText("未登录");
+        mProfileNameView.setTextSize(24);
+        mProfileNameView.setTypeface(Typeface.DEFAULT_BOLD);
+        view.addView(mProfileNameView);
+
+        mProfileSubtitleView = new TextView(this);
+        mProfileSubtitleView.setTextSize(14);
+        mProfileSubtitleView.setPadding(0, dp(6), 0, dp(24));
+        view.addView(mProfileSubtitleView);
+
+        Button logout = new Button(this);
+        logout.setText("退出登录");
+        logout.setOnClickListener(v -> confirmLogout());
+        view.addView(logout);
+        return view;
+    }
+
+    private void confirmLogout() {
+        new AlertDialog.Builder(this)
+                .setMessage("确定退出登录？")
+                .setPositiveButton(
+                        "退出",
+                        (dialog, which) -> {
+                            if (mRuntime != null) {
+                                mRuntime.logout();
+                            }
+                        })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void submitAuth() {
+        if (mRuntime == null) {
+            showAuthError("正在启动，请稍候");
+            return;
+        }
+        String username = mUsernameInput.getText().toString().trim();
+        String password = mPasswordInput.getText().toString();
+        if (username.isEmpty() || password.isEmpty()) {
+            showAuthError("请输入用户名和密码");
+            return;
+        }
+
+        hideAuthError();
+        setAuthBusy(true, mRegisterMode ? "注册中…" : "登录中…");
+        VeloApplication app = (VeloApplication) getApplication();
+        String deviceId = app.getVeloDeviceId();
+        String deviceName = DeviceInfo.getDeviceName();
+        String platform = DeviceInfo.getPlatform();
+        if (mRegisterMode) {
+            mRuntime.register(username, password, deviceId, deviceName, platform);
+        } else {
+            mRuntime.login(username, password, deviceId, deviceName, platform);
+        }
+    }
+
+    private void toggleAuthMode() {
+        mRegisterMode = !mRegisterMode;
+        mAuthTitleView.setText(mRegisterMode ? "注册 Velo" : "登录 Velo");
+        mAuthPrimaryButton.setText(mRegisterMode ? "注册" : "登录");
+        mAuthSwitchButton.setText(
+                mRegisterMode ? "已有账号？返回登录" : "没有账号？注册");
+        hideAuthError();
+    }
+
+    private void applyAuthStatePayload(String payload) {
+        String state = "";
+        if (payload != null && !payload.isEmpty()) {
+            try {
+                state = new JSONObject(payload).optString("state", "");
+            } catch (JSONException e) {
+                VeloLog.w(TAG, "[velo.auth] bad auth.state payload");
+            }
+        }
+        if (state.isEmpty()) {
+            if (mRuntime == null) {
+                state = "starting";
+            } else {
+                state = mRuntime.getAuthState();
+                if (state.isEmpty() || "uninitialized".equals(state)) {
+                    state = "starting";
+                }
+            }
+        }
+
+        switch (state) {
+            case "logged_in":
+                showAuthScreen(false);
+                applyAuthUserPayload(
+                        ((VeloApplication) getApplication()).getLastAuthUserJson());
+                break;
+            case "restoring":
+                showAuthScreen(true);
+                setAuthBusy(true, "正在恢复登录状态…");
+                mAuthRetryButton.setVisibility(View.GONE);
+                break;
+            case "authenticating":
+                showAuthScreen(true);
+                setAuthBusy(true, mRegisterMode ? "注册中…" : "登录中…");
+                hideAuthError();
+                mAuthRetryButton.setVisibility(View.GONE);
+                break;
+            case "logging_out":
+                showAuthScreen(true);
+                setAuthBusy(true, "正在退出…");
+                mAuthRetryButton.setVisibility(View.GONE);
+                break;
+            case "network_unavailable":
+                showAuthScreen(true);
+                setAuthBusy(false, "");
+                mAuthRetryButton.setVisibility(View.VISIBLE);
+                showAuthError("网络不可用，请检查网络后重试");
+                break;
+            case "starting":
+                showAuthScreen(true);
+                setAuthBusy(true, "正在启动…");
+                mAuthRetryButton.setVisibility(View.GONE);
+                break;
+            case "logged_out":
+            default:
+                showAuthScreen(true);
+                setAuthBusy(false, "");
+                mAuthRetryButton.setVisibility(View.GONE);
+                break;
+        }
+    }
+
+    private void applyAuthUserPayload(String payload) {
+        if (payload == null || payload.isEmpty()) {
+            return;
+        }
+        try {
+            JSONObject user = new JSONObject(payload);
+            String username = user.optString("username", "");
+            String displayName = user.optString("display_name", "");
+            if (displayName.isEmpty()) {
+                displayName = username;
+            }
+            mProfileNameView.setText(displayName);
+            mProfileSubtitleView.setText(username.isEmpty() ? "" : "@" + username);
+        } catch (JSONException e) {
+            VeloLog.w(TAG, "[velo.auth] bad auth.user payload");
+        }
+    }
+
+    private void handleAuthError(String payload) {
+        String code = "";
+        String message = "";
+        try {
+            JSONObject error = new JSONObject(payload);
+            code = error.optString("code", "");
+            message = error.optString("message", "");
+        } catch (JSONException e) {
+            VeloLog.w(TAG, "[velo.auth] bad auth.error payload");
+        }
+
+        String text;
+        switch (code) {
+            case "invalid_credentials":
+                text = "用户名或密码错误";
+                break;
+            case "username_taken":
+                text = "用户名已被占用";
+                break;
+            case "rate_limited":
+                text = "尝试过于频繁，请稍后再试";
+                break;
+            case "network_error":
+                text = "网络请求失败，请检查网络";
+                break;
+            case "storage_error":
+                text = "本地凭证保存失败，请重试";
+                break;
+            case "session_invalid":
+                text = "登录已失效，请重新登录";
+                break;
+            case "invalid_request":
+                text = "请求参数不合法";
+                break;
+            default:
+                text = message.isEmpty() ? "操作失败，请重试" : message;
+                break;
+        }
+        showAuthError(text);
+    }
+
+    private void setAuthBusy(boolean busy, String status) {
+        mAuthProgress.setVisibility(busy ? View.VISIBLE : View.GONE);
+        mAuthStatusView.setText(status == null ? "" : status);
+        mAuthStatusView.setVisibility(
+                status != null && !status.isEmpty() ? View.VISIBLE : View.GONE);
+        mUsernameInput.setEnabled(!busy);
+        mPasswordInput.setEnabled(!busy);
+        mAuthPrimaryButton.setEnabled(!busy);
+        mAuthSwitchButton.setEnabled(!busy);
+    }
+
+    private void showAuthScreen(boolean show) {
+        mAuthView.setVisibility(show ? View.VISIBLE : View.GONE);
+        mMainView.setVisibility(show ? View.GONE : View.VISIBLE);
+        if (!show) {
+            View focus = getCurrentFocus();
+            if (focus != null) {
+                InputMethodManager imm =
+                        (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) {
+                    imm.hideSoftInputFromWindow(focus.getWindowToken(), 0);
+                }
+            }
+        }
+    }
+
+    private void showAuthError(String message) {
+        mAuthErrorView.setText(message);
+        mAuthErrorView.setVisibility(View.VISIBLE);
+    }
+
+    private void hideAuthError() {
+        mAuthErrorView.setVisibility(View.GONE);
+    }
+
+    // ---------------------------------------------------------------------
+    // Tab 框架
+    // ---------------------------------------------------------------------
 
     private View buildPlaceholderView(String title, String body) {
         LinearLayout view = new LinearLayout(this);
@@ -429,6 +810,19 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     @Override
     public void onEvent(final String type, final String payload) {
         VeloLog.i(TAG, "[velo.chromium] event: " + type + " " + payload);
+        switch (type) {
+            case "auth.state":
+                applyAuthStatePayload(payload);
+                break;
+            case "auth.user":
+                applyAuthUserPayload(payload);
+                break;
+            case "auth.error":
+                handleAuthError(payload);
+                break;
+            default:
+                break;
+        }
     }
 
     @Override
@@ -448,6 +842,28 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         return new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT);
+    }
+
+    private static LinearLayout.LayoutParams matchWidthWrap() {
+        return new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private static LinearLayout.LayoutParams matchWidthWrapWithTop(int topMargin) {
+        LinearLayout.LayoutParams params = matchWidthWrap();
+        params.topMargin = topMargin;
+        return params;
+    }
+
+    private static LinearLayout.LayoutParams wrapWithTop(int topMargin) {
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = topMargin;
+        params.gravity = Gravity.CENTER_HORIZONTAL;
+        return params;
     }
 
     private int dp(int value) {

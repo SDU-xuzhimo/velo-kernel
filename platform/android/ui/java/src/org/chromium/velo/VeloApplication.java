@@ -32,6 +32,9 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
     private boolean mIsBrowserProcess;
     private VeloRuntime mRuntime;
     private String mDeviceId;
+    private String mLastAuthStatePayload = "";
+    private String mLastAuthUserJson = "";
+    private boolean mAuthDebugCommandExecuted;
 
     private final CopyOnWriteArrayList<Runnable> mRuntimeReadyCallbacks =
             new CopyOnWriteArrayList<>();
@@ -158,9 +161,32 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
 
     @Override
     public void onEvent(String type, String payload) {
+        // Activity 可能在恢复流程之后才创建；缓存最近一次认证事件供 UI 恢复。
+        if ("auth.state".equals(type)) {
+            mLastAuthStatePayload = payload;
+        } else if ("auth.user".equals(type)) {
+            mLastAuthUserJson = payload;
+        }
         for (VeloRuntime.EventListener listener : mEventListeners) {
             listener.onEvent(type, payload);
         }
+    }
+
+    public String getLastAuthStatePayload() {
+        return mLastAuthStatePayload;
+    }
+
+    public String getLastAuthUserJson() {
+        return mLastAuthUserJson;
+    }
+
+    /** 调试命令每个进程只执行一次，避免 Activity 重建时重复登录。 */
+    public boolean hasAuthDebugCommandExecuted() {
+        return mAuthDebugCommandExecuted;
+    }
+
+    public void markAuthDebugCommandExecuted() {
+        mAuthDebugCommandExecuted = true;
     }
 
     /** 每个 App 安装实例固定不变的设备 ID（非机密，可与登录态解耦）。 */
