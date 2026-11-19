@@ -8,6 +8,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.graphics.Typeface;
@@ -166,6 +167,9 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     /** 调试用：通过 Intent extras 触发登录/注册/登出/恢复。 */
     private void maybeRunAuthDebugCommand(VeloApplication app, boolean force) {
         if (mAuthDebugCommandRan || mRuntime == null) {
+            return;
+        }
+        if (!isDebuggable()) {
             return;
         }
         String mode = getIntent().getStringExtra(EXTRA_AUTH_MODE);
@@ -784,6 +788,10 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 }
             }
         }
+    }
+
+    private boolean isDebuggable() {
+        return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
     }
 
     private void showAuthError(String message) {

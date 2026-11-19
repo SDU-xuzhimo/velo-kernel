@@ -30,7 +30,12 @@ public class VeloRuntime {
     private final AtomicInteger mNextRequestId = new AtomicInteger(1);
 
     public VeloRuntime() {
-        mNativeVeloRuntime = VeloRuntimeJni.get().create(this);
+        mNativeVeloRuntime =
+                VeloRuntimeJni.get()
+                        .create(
+                                this,
+                                VeloConfig.getAuthBaseUrl(),
+                                VeloConfig.getSignalingUrl());
     }
 
     /** 注册事件监听者；Activity 重建时重新注册即可。 */
@@ -159,7 +164,7 @@ public class VeloRuntime {
 
     @NativeMethods
     interface Natives {
-        long create(VeloRuntime caller);
+        long create(VeloRuntime caller, String authBaseUrl, String signalingUrl);
 
         void start(long handle);
 

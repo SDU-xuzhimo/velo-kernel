@@ -48,12 +48,16 @@ class VeloBridge : public EventSink {
  public:
   VeloBridge(JNIEnv* env,
              const JavaRef<jobject>& java_runtime,
-             std::unique_ptr<VeloRuntime> runtime)
+             std::unique_ptr<VeloRuntime> runtime,
+             std::string auth_base_url,
+             std::string signaling_url)
       : java_runtime_(env, java_runtime),
         runtime_(std::move(runtime)),
         ui_task_runner_(content::GetUIThreadTaskRunner({})),
         network_service_(
-            std::make_shared<VeloNetworkService>(&runtime_->event_dispatcher())) {
+            std::make_shared<VeloNetworkService>(&runtime_->event_dispatcher())),
+        auth_base_url_(std::move(auth_base_url)),
+        signaling_url_(std::move(signaling_url)) {
     runtime_->event_dispatcher().SetSink(this);
 
     // A2：注入 Chromium HTTP 与 Android Keystore 凭证存储。
@@ -62,13 +66,16 @@ class VeloBridge : public EventSink {
               << (factory ? "ready" : "null");
     auto transport = std::make_unique<ChromiumHttpTransport>(std::move(factory));
     auto token_store = std::make_unique<AndroidSecureTokenStore>();
+    const std::string auth_base =
+        auth_base_url_.empty() ? "http://127.0.0.1:8787" : auth_base_url_;
+    const std::string signaling =
+        signaling_url_.empty() ? "ws://127.0.0.1:8787/ws" : signaling_url_;
     runtime_->InitializeAuth(std::move(transport), std::move(token_store),
-                             "http://127.0.0.1:8787");
+                             auth_base);
 
     auto ws_transport =
         std::make_unique<ChromiumWebSocketTransport>(network_service_);
-    runtime_->InitializeSignaling(std::move(ws_transport),
-                                  "ws://127.0.0.1:8787/ws");
+    runtime_->InitializeSignaling(std::move(ws_transport), signaling);
   }
 
   VeloBridge(const VeloBridge&) = delete;
@@ -124,6 +131,8 @@ class VeloBridge : public EventSink {
   scoped_refptr<base::SequencedTaskRunner> ui_task_runner_;
   // 声明在 runtime_ 之后：析构时先于 runtime_ 销毁，保证 dispatcher_ 仍有效。
   std::shared_ptr<VeloNetworkService> network_service_;
+  std::string auth_base_url_;
+  std::string signaling_url_;
   // 必须是最后一个成员：析构时先失效，保证没有悬空回调。
   base::WeakPtrFactory<VeloBridge> weak_factory_{this};
 };
@@ -135,9 +144,13 @@ VeloBridge* FromHandle(jlong handle) {
 }  // namespace
 
 static jlong JNI_VeloRuntime_Create(JNIEnv* env,
-                                    const JavaRef<jobject>& caller) {
+                                    const JavaRef<jobject>& caller,
+                                    const JavaRef<jstring>& auth_base_url,
+                                    const JavaRef<jstring>& signaling_url) {
   auto bridge = std::make_unique<VeloBridge>(
-      env, caller, std::make_unique<VeloRuntime>());
+      env, caller, std::make_unique<VeloRuntime>(),
+      ConvertJavaStringToUTF8(env, auth_base_url),
+      ConvertJavaStringToUTF8(env, signaling_url));
   return reinterpret_cast<jlong>(bridge.release());
 }
 

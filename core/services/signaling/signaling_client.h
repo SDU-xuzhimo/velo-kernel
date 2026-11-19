@@ -8,6 +8,7 @@
 #include <string>
 
 #include "base/memory/raw_ptr.h"
+#include "base/timer/timer.h"
 #include "velo/core/services/event/event_dispatcher.h"
 #include "velo/core/services/signaling/session_provider.h"
 #include "velo/core/services/signaling/signaling_transport.h"
@@ -46,6 +47,7 @@ class SignalingClient : public SignalingTransportDelegate {
 
  private:
   bool SendAuthFrame();
+  void OnAuthTimeout();
   void SetState(State state, int code = 0, const std::string& reason = "");
 
   raw_ptr<SignalingTransport> transport_;
@@ -53,6 +55,7 @@ class SignalingClient : public SignalingTransportDelegate {
   raw_ptr<EventDispatcher> dispatcher_;
   std::string url_;
   State state_ = State::kDisconnected;
+  base::OneShotTimer auth_timeout_timer_;
 };
 
 }  // namespace velo

@@ -8,8 +8,10 @@
 #include <utility>
 
 #include "base/json/json_reader.h"
+#include "base/location.h"
 #include "base/json/json_writer.h"
 #include "base/values.h"
+#include "base/time/time.h"
 
 namespace velo {
 
@@ -23,6 +25,7 @@ SignalingClient::SignalingClient(SignalingTransport* transport,
       url_(std::move(url)) {}
 
 SignalingClient::~SignalingClient() {
+  auth_timeout_timer_.Stop();
   Disconnect();
 }
 
@@ -48,10 +51,13 @@ void SignalingClient::Connect() {
     return;
   }
   SetState(State::kConnecting);
+  auth_timeout_timer_.Start(FROM_HERE, base::Seconds(10), this,
+                            &SignalingClient::OnAuthTimeout);
   transport_->Connect(url_, this);
 }
 
 void SignalingClient::Disconnect() {
+  auth_timeout_timer_.Stop();
   if (state_ == State::kDisconnected) {
     return;
   }
@@ -82,10 +88,19 @@ void SignalingClient::OnTransportText(const std::string& text) {
   }
 
   if (*type == "auth.ok") {
+    // 登出/超时后迟到的 auth.ok 不能把状态改回 ready。
+    if (state_ != State::kAuthenticating) {
+      return;
+    }
+    auth_timeout_timer_.Stop();
     SetState(State::kReady);
     return;
   }
   if (*type == "auth.error") {
+    if (state_ != State::kAuthenticating) {
+      return;
+    }
+    auth_timeout_timer_.Stop();
     // 服务端拒绝认证：走统一登出。
     transport_->Close();
     SetState(State::kDisconnected);
@@ -96,13 +111,26 @@ void SignalingClient::OnTransportText(const std::string& text) {
 }
 
 void SignalingClient::OnTransportClosed(int code, const std::string& reason) {
+  auth_timeout_timer_.Stop();
+  const bool was_active = state_ != State::kDisconnected;
   SetState(State::kDisconnected, code, reason);
-  if (code == 4001 && session_) {
+  if (code == 4001 && was_active && session_) {
     session_->OnUnauthorized();
   }
 }
 
 void SignalingClient::OnTransportError() {
+  auth_timeout_timer_.Stop();
+  SetState(State::kDisconnected);
+}
+
+void SignalingClient::OnAuthTimeout() {
+  if (state_ != State::kConnecting &&
+      state_ != State::kAuthenticating) {
+    return;
+  }
+  // 认证超时是连接问题，不清除登录凭证。
+  transport_->Close();
   SetState(State::kDisconnected);
 }
 
