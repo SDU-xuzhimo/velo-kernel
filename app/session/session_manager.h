@@ -54,6 +54,12 @@ class SessionManager : public SessionProvider {
                 const std::string& password,
                 const Device& device);
   void Logout();
+  // A5：多设备会话与改密。
+  void LoadSessions();
+  void RevokeSession(const std::string& session_id);
+  void LogoutAll();
+  void ChangePassword(const std::string& old_password,
+                      const std::string& new_password);
   // HTTP 401 / WS 4001 统一入口；重复调用会合并为一次。
   void OnUnauthorized() override;
 
@@ -85,6 +91,11 @@ class SessionManager : public SessionProvider {
                           AuthResult result);
   void OnCleared(uint64_t attempt);
   void OnUnauthorizedCleared(uint64_t attempt);
+  void OnSessionsResult(uint64_t attempt, SessionsResult result);
+  void OnSessionRevoked(uint64_t attempt,
+                        std::string session_id,
+                        AuthResult result);
+  void OnPasswordChanged(uint64_t attempt, AuthResult result);
   void OnLogoutBestEffort(AuthResult result);
 
   raw_ptr<AuthClient> auth_client_;

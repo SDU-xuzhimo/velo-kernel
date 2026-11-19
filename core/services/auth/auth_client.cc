@@ -24,6 +24,16 @@ AuthResult::AuthResult(const AuthResult&) = default;
 AuthResult& AuthResult::operator=(const AuthResult&) = default;
 AuthResult::~AuthResult() = default;
 
+SessionInfo::SessionInfo() = default;
+SessionInfo::SessionInfo(const SessionInfo&) = default;
+SessionInfo& SessionInfo::operator=(const SessionInfo&) = default;
+SessionInfo::~SessionInfo() = default;
+
+SessionsResult::SessionsResult() = default;
+SessionsResult::SessionsResult(const SessionsResult&) = default;
+SessionsResult& SessionsResult::operator=(const SessionsResult&) = default;
+SessionsResult::~SessionsResult() = default;
+
 namespace {
 
 constexpr int kMaxErrorBodyDepth = 64;
@@ -111,6 +121,36 @@ void FillHttpError(const HttpResponse& response, AuthResult* result) {
   }
 }
 
+bool ParseSessionInfo(const base::Value::Dict& dict, SessionInfo* info) {
+  const std::string* id = dict.FindString("id");
+  const std::string* device_id = dict.FindString("device_id");
+  if (!id || !device_id) {
+    return false;
+  }
+  info->id = *id;
+  info->device_id = *device_id;
+  if (const std::string* name = dict.FindString("device_name")) {
+    info->device_name = *name;
+  }
+  if (const std::string* platform = dict.FindString("platform")) {
+    info->platform = *platform;
+  }
+  if (std::optional<double> value = dict.FindDouble("created_at")) {
+    info->created_at_ms = static_cast<int64_t>(*value);
+  }
+  if (std::optional<double> value = dict.FindDouble("last_used_at")) {
+    info->last_used_at_ms = static_cast<int64_t>(*value);
+  }
+  if (std::optional<double> value = dict.FindDouble("expires_at")) {
+    info->expires_at_ms = static_cast<int64_t>(*value);
+  }
+  if (std::optional<double> value = dict.FindDouble("absolute_expires_at")) {
+    info->absolute_expires_at_ms = static_cast<int64_t>(*value);
+  }
+  info->current = dict.FindBool("current").value_or(false);
+  return true;
+}
+
 void FillInvalidResponse(AuthResult* result) {
   result->error_code = "invalid_response";
   result->error_message = "Malformed server response";
@@ -175,6 +215,45 @@ void AuthClient::ValidateSession(const std::string& token,
 void AuthClient::Logout(const std::string& token, AuthResultCallback callback) {
   SendRequest(
       "POST", "/auth/logout", "", token,
+      base::BindOnce(&AuthClient::OnNoContentResponse,
+                     weak_factory_.GetWeakPtr(), std::move(callback)));
+}
+
+void AuthClient::LogoutAll(const std::string& token,
+                           AuthResultCallback callback) {
+  SendRequest(
+      "POST", "/auth/logout_all", "", token,
+      base::BindOnce(&AuthClient::OnNoContentResponse,
+                     weak_factory_.GetWeakPtr(), std::move(callback)));
+}
+
+void AuthClient::ListSessions(const std::string& token,
+                              SessionsCallback callback) {
+  SendRequest(
+      "GET", "/auth/sessions", "", token,
+      base::BindOnce(&AuthClient::OnSessionsResponse,
+                     weak_factory_.GetWeakPtr(), std::move(callback)));
+}
+
+void AuthClient::RevokeSession(const std::string& token,
+                               const std::string& session_id,
+                               AuthResultCallback callback) {
+  SendRequest(
+      "DELETE", "/auth/sessions/" + session_id, "", token,
+      base::BindOnce(&AuthClient::OnNoContentResponse,
+                     weak_factory_.GetWeakPtr(), std::move(callback)));
+}
+
+void AuthClient::ChangePassword(const std::string& token,
+                                const std::string& old_password,
+                                const std::string& new_password,
+                                AuthResultCallback callback) {
+  base::Value::Dict body;
+  body.Set("old_password", old_password);
+  body.Set("new_password", new_password);
+  std::optional<std::string> json = base::WriteJson(body);
+  SendRequest(
+      "POST", "/auth/password/change", json ? *json : std::string(), token,
       base::BindOnce(&AuthClient::OnNoContentResponse,
                      weak_factory_.GetWeakPtr(), std::move(callback)));
 }
@@ -266,6 +345,48 @@ void AuthClient::OnSessionResponse(AuthResultCallback callback,
 
   result.ok = true;
   RunAuthResult(std::move(callback), std::move(result));
+}
+
+void AuthClient::OnSessionsResponse(SessionsCallback callback,
+                                    HttpResponse response) {
+  SessionsResult result;
+  if (response.net_error != 0) {
+    result.net_error = response.net_error;
+    result.error_code = "network_error";
+    result.error_message = "Network request failed";
+    std::move(callback).Run(std::move(result));
+    return;
+  }
+  result.status_code = response.status_code;
+  if (!IsSuccess(response.status_code)) {
+    AuthResult error;
+    FillHttpError(response, &error);
+    result.error_code = error.error_code;
+    result.error_message = error.error_message;
+    std::move(callback).Run(std::move(result));
+    return;
+  }
+
+  std::optional<base::Value::Dict> root =
+      base::JSONReader::ReadDict(response.body, base::JSON_PARSE_RFC);
+  const base::Value::List* sessions =
+      root ? root->FindList("sessions") : nullptr;
+  if (!sessions) {
+    result.error_code = "invalid_response";
+    result.error_message = "Malformed server response";
+    std::move(callback).Run(std::move(result));
+    return;
+  }
+
+  for (const base::Value& item : *sessions) {
+    const base::Value::Dict* dict = item.GetIfDict();
+    SessionInfo info;
+    if (dict && ParseSessionInfo(*dict, &info)) {
+      result.sessions.push_back(std::move(info));
+    }
+  }
+  result.ok = true;
+  std::move(callback).Run(std::move(result));
 }
 
 void AuthClient::OnNoContentResponse(AuthResultCallback callback,

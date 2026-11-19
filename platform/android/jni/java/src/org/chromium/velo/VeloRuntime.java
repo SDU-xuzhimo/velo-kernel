@@ -119,6 +119,23 @@ public class VeloRuntime {
         VeloRuntimeJni.get().logout(mNativeVeloRuntime);
     }
 
+    public void loadSessions() {
+        VeloRuntimeJni.get().loadSessions(mNativeVeloRuntime);
+    }
+
+    public void revokeSession(String sessionId) {
+        VeloRuntimeJni.get().revokeSession(mNativeVeloRuntime, sessionId);
+    }
+
+    public void logoutAll() {
+        VeloRuntimeJni.get().logoutAll(mNativeVeloRuntime);
+    }
+
+    public void changePassword(String oldPassword, String newPassword) {
+        VeloRuntimeJni.get()
+                .changePassword(mNativeVeloRuntime, oldPassword, newPassword);
+    }
+
     /** 当前登录态，如 logged_out / restoring / logged_in。 */
     public String getAuthState() {
         if (mNativeVeloRuntime == 0) return "destroyed";
@@ -173,6 +190,14 @@ public class VeloRuntime {
                 String platform);
 
         void logout(long handle);
+
+        void loadSessions(long handle);
+
+        void revokeSession(long handle, String sessionId);
+
+        void logoutAll(long handle);
+
+        void changePassword(long handle, String oldPassword, String newPassword);
 
         String getAuthState(long handle);
 

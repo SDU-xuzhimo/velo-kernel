@@ -60,6 +60,7 @@ bool ParseDevice(const base::Value::Dict& dict, Device* device) {
 
 std::string SerializeStoredSession(const StoredSession& session) {
   base::Value::Dict root;
+  root.Set("id", session.id);
   root.Set("token", session.token);
   root.Set("expires_at_ms", static_cast<double>(session.expires_at_ms));
   root.Set("absolute_expires_at_ms",
@@ -89,6 +90,9 @@ std::optional<StoredSession> DeserializeStoredSession(std::string_view json) {
   }
 
   StoredSession session;
+  if (const std::string* id = root->FindString("id")) {
+    session.id = *id;
+  }
   session.token = *token;
   session.expires_at_ms = static_cast<int64_t>(*expires_at);
   session.absolute_expires_at_ms = static_cast<int64_t>(*absolute_expires_at);

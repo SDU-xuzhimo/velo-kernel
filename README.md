@@ -86,6 +86,7 @@ git clone git@github.com:SDU-xuzhimo/velo-kernel.git <chromium>/src/velo
   `restoring` / `authenticating` / `logging_out` 期间表单禁用，`network_unavailable` 提供重试。
 - A4 起：登录后自动建立 WebSocket 并以首帧 `auth.login` 认证；`signaling.state` 事件；
   服务端吊销 session 时 close `4001`，客户端统一登出。暂不做心跳/重连。
+- A5 起：「我的」页支持设备列表、指定设备下线、在所有设备退出、修改密码。
 
 ## 构建
 

@@ -29,10 +29,12 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.jni_zero.CalledByNative;
 import org.jni_zero.JNINamespace;
 import org.jni_zero.NativeMethods;
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -62,6 +64,10 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private static final String EXTRA_AUTH_USERNAME = "velo_auth_username";
     private static final String EXTRA_AUTH_PASSWORD = "velo_auth_password";
     private static final String EXTRA_AUTH_URL = "velo_auth_url";
+    private static final String EXTRA_AUTH_TAB = "velo_auth_tab";
+    private static final String EXTRA_AUTH_SESSION_ID = "velo_auth_session_id";
+    private static final String EXTRA_AUTH_OLD_PASSWORD = "velo_auth_old_password";
+    private static final String EXTRA_AUTH_NEW_PASSWORD = "velo_auth_new_password";
 
     private static final int TAB_VOICE = 0;
     private static final int TAB_NAVIGATION = 1;
@@ -94,6 +100,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private TextView[] mTabButtons;
     private TextView mProfileNameView;
     private TextView mProfileSubtitleView;
+    private LinearLayout mSessionsContainer;
 
     // 「导航」Tab 内部：URL 栏 + WebContents 显示区。
     private EditText mUrlInput;
@@ -142,7 +149,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         applyAuthStatePayload(statePayload);
         applyAuthUserPayload(app.getLastAuthUserJson());
 
-        maybeRunAuthDebugCommand(app);
+        maybeRunAuthDebugCommand(app, /*force=*/false);
         if (!mWebContentsReady) {
             VeloActivityJni.get().createWebContents(VeloActivity.this);
         }
@@ -153,16 +160,19 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         super.onNewIntent(intent);
         setIntent(intent);
         mAuthDebugCommandRan = false;
-        maybeRunAuthDebugCommand((VeloApplication) getApplication());
+        maybeRunAuthDebugCommand((VeloApplication) getApplication(), /*force=*/true);
     }
 
     /** 调试用：通过 Intent extras 触发登录/注册/登出/恢复。 */
-    private void maybeRunAuthDebugCommand(VeloApplication app) {
+    private void maybeRunAuthDebugCommand(VeloApplication app, boolean force) {
         if (mAuthDebugCommandRan || mRuntime == null) {
             return;
         }
         String mode = getIntent().getStringExtra(EXTRA_AUTH_MODE);
-        if (mode == null || app.hasAuthDebugCommandExecuted()) {
+        if (mode == null) {
+            return;
+        }
+        if (!force && app.hasAuthDebugCommandExecuted()) {
             return;
         }
         mAuthDebugCommandRan = true;
@@ -202,6 +212,37 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 }
                 VeloLog.i(TAG, "[velo.auth] debug fetch " + url);
                 mRuntime.fetch(url);
+                break;
+            }
+            case "sessions":
+                VeloLog.i(TAG, "[velo.auth] debug sessions");
+                mRuntime.loadSessions();
+                break;
+            case "revoke": {
+                String sessionId = getIntent().getStringExtra(EXTRA_AUTH_SESSION_ID);
+                if (sessionId == null) {
+                    VeloLog.w(TAG, "[velo.auth] debug revoke: missing session id");
+                    return;
+                }
+                VeloLog.i(TAG, "[velo.auth] debug revoke");
+                mRuntime.revokeSession(sessionId);
+                break;
+            }
+            case "logout_all":
+                VeloLog.i(TAG, "[velo.auth] debug logout_all");
+                mRuntime.logoutAll();
+                break;
+            case "change_password": {
+                String oldPassword =
+                        getIntent().getStringExtra(EXTRA_AUTH_OLD_PASSWORD);
+                String newPassword =
+                        getIntent().getStringExtra(EXTRA_AUTH_NEW_PASSWORD);
+                if (oldPassword == null || newPassword == null) {
+                    VeloLog.w(TAG, "[velo.auth] debug change_password: missing fields");
+                    return;
+                }
+                VeloLog.i(TAG, "[velo.auth] debug change_password");
+                mRuntime.changePassword(oldPassword, newPassword);
                 break;
             }
             default:
@@ -349,9 +390,10 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     }
 
     private View buildProfileView() {
+        ScrollView scroll = new ScrollView(this);
         LinearLayout view = new LinearLayout(this);
         view.setOrientation(LinearLayout.VERTICAL);
-        view.setGravity(Gravity.CENTER);
+        view.setGravity(Gravity.CENTER_HORIZONTAL);
         view.setPadding(dp(24), dp(24), dp(24), dp(24));
 
         mProfileNameView = new TextView(this);
@@ -362,14 +404,46 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
 
         mProfileSubtitleView = new TextView(this);
         mProfileSubtitleView.setTextSize(14);
-        mProfileSubtitleView.setPadding(0, dp(6), 0, dp(24));
+        mProfileSubtitleView.setPadding(0, dp(6), 0, dp(16));
         view.addView(mProfileSubtitleView);
+
+        Button refresh = new Button(this);
+        refresh.setText("刷新设备列表");
+        refresh.setOnClickListener(
+                v -> {
+                    if (mRuntime != null) {
+                        mRuntime.loadSessions();
+                    }
+                });
+        view.addView(refresh, matchWidthWrapWithTop(dp(12)));
+
+        mSessionsContainer = new LinearLayout(this);
+        mSessionsContainer.setOrientation(LinearLayout.VERTICAL);
+        mSessionsContainer.setPadding(0, dp(8), 0, dp(8));
+        TextView hint = new TextView(this);
+        hint.setText("点击“刷新设备列表”查看登录设备");
+        hint.setTextSize(13);
+        mSessionsContainer.addView(hint, matchWidthWrap());
+        view.addView(mSessionsContainer, matchWidthWrap());
+
+        Button changePassword = new Button(this);
+        changePassword.setText("修改密码");
+        changePassword.setOnClickListener(v -> showChangePasswordDialog());
+        view.addView(changePassword, matchWidthWrapWithTop(dp(12)));
+
+        Button logoutAll = new Button(this);
+        logoutAll.setText("在所有设备退出登录");
+        logoutAll.setOnClickListener(v -> confirmLogoutAll());
+        view.addView(logoutAll, matchWidthWrapWithTop(dp(8)));
 
         Button logout = new Button(this);
         logout.setText("退出登录");
         logout.setOnClickListener(v -> confirmLogout());
-        view.addView(logout);
-        return view;
+        view.addView(logout, matchWidthWrapWithTop(dp(8)));
+
+        scroll.addView(view, new ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return scroll;
     }
 
     private void confirmLogout() {
@@ -384,6 +458,129 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                         })
                 .setNegativeButton("取消", null)
                 .show();
+    }
+
+    private void confirmLogoutAll() {
+        new AlertDialog.Builder(this)
+                .setMessage("在所有设备退出登录？其他设备会立即下线。")
+                .setPositiveButton(
+                        "全部退出",
+                        (dialog, which) -> {
+                            if (mRuntime != null) {
+                                mRuntime.logoutAll();
+                            }
+                        })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void showChangePasswordDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(24), dp(8), dp(24), 0);
+
+        EditText oldInput = new EditText(this);
+        oldInput.setHint("当前密码");
+        oldInput.setSingleLine(true);
+        oldInput.setInputType(
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        form.addView(oldInput, matchWidthWrap());
+
+        EditText newInput = new EditText(this);
+        newInput.setHint("新密码（至少 8 位）");
+        newInput.setSingleLine(true);
+        newInput.setInputType(
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        form.addView(newInput, matchWidthWrap());
+
+        new AlertDialog.Builder(this)
+                .setTitle("修改密码")
+                .setView(form)
+                .setPositiveButton(
+                        "确认",
+                        (dialog, which) -> {
+                            String oldPassword = oldInput.getText().toString();
+                            String newPassword = newInput.getText().toString();
+                            if (oldPassword.isEmpty() || newPassword.length() < 8) {
+                                toast("请输入当前密码，新密码至少 8 位");
+                                return;
+                            }
+                            if (mRuntime != null) {
+                                mRuntime.changePassword(oldPassword, newPassword);
+                            }
+                        })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private void renderSessions(String payload) {
+        if (mSessionsContainer == null) {
+            return;
+        }
+        mSessionsContainer.removeAllViews();
+        try {
+            JSONArray sessions = new JSONObject(payload).optJSONArray("sessions");
+            if (sessions == null || sessions.length() == 0) {
+                TextView empty = new TextView(this);
+                empty.setText("暂无活跃设备");
+                empty.setTextSize(13);
+                mSessionsContainer.addView(empty, matchWidthWrap());
+                return;
+            }
+            for (int i = 0; i < sessions.length(); i++) {
+                JSONObject session = sessions.optJSONObject(i);
+                if (session != null) {
+                    addSessionRow(session);
+                }
+            }
+        } catch (JSONException e) {
+            VeloLog.w(TAG, "[velo.auth] bad auth.sessions payload");
+            toast("设备列表解析失败");
+        }
+    }
+
+    private void addSessionRow(JSONObject session) {
+        String id = session.optString("id", "");
+        String name = session.optString("device_name", "");
+        if (name.isEmpty()) {
+            name = session.optString("device_id", "未知设备");
+        }
+        String platform = session.optString("platform", "");
+        boolean current = session.optBoolean("current", false);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(0, dp(6), 0, dp(6));
+
+        TextView label = new TextView(this);
+        String text = name + (platform.isEmpty() ? "" : " · " + platform);
+        if (current) {
+            text += "（当前设备）";
+        }
+        label.setText(text);
+        label.setTextSize(14);
+        row.addView(
+                label,
+                new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, /* weight= */ 1f));
+
+        if (!current) {
+            Button revoke = new Button(this);
+            revoke.setText("下线");
+            revoke.setOnClickListener(
+                    v -> {
+                        if (mRuntime != null) {
+                            mRuntime.revokeSession(id);
+                        }
+                    });
+            row.addView(revoke);
+        }
+        mSessionsContainer.addView(row, matchWidthWrap());
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
     private void submitAuth() {
@@ -445,6 +642,9 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 showAuthScreen(false);
                 applyAuthUserPayload(
                         ((VeloApplication) getApplication()).getLastAuthUserJson());
+                if ("profile".equals(getIntent().getStringExtra(EXTRA_AUTH_TAB))) {
+                    selectTab(TAB_PROFILE);
+                }
                 break;
             case "restoring":
                 showAuthScreen(true);
@@ -461,6 +661,9 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 showAuthScreen(true);
                 setAuthBusy(true, "正在退出…");
                 mAuthRetryButton.setVisibility(View.GONE);
+                if (mSessionsContainer != null) {
+                    mSessionsContainer.removeAllViews();
+                }
                 break;
             case "network_unavailable":
                 showAuthScreen(true);
@@ -478,6 +681,9 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 showAuthScreen(true);
                 setAuthBusy(false, "");
                 mAuthRetryButton.setVisibility(View.GONE);
+                if (mSessionsContainer != null) {
+                    mSessionsContainer.removeAllViews();
+                }
                 break;
         }
     }
@@ -501,6 +707,10 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     }
 
     private void handleAuthError(String payload) {
+        showAuthError(errorMessageFromPayload(payload));
+    }
+
+    private String errorMessageFromPayload(String payload) {
         String code = "";
         String message = "";
         try {
@@ -508,13 +718,19 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             code = error.optString("code", "");
             message = error.optString("message", "");
         } catch (JSONException e) {
-            VeloLog.w(TAG, "[velo.auth] bad auth.error payload");
+            VeloLog.w(TAG, "[velo.auth] bad auth error payload");
         }
+        return mapAuthError(code, message);
+    }
 
+    private String mapAuthError(String code, String message) {
         String text;
         switch (code) {
             case "invalid_credentials":
                 text = "用户名或密码错误";
+                break;
+            case "invalid_old_password":
+                text = "当前密码错误";
                 break;
             case "username_taken":
                 text = "用户名已被占用";
@@ -531,6 +747,9 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             case "session_invalid":
                 text = "登录已失效，请重新登录";
                 break;
+            case "session_not_found":
+                text = "设备会话不存在";
+                break;
             case "invalid_request":
                 text = "请求参数不合法";
                 break;
@@ -538,7 +757,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 text = message.isEmpty() ? "操作失败，请重试" : message;
                 break;
         }
-        showAuthError(text);
+        return text;
     }
 
     private void setAuthBusy(boolean busy, String status) {
@@ -694,6 +913,10 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             mTabButtons[i].setTypeface(
                     null, selected ? Typeface.BOLD : Typeface.NORMAL);
         }
+
+        if (tab == TAB_PROFILE && mRuntime != null) {
+            mRuntime.loadSessions();
+        }
     }
 
     // ---------------------------------------------------------------------
@@ -819,6 +1042,21 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 break;
             case "auth.error":
                 handleAuthError(payload);
+                break;
+            case "auth.sessions":
+                renderSessions(payload);
+                break;
+            case "auth.sessions.error":
+                toast(errorMessageFromPayload(payload));
+                break;
+            case "auth.session.revoked":
+                toast("设备已下线");
+                break;
+            case "auth.password.changed":
+                toast("密码已修改");
+                break;
+            case "auth.password.error":
+                toast(errorMessageFromPayload(payload));
                 break;
             default:
                 break;

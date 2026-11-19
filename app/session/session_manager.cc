@@ -110,6 +110,59 @@ void SessionManager::Register(const std::string& username,
                                         device));
 }
 
+void SessionManager::LoadSessions() {
+  if (!IsLoggedIn() || session_.token.empty()) {
+    return;
+  }
+  const uint64_t attempt = ++attempt_;
+  auth_client_->ListSessions(
+      session_.token,
+      base::BindOnce(&SessionManager::OnSessionsResult,
+                     weak_factory_.GetWeakPtr(), attempt));
+}
+
+void SessionManager::RevokeSession(const std::string& session_id) {
+  if (!IsLoggedIn() || session_.token.empty() || session_id.empty()) {
+    return;
+  }
+  const uint64_t attempt = ++attempt_;
+  auth_client_->RevokeSession(
+      session_.token, session_id,
+      base::BindOnce(&SessionManager::OnSessionRevoked,
+                     weak_factory_.GetWeakPtr(), attempt, session_id));
+}
+
+void SessionManager::LogoutAll() {
+  const uint64_t attempt = ++attempt_;
+  SetState(AuthState::kLoggingOut);
+
+  StoredSession current = session_;
+  session_ = StoredSession();
+  user_ = User();
+
+  token_store_->Clear(base::BindOnce(&SessionManager::OnCleared,
+                                     weak_factory_.GetWeakPtr(), attempt));
+  if (!current.token.empty()) {
+    auth_client_->LogoutAll(
+        current.token,
+        base::BindOnce(&SessionManager::OnLogoutBestEffort,
+                       weak_factory_.GetWeakPtr()));
+  }
+}
+
+void SessionManager::ChangePassword(const std::string& old_password,
+                                    const std::string& new_password) {
+  if (!IsLoggedIn() || session_.token.empty() || old_password.empty() ||
+      new_password.empty()) {
+    return;
+  }
+  const uint64_t attempt = ++attempt_;
+  auth_client_->ChangePassword(
+      session_.token, old_password, new_password,
+      base::BindOnce(&SessionManager::OnPasswordChanged,
+                     weak_factory_.GetWeakPtr(), attempt));
+}
+
 void SessionManager::Logout() {
   const uint64_t attempt = ++attempt_;
   SetState(AuthState::kLoggingOut);
@@ -156,6 +209,7 @@ void SessionManager::OnAuthResult(uint64_t attempt,
   }
 
   StoredSession stored;
+  stored.id = result.session.id;
   stored.token = result.session.token;
   stored.expires_at_ms = result.session.expires_at_ms;
   stored.absolute_expires_at_ms = result.session.absolute_expires_at_ms;
@@ -215,6 +269,7 @@ void SessionManager::OnRestoreValidated(uint64_t attempt,
   }
 
   if (result.ok) {
+    stored.id = result.session.id;
     stored.user = result.user;
     stored.expires_at_ms = result.session.expires_at_ms;
     stored.absolute_expires_at_ms = result.session.absolute_expires_at_ms;
@@ -253,6 +308,80 @@ void SessionManager::OnUnauthorizedCleared(uint64_t attempt) {
     return;
   }
   unauthorized_in_progress_ = false;
+}
+
+void SessionManager::OnSessionsResult(uint64_t attempt,
+                                      SessionsResult result) {
+  if (attempt != attempt_) {
+    return;
+  }
+  if (!result.ok) {
+    base::Value::Dict payload;
+    payload.Set("code", result.error_code);
+    payload.Set("message", result.error_message);
+    dispatcher_->Dispatch("auth.sessions.error", WriteJson(payload));
+    return;
+  }
+
+  base::Value::List sessions;
+  for (const SessionInfo& info : result.sessions) {
+    base::Value::Dict item;
+    item.Set("id", info.id);
+    item.Set("device_id", info.device_id);
+    item.Set("device_name", info.device_name);
+    item.Set("platform", info.platform);
+    item.Set("created_at", static_cast<double>(info.created_at_ms));
+    item.Set("last_used_at", static_cast<double>(info.last_used_at_ms));
+    item.Set("expires_at", static_cast<double>(info.expires_at_ms));
+    item.Set("absolute_expires_at",
+             static_cast<double>(info.absolute_expires_at_ms));
+    item.Set("current", info.current);
+    sessions.Append(std::move(item));
+  }
+
+  base::Value::Dict payload;
+  payload.Set("sessions", std::move(sessions));
+  dispatcher_->Dispatch("auth.sessions", WriteJson(payload));
+}
+
+void SessionManager::OnSessionRevoked(uint64_t attempt,
+                                      std::string session_id,
+                                      AuthResult result) {
+  if (attempt != attempt_) {
+    return;
+  }
+  if (!result.ok) {
+    base::Value::Dict payload;
+    payload.Set("code", result.error_code);
+    payload.Set("message", result.error_message);
+    dispatcher_->Dispatch("auth.sessions.error", WriteJson(payload));
+    return;
+  }
+
+  base::Value::Dict payload;
+  payload.Set("id", session_id);
+  dispatcher_->Dispatch("auth.session.revoked", WriteJson(payload));
+
+  if (session_id == session_.id) {
+    OnUnauthorized();
+  } else {
+    LoadSessions();
+  }
+}
+
+void SessionManager::OnPasswordChanged(uint64_t attempt, AuthResult result) {
+  if (attempt != attempt_) {
+    return;
+  }
+  if (!result.ok) {
+    base::Value::Dict payload;
+    payload.Set("code", result.error_code);
+    payload.Set("message", result.error_message);
+    dispatcher_->Dispatch("auth.password.error", WriteJson(payload));
+    return;
+  }
+  dispatcher_->Dispatch("auth.password.changed", "{}");
+  LoadSessions();
 }
 
 void SessionManager::OnLogoutBestEffort(AuthResult /*result*/) {

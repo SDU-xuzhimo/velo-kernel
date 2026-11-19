@@ -234,6 +234,44 @@ static void JNI_VeloRuntime_Logout(JNIEnv* env, jlong handle) {
   }
 }
 
+static void JNI_VeloRuntime_LoadSessions(JNIEnv* env, jlong handle) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_LoadSessions");
+  auto* manager = FromHandle(handle)->runtime()->session_manager();
+  if (manager) {
+    manager->LoadSessions();
+  }
+}
+
+static void JNI_VeloRuntime_RevokeSession(JNIEnv* env,
+                                          jlong handle,
+                                          const JavaRef<jstring>& session_id) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_RevokeSession");
+  auto* manager = FromHandle(handle)->runtime()->session_manager();
+  if (manager) {
+    manager->RevokeSession(ConvertJavaStringToUTF8(env, session_id));
+  }
+}
+
+static void JNI_VeloRuntime_LogoutAll(JNIEnv* env, jlong handle) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_LogoutAll");
+  auto* manager = FromHandle(handle)->runtime()->session_manager();
+  if (manager) {
+    manager->LogoutAll();
+  }
+}
+
+static void JNI_VeloRuntime_ChangePassword(JNIEnv* env,
+                                           jlong handle,
+                                           const JavaRef<jstring>& old_password,
+                                           const JavaRef<jstring>& new_password) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_ChangePassword");
+  auto* manager = FromHandle(handle)->runtime()->session_manager();
+  if (manager) {
+    manager->ChangePassword(ConvertJavaStringToUTF8(env, old_password),
+                            ConvertJavaStringToUTF8(env, new_password));
+  }
+}
+
 static ScopedJavaLocalRef<jstring> JNI_VeloRuntime_GetAuthState(JNIEnv* env,
                                                                 jlong handle) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_GetAuthState");

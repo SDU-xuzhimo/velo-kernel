@@ -22,6 +22,7 @@ struct StoredSession {
   StoredSession& operator=(const StoredSession&);
   ~StoredSession();
 
+  std::string id;
   std::string token;
   int64_t expires_at_ms = 0;
   int64_t absolute_expires_at_ms = 0;
