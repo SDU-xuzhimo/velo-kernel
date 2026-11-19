@@ -11,6 +11,10 @@ source_set("runtime") {
 
   deps = [
     "//base",
+    "//velo/app/session",
+    "//velo/core/services/auth",
     "//velo/core/services/event",
+    "//velo/core/services/identity",
+    "//velo/core/services/signaling",
   ]
 }

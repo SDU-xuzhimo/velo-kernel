@@ -29,15 +29,22 @@ class NetworkContext;
 
 namespace velo {
 
-class EventDispatcher;
-
-// 阶段 3.2：browser 进程内的最小 WebSocket 客户端（文本消息）。
-// 握手/收发走 network::mojom::WebSocket + Mojo data pipe；状态与消息通过
-// EventDispatcher 以 net.ws.state / net.ws.message 事件送回 UI。
+// 阶段 3.2 / A4：browser 进程内的最小 WebSocket 客户端（文本消息）。
+// 握手/收发走 network::mojom::WebSocket + Mojo data pipe。
 class VeloWebSocketClient : public network::mojom::WebSocketHandshakeClient,
                             public network::mojom::WebSocketClient {
  public:
-  VeloWebSocketClient(EventDispatcher* dispatcher, int connection_id);
+  class Delegate {
+   public:
+    virtual ~Delegate() = default;
+
+    virtual void OnOpen() = 0;
+    virtual void OnTextMessage(const std::string& text) = 0;
+    virtual void OnClose(int code, const std::string& reason) = 0;
+    virtual void OnError(int net_error) = 0;
+  };
+
+  explicit VeloWebSocketClient(Delegate* delegate);
   VeloWebSocketClient(const VeloWebSocketClient&) = delete;
   VeloWebSocketClient& operator=(const VeloWebSocketClient&) = delete;
   ~VeloWebSocketClient() override;
@@ -73,13 +80,12 @@ class VeloWebSocketClient : public network::mojom::WebSocketHandshakeClient,
   void CompleteMessage();
   void FlushPendingWrites();
   void SendNow(const std::string& text);
-  void DispatchState(const std::string& state);
-  void DispatchMessage(const std::string& text);
-  void DispatchJson(const std::string& type, base::Value::Dict payload);
+  void NotifyClosed(int code, const std::string& reason);
+  void NotifyError(int net_error);
 
-  raw_ptr<EventDispatcher> dispatcher_;
-  const int connection_id_;
+  raw_ptr<Delegate> delegate_;
   bool open_ = false;
+  bool closed_ = false;
 
   std::vector<uint8_t> read_buffer_;
   size_t read_index_ = 0;

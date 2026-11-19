@@ -15,6 +15,7 @@
 #include "base/memory/weak_ptr.h"
 #include "services/network/public/cpp/shared_url_loader_factory.h"
 #include "services/network/public/cpp/simple_url_loader.h"
+#include "velo/core/chromium/network/web_socket_client.h"
 #include "velo/core/services/event/event_dispatcher.h"
 
 namespace network::mojom {
@@ -22,8 +23,6 @@ class NetworkContext;
 }  // namespace network::mojom
 
 namespace velo {
-
-class VeloWebSocketClient;
 
 // 在 browser 进程里发起应用级 HTTP 请求（独立于 WebContents 的页面加载）。
 // 结果通过 EventDispatcher 以 "net.http.response" 事件送回 UI。
@@ -37,12 +36,17 @@ class VeloNetworkService {
   // 发起 GET；request_id 由 Java 侧分配，用于关联请求与事件。
   void Fetch(int request_id, const std::string& url);
 
-  // 阶段 3.2：WebSocket 连接与文本发送。
-  void ConnectWebSocket(int connection_id, const std::string& url);
+  // 阶段 3.2 / A4：WebSocket 连接、文本发送与关闭。
+  void ConnectWebSocket(int connection_id,
+                        const std::string& url,
+                        VeloWebSocketClient::Delegate* delegate);
   void SendWebSocketText(int connection_id, const std::string& text);
+  void CloseWebSocket(int connection_id);
+
+  // 供 ChromiumHttpTransport 等应用级传输复用。
+  scoped_refptr<network::SharedURLLoaderFactory> GetURLLoaderFactory();
 
  private:
-  network::SharedURLLoaderFactory* GetURLLoaderFactory();
   network::mojom::NetworkContext* GetNetworkContext();
   void OnFetchComplete(int request_id,
                        std::string url,

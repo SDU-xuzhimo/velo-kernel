@@ -36,16 +36,20 @@ git clone git@github.com:SDU-xuzhimo/velo-kernel.git <chromium>/src/velo
 .
 ├── BUILD.gn                     # //velo 构建入口（velo_apk / pak / locales）
 ├── app/                         # 组合根：运行时与业务生命周期装配
-│   └── runtime/                 # VeloRuntime
+│   └── runtime/                 # VeloRuntime（Application 持有，进程级）
 ├── core/                        # 纯 core，不含平台 UI
-│   ├── services/                # 业务无关服务：event / signaling / storage ...
+│   ├── services/                # 业务无关服务
+│   │   ├── auth/                # 认证协议/传输抽象（HttpTransport）
+│   │   └── event/               # EventDispatcher
 │   └── chromium/                # Chromium 集成
 │       ├── embedder/            # Content embedder（main_delegate / browser_main_parts / ...）
 │       └── network/             # 应用级 HTTP（URLLoader）与 WebSocket
-├── features/                    # 产品业务：room / messaging / voice / screen
+├── features/                    # 产品业务（按需创建）：room / messaging / voice / screen
 ├── platform/                    # 平台实现
 │   └── android/
+│       ├── identity/            # device_id 等设备身份持久化
 │       ├── jni/                 # JNI、version script、Java runtime facade
+│       ├── res/                 # network_security_config / data_extraction_rules
 │       └── ui/                  # Activity / Application / View delegate
 ├── observability/               # 横向能力
 │   └── logging/                 # VLog C++ 核心 + Chromium log 桥接 + Java facade
@@ -53,6 +57,36 @@ git clone git@github.com:SDU-xuzhimo/velo-kernel.git <chromium>/src/velo
 ├── docs/
 └── scripts/install-apk.sh       # 拷贝 + adb 安装
 ```
+
+## 认证与会话（A0）
+
+- Chromium 与 Velo Runtime 由 `VeloApplication` 持有（进程级）；Activity 重建不重启 Runtime，
+  `VeloRuntime.getState()` 供 UI 恢复状态。
+- `device_id` 每个安装实例固定，持久化在 `platform/android/identity`，与登录态解耦。
+- 认证传输抽象为 `core/services/auth/HttpTransport`，后续由 `core/chromium/network` 实现。
+- 认证凭证禁止备份；仅 debug 构建放行本机明文 HTTP，配置见 `platform/android/res/xml/`。
+- Token/密码不得写入日志；`observability/logging/log_redaction` 提供脱敏工具。
+
+## 认证调试（A2）
+
+- 启动 dev server（独立目录 `~/chromium-dev/velo-server`）：
+  `npm run dev`（监听 `127.0.0.1:8787`）
+- 设备联调：`adb reverse tcp:8787 tcp:8787`
+- 通过 Intent extras 触发认证（无需正式 UI）：
+  ```bash
+  adb shell am start -n org.chromium.velo/.VeloActivity \
+    --es velo_auth_mode register \
+    --es velo_auth_username demo_user \
+    --es velo_auth_password password123
+  ```
+  `velo_auth_mode` 支持 `login / register / logout / restore / fetch`。
+- 事件：`auth.state` / `auth.user` / `auth.error`；Token 不会出现在事件或日志中。
+- 凭证加密存储在 app 私有目录 `files/session.bin`（Android Keystore AES/GCM）。
+- A3 起：启动先进入登录/注册页；`logged_in` 后才显示主 Tab；「我的」可退出登录；
+  `restoring` / `authenticating` / `logging_out` 期间表单禁用，`network_unavailable` 提供重试。
+- A4 起：登录后自动建立 WebSocket 并以首帧 `auth.login` 认证；`signaling.state` 事件；
+  服务端吊销 session 时 close `4001`，客户端统一登出。暂不做心跳/重连。
+- A5 起：「我的」页支持设备列表、指定设备下线、在所有设备退出、修改密码。
 
 ## 构建
 

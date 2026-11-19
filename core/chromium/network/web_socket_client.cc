@@ -11,16 +11,15 @@
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
-#include "base/json/json_writer.h"
 #include "base/location.h"
 #include "base/logging.h"
 #include "net/base/isolation_info.h"
+#include "net/base/net_errors.h"
 #include "net/cookies/site_for_cookies.h"
 #include "net/storage_access_api/status.h"
 #include "net/traffic_annotation/network_traffic_annotation.h"
 #include "services/network/public/mojom/network_context.mojom.h"
 #include "url/origin.h"
-#include "velo/core/services/event/event_dispatcher.h"
 
 namespace velo {
 
@@ -43,10 +42,8 @@ constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotation =
 
 }  // namespace
 
-VeloWebSocketClient::VeloWebSocketClient(EventDispatcher* dispatcher,
-                                         int connection_id)
-    : dispatcher_(dispatcher),
-      connection_id_(connection_id),
+VeloWebSocketClient::VeloWebSocketClient(Delegate* delegate)
+    : delegate_(delegate),
       readable_watcher_(FROM_HERE, mojo::SimpleWatcher::ArmingPolicy::MANUAL) {}
 
 VeloWebSocketClient::~VeloWebSocketClient() = default;
@@ -55,17 +52,17 @@ void VeloWebSocketClient::Connect(
     network::mojom::NetworkContext* network_context,
     const GURL& url) {
   if (!network_context) {
-    DispatchState("error");
+    NotifyError(net::ERR_FAILED);
     return;
   }
 
-  DispatchState("connecting");
+  closed_ = false;
 
   // 必须先绑定再设置断连回调：set_disconnect_handler 内部 DCHECK(is_bound())。
   auto handshake_remote = handshake_receiver_.BindNewPipeAndPassRemote();
   handshake_receiver_.set_disconnect_handler(
-      base::BindOnce(&VeloWebSocketClient::DispatchState,
-                     weak_factory_.GetWeakPtr(), "error"));
+      base::BindOnce(&VeloWebSocketClient::NotifyError,
+                     weak_factory_.GetWeakPtr(), net::ERR_CONNECTION_CLOSED));
 
   network_context->CreateWebSocket(
       url, /*requested_protocols=*/{},
@@ -100,14 +97,7 @@ void VeloWebSocketClient::OnFailure(const std::string& message,
                                     int net_error,
                                     int response_code) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  base::Value::Dict payload;
-  payload.Set("connection_id", connection_id_);
-  payload.Set("state", "error");
-  payload.Set("net_error", net_error);
-  payload.Set("response_code", response_code);
-  payload.Set("message", message);
-  open_ = false;
-  DispatchJson("net.ws.state", std::move(payload));
+  NotifyError(net_error);
 }
 
 void VeloWebSocketClient::OnConnectionEstablished(
@@ -122,9 +112,9 @@ void VeloWebSocketClient::OnConnectionEstablished(
   readable_ = std::move(readable);
   writable_ = std::move(writable);
   client_receiver_.Bind(std::move(client_receiver));
-  client_receiver_.set_disconnect_handler(base::BindOnce(
-      &VeloWebSocketClient::DispatchState, weak_factory_.GetWeakPtr(),
-      "closed"));
+  client_receiver_.set_disconnect_handler(
+      base::BindOnce(&VeloWebSocketClient::NotifyClosed,
+                     weak_factory_.GetWeakPtr(), 0, "connection closed"));
 
   CHECK_EQ(readable_watcher_.Watch(
                readable_.get(), MOJO_HANDLE_SIGNAL_READABLE,
@@ -138,7 +128,10 @@ void VeloWebSocketClient::OnConnectionEstablished(
 
   websocket_->StartReceiving();
   open_ = true;
-  DispatchState("open");
+  closed_ = false;
+  if (delegate_) {
+    delegate_->OnOpen();
+  }
   FlushPendingWrites();
 }
 
@@ -166,14 +159,7 @@ void VeloWebSocketClient::OnDropChannel(bool was_clean,
                                         uint16_t code,
                                         const std::string& reason) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  base::Value::Dict payload;
-  payload.Set("connection_id", connection_id_);
-  payload.Set("state", "closed");
-  payload.Set("was_clean", was_clean);
-  payload.Set("code", static_cast<int>(code));
-  payload.Set("reason", reason);
-  open_ = false;
-  DispatchJson("net.ws.state", std::move(payload));
+  NotifyClosed(static_cast<int>(code), reason);
 }
 
 void VeloWebSocketClient::OnClosingHandshake() {}
@@ -203,7 +189,7 @@ void VeloWebSocketClient::ReadFromDataPipe(
   } else if (read_result == MOJO_RESULT_SHOULD_WAIT) {
     readable_watcher_.ArmOrNotify();
   } else {
-    DispatchState("error");
+    NotifyError(net::ERR_FAILED);
   }
 }
 
@@ -212,7 +198,9 @@ void VeloWebSocketClient::CompleteMessage() {
   read_buffer_.clear();
   read_index_ = 0;
   read_finished_ = false;
-  DispatchMessage(text);
+  if (delegate_) {
+    delegate_->OnTextMessage(text);
+  }
 }
 
 void VeloWebSocketClient::FlushPendingWrites() {
@@ -232,29 +220,30 @@ void VeloWebSocketClient::SendNow(const std::string& text) {
   MojoResult result = writable_->WriteAllData(base::as_byte_span(text));
   if (result != MOJO_RESULT_OK) {
     LOG(ERROR) << "[velo.chromium] websocket write failed: " << result;
-    DispatchState("error");
+    NotifyError(net::ERR_FAILED);
   }
 }
 
-void VeloWebSocketClient::DispatchState(const std::string& state) {
-  base::Value::Dict payload;
-  payload.Set("connection_id", connection_id_);
-  payload.Set("state", state);
-  DispatchJson("net.ws.state", std::move(payload));
+void VeloWebSocketClient::NotifyClosed(int code, const std::string& reason) {
+  if (closed_) {
+    return;
+  }
+  closed_ = true;
+  open_ = false;
+  if (delegate_) {
+    delegate_->OnClose(code, reason);
+  }
 }
 
-void VeloWebSocketClient::DispatchMessage(const std::string& text) {
-  base::Value::Dict payload;
-  payload.Set("connection_id", connection_id_);
-  payload.Set("text", text);
-  DispatchJson("net.ws.message", std::move(payload));
-}
-
-void VeloWebSocketClient::DispatchJson(const std::string& type,
-                                       base::Value::Dict payload) {
-  std::string json;
-  base::JSONWriter::Write(payload, &json);
-  dispatcher_->Dispatch(type, json);
+void VeloWebSocketClient::NotifyError(int net_error) {
+  if (closed_) {
+    return;
+  }
+  closed_ = true;
+  open_ = false;
+  if (delegate_) {
+    delegate_->OnError(net_error);
+  }
 }
 
 }  // namespace velo

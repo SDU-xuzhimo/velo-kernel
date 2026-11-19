@@ -1,0 +1,24 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# 认证协议、传输抽象与凭证持久化接口；平台无关。
+source_set("auth") {
+  sources = [
+    "auth_client.cc",
+    "auth_client.h",
+    "http_transport.cc",
+    "http_transport.h",
+    "in_memory_token_store.cc",
+    "in_memory_token_store.h",
+    "session_json.cc",
+    "session_json.h",
+    "token_store.cc",
+    "token_store.h",
+  ]
+
+  deps = [
+    "//base",
+    "//velo/core/services/identity",
+  ]
+}

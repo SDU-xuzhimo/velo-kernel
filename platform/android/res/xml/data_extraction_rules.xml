@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Copyright 2026 The Velo Authors
+  Use of this source code is governed by a BSD-style license that can be
+  found in the LICENSE file.
+
+  认证凭证不允许通过云备份或设备迁移恢复；登出/换机后必须重新登录。
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="root" path="." />
+    </device-transfer>
+</data-extraction-rules>

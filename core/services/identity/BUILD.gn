@@ -1,0 +1,11 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# 身份领域模型（平台无关）。
+source_set("identity") {
+  sources = [
+    "device.h",
+    "user.h",
+  ]
+}
