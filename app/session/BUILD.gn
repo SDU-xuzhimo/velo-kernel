@@ -15,4 +15,6 @@ source_set("session") {
     "//velo/core/services/event",
     "//velo/core/services/identity",
   ]
+
+  public_deps = [ "//velo/core/services/signaling:session_provider" ]
 }

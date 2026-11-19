@@ -84,6 +84,8 @@ git clone git@github.com:SDU-xuzhimo/velo-kernel.git <chromium>/src/velo
 - 凭证加密存储在 app 私有目录 `files/session.bin`（Android Keystore AES/GCM）。
 - A3 起：启动先进入登录/注册页；`logged_in` 后才显示主 Tab；「我的」可退出登录；
   `restoring` / `authenticating` / `logging_out` 期间表单禁用，`network_unavailable` 提供重试。
+- A4 起：登录后自动建立 WebSocket 并以首帧 `auth.login` 认证；`signaling.state` 事件；
+  服务端吊销 session 时 close `4001`，客户端统一登出。暂不做心跳/重连。
 
 ## 构建
 

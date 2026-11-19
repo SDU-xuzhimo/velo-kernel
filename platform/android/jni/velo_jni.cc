@@ -26,6 +26,7 @@
 #include "velo/app/session/session_manager.h"
 #include "velo/core/chromium/network/http_client.h"
 #include "velo/core/chromium/network/network_service.h"
+#include "velo/core/chromium/network/websocket_transport.h"
 #include "velo/platform/android/secure_storage/android_secure_token_store.h"
 #include "velo/core/services/identity/device.h"
 
@@ -52,7 +53,7 @@ class VeloBridge : public EventSink {
         runtime_(std::move(runtime)),
         ui_task_runner_(content::GetUIThreadTaskRunner({})),
         network_service_(
-            std::make_unique<VeloNetworkService>(&runtime_->event_dispatcher())) {
+            std::make_shared<VeloNetworkService>(&runtime_->event_dispatcher())) {
     runtime_->event_dispatcher().SetSink(this);
 
     // A2：注入 Chromium HTTP 与 Android Keystore 凭证存储。
@@ -63,6 +64,11 @@ class VeloBridge : public EventSink {
     auto token_store = std::make_unique<AndroidSecureTokenStore>();
     runtime_->InitializeAuth(std::move(transport), std::move(token_store),
                              "http://127.0.0.1:8787");
+
+    auto ws_transport =
+        std::make_unique<ChromiumWebSocketTransport>(network_service_);
+    runtime_->InitializeSignaling(std::move(ws_transport),
+                                  "ws://127.0.0.1:8787/ws");
   }
 
   VeloBridge(const VeloBridge&) = delete;
@@ -117,7 +123,7 @@ class VeloBridge : public EventSink {
   std::unique_ptr<VeloRuntime> runtime_;
   scoped_refptr<base::SequencedTaskRunner> ui_task_runner_;
   // 声明在 runtime_ 之后：析构时先于 runtime_ 销毁，保证 dispatcher_ 仍有效。
-  std::unique_ptr<VeloNetworkService> network_service_;
+  std::shared_ptr<VeloNetworkService> network_service_;
   // 必须是最后一个成员：析构时先失效，保证没有悬空回调。
   base::WeakPtrFactory<VeloBridge> weak_factory_{this};
 };
@@ -170,25 +176,6 @@ static void JNI_VeloRuntime_Fetch(JNIEnv* env,
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_Fetch");
   FromHandle(handle)->network_service()->Fetch(
       request_id, ConvertJavaStringToUTF8(env, url));
-}
-
-// 阶段 3.2：建立 WebSocket 连接；状态/消息以 net.ws.* 事件回到 Java。
-static void JNI_VeloRuntime_ConnectWebSocket(JNIEnv* env,
-                                             jlong handle,
-                                             jint connection_id,
-                                             const JavaRef<jstring>& url) {
-  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_ConnectWebSocket");
-  FromHandle(handle)->network_service()->ConnectWebSocket(
-      connection_id, ConvertJavaStringToUTF8(env, url));
-}
-
-static void JNI_VeloRuntime_SendWebSocketText(JNIEnv* env,
-                                              jlong handle,
-                                              jint connection_id,
-                                              const JavaRef<jstring>& text) {
-  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_SendWebSocketText");
-  FromHandle(handle)->network_service()->SendWebSocketText(
-      connection_id, ConvertJavaStringToUTF8(env, text));
 }
 
 static void JNI_VeloRuntime_RestoreSession(JNIEnv* env, jlong handle) {

@@ -157,23 +157,19 @@ network::mojom::NetworkContext* VeloNetworkService::GetNetworkContext() {
   return partition->GetNetworkContext();
 }
 
-void VeloNetworkService::ConnectWebSocket(int connection_id,
-                                          const std::string& url) {
-  network::mojom::NetworkContext* context = GetNetworkContext();
-  if (!context) {
-    base::Value::Dict payload;
-    payload.Set("connection_id", connection_id);
-    payload.Set("state", "error");
-    std::string json;
-    base::JSONWriter::Write(payload, &json);
-    dispatcher_->Dispatch("net.ws.state", json);
-    return;
-  }
-
-  auto client = std::make_unique<VeloWebSocketClient>(dispatcher_, connection_id);
+void VeloNetworkService::ConnectWebSocket(
+    int connection_id,
+    const std::string& url,
+    VeloWebSocketClient::Delegate* delegate) {
+  websockets_.erase(connection_id);
+  auto client = std::make_unique<VeloWebSocketClient>(delegate);
   VeloWebSocketClient* client_ptr = client.get();
   websockets_[connection_id] = std::move(client);
-  client_ptr->Connect(context, GURL(url));
+  client_ptr->Connect(GetNetworkContext(), GURL(url));
+}
+
+void VeloNetworkService::CloseWebSocket(int connection_id) {
+  websockets_.erase(connection_id);
 }
 
 void VeloNetworkService::SendWebSocketText(int connection_id,

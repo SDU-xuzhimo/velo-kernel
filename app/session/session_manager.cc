@@ -35,6 +35,18 @@ SessionManager::SessionManager(AuthClient* auth_client,
 
 SessionManager::~SessionManager() = default;
 
+bool SessionManager::IsLoggedIn() const {
+  return state_ == AuthState::kLoggedIn;
+}
+
+const std::string& SessionManager::session_token() const {
+  return session_.token;
+}
+
+const Device& SessionManager::device() const {
+  return session_.device;
+}
+
 std::string SessionManager::GetStateString() const {
   switch (state_) {
     case AuthState::kLoggedOut:
@@ -253,6 +265,9 @@ void SessionManager::SetState(AuthState state) {
   payload.Set("state", GetStateString());
   payload.Set("attempt", static_cast<double>(attempt_));
   dispatcher_->Dispatch("auth.state", WriteJson(payload));
+  if (observer_) {
+    observer_->OnAuthStateChanged(state_);
+  }
 }
 
 void SessionManager::EmitUser() {

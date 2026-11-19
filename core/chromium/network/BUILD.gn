@@ -11,6 +11,8 @@ source_set("network") {
     "network_service.h",
     "web_socket_client.cc",
     "web_socket_client.h",
+    "websocket_transport.cc",
+    "websocket_transport.h",
   ]
 
   deps = [
@@ -27,4 +29,6 @@ source_set("network") {
     "//velo/core/services/auth",
     "//velo/core/services/event",
   ]
+
+  public_deps = [ "//velo/core/services/signaling:transport" ]
 }

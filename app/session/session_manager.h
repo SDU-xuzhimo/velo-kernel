@@ -16,6 +16,7 @@
 #include "velo/core/services/event/event_dispatcher.h"
 #include "velo/core/services/identity/device.h"
 #include "velo/core/services/identity/user.h"
+#include "velo/core/services/signaling/session_provider.h"
 
 namespace velo {
 
@@ -30,14 +31,20 @@ enum class AuthState {
 
 // 客户端登录态的唯一管理者：协调 AuthClient、TokenStore 与状态事件。
 // 运行在其所属 Sequence 上；回调通过 WeakPtr 防止悬挂。
-class SessionManager {
+class SessionManager : public SessionProvider {
  public:
+  class Observer {
+   public:
+    virtual ~Observer() = default;
+    virtual void OnAuthStateChanged(AuthState state) = 0;
+  };
+
   SessionManager(AuthClient* auth_client,
                  TokenStore* token_store,
                  EventDispatcher* dispatcher);
   SessionManager(const SessionManager&) = delete;
   SessionManager& operator=(const SessionManager&) = delete;
-  ~SessionManager();
+  ~SessionManager() override;
 
   void Restore();
   void Login(const std::string& username,
@@ -48,13 +55,19 @@ class SessionManager {
                 const Device& device);
   void Logout();
   // HTTP 401 / WS 4001 统一入口；重复调用会合并为一次。
-  void OnUnauthorized();
+  void OnUnauthorized() override;
+
+  void set_observer(Observer* observer) { observer_ = observer; }
 
   AuthState state() const { return state_; }
   std::string GetStateString() const;
   const User& user() const { return user_; }
+
+  // SessionProvider:
+  bool IsLoggedIn() const override;
   // 仅供 native 信令层使用；不要暴露给 Java/Renderer。
-  const std::string& session_token() const { return session_.token; }
+  const std::string& session_token() const override;
+  const Device& device() const override;
 
  private:
   void SetState(AuthState state);
@@ -83,6 +96,7 @@ class SessionManager {
   StoredSession session_;
   uint64_t attempt_ = 0;
   bool unauthorized_in_progress_ = false;
+  raw_ptr<Observer> observer_ = nullptr;
 
   // 必须是最后一个成员。
   base::WeakPtrFactory<SessionManager> weak_factory_{this};

@@ -8,24 +8,26 @@
 #include <memory>
 #include <string>
 
+#include "velo/app/session/session_manager.h"
 #include "velo/core/services/event/event_dispatcher.h"
 
 namespace velo {
 
 class AuthClient;
 class HttpTransport;
-class SessionManager;
+class SignalingClient;
+class SignalingTransport;
 class TokenStore;
 
 // Platform-independent heart of Velo. It owns all business state and knows
 // nothing about Android or JNI; the platform layer drives it and observes it
 // through EventDispatcher.
-class VeloRuntime {
+class VeloRuntime : public SessionManager::Observer {
  public:
   VeloRuntime();
   VeloRuntime(const VeloRuntime&) = delete;
   VeloRuntime& operator=(const VeloRuntime&) = delete;
-  ~VeloRuntime();
+  ~VeloRuntime() override;
 
   void Start();
   void Stop();
@@ -38,8 +40,14 @@ class VeloRuntime {
   void InitializeAuth(std::unique_ptr<HttpTransport> http_transport,
                       std::unique_ptr<TokenStore> token_store,
                       std::string base_url);
+  void InitializeSignaling(std::unique_ptr<SignalingTransport> transport,
+                           std::string url);
   SessionManager* session_manager() { return session_manager_.get(); }
+  SignalingClient* signaling_client() { return signaling_client_.get(); }
   std::string GetAuthState() const;
+
+  // SessionManager::Observer:
+  void OnAuthStateChanged(AuthState state) override;
 
   // Minimal Java<->C++ round trip used by the bubble skeleton.
   std::string Ping(const std::string& message);
@@ -55,6 +63,8 @@ class VeloRuntime {
   std::unique_ptr<TokenStore> token_store_;
   std::unique_ptr<AuthClient> auth_client_;
   std::unique_ptr<SessionManager> session_manager_;
+  std::unique_ptr<SignalingTransport> signaling_transport_;
+  std::unique_ptr<SignalingClient> signaling_client_;
 };
 
 }  // namespace velo

@@ -1,0 +1,31 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# 信令传输抽象（不依赖 session/app）。
+source_set("transport") {
+  sources = [ "signaling_transport.h" ]
+}
+
+# Signaling 读取登录态的最小接口。
+source_set("session_provider") {
+  sources = [ "session_provider.h" ]
+
+  public_deps = [ "//velo/core/services/identity" ]
+}
+
+# 信令客户端：首帧鉴权与统一登出。
+source_set("signaling") {
+  sources = [
+    "signaling_client.cc",
+    "signaling_client.h",
+  ]
+
+  deps = [ "//base" ]
+
+  public_deps = [
+    ":session_provider",
+    ":transport",
+    "//velo/core/services/event",
+  ]
+}
