@@ -21,18 +21,19 @@
 namespace velo {
 
 // 文本通道：只处理文本消息与历史，不负责房间生命周期。
-class TextChannel : public SignalingClient::Handler,
+class MessageChannel : public SignalingClient::Handler,
                     public RoomManager::Observer {
  public:
-  TextChannel(SignalingClient* signaling,
+  MessageChannel(SignalingClient* signaling,
               RoomManager* room_manager,
               SessionProvider* session,
               EventDispatcher* dispatcher);
-  TextChannel(const TextChannel&) = delete;
-  TextChannel& operator=(const TextChannel&) = delete;
-  ~TextChannel() override;
+  MessageChannel(const MessageChannel&) = delete;
+  MessageChannel& operator=(const MessageChannel&) = delete;
+  ~MessageChannel() override;
 
   void SendText(const std::string& body);
+  void SendMessage(const MessageDraft& draft);
   void Clear();
 
   const std::string& room_id() const { return room_id_; }

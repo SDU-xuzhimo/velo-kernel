@@ -10,7 +10,7 @@
 #include "velo/core/services/signaling/signaling_client.h"
 #include "velo/core/services/net/websocket_transport.h"
 #include "velo/core/services/signaling/signaling_message_router.h"
-#include "velo/features/messaging/text_channel.h"
+#include "velo/features/messaging/message_channel.h"
 #include "velo/features/room/room_manager.h"
 
 namespace velo {
@@ -39,7 +39,7 @@ void VeloRuntime::InitializeAuth(
     signaling_client_->SetHandler(nullptr);
   }
   signaling_router_.reset();
-  text_channel_.reset();
+  message_channel_.reset();
   room_manager_.reset();
   signaling_client_.reset();
   signaling_transport_.reset();
@@ -64,7 +64,7 @@ void VeloRuntime::InitializeSignaling(
     signaling_client_->SetHandler(nullptr);
   }
   signaling_router_.reset();
-  text_channel_.reset();
+  message_channel_.reset();
   room_manager_.reset();
   signaling_client_.reset();
   signaling_transport_ = std::move(transport);
@@ -78,18 +78,18 @@ void VeloRuntime::InitializeSignaling(
       std::move(url));
   room_manager_ = std::make_unique<RoomManager>(
       signaling_client_.get(), &event_dispatcher_);
-  text_channel_ = std::make_unique<TextChannel>(
+  message_channel_ = std::make_unique<MessageChannel>(
       signaling_client_.get(), room_manager_.get(), session_manager_.get(),
       &event_dispatcher_);
-  room_manager_->AddObserver(text_channel_.get());
+  room_manager_->AddObserver(message_channel_.get());
 
   signaling_router_ = std::make_unique<SignalingMessageRouter>();
   signaling_router_->RegisterHandler("room.joined", room_manager_.get());
   signaling_router_->RegisterHandler("room.left", room_manager_.get());
-  signaling_router_->RegisterHandler("msg.ack", text_channel_.get());
-  signaling_router_->RegisterHandler("msg.new", text_channel_.get());
-  signaling_router_->RegisterHandler("msg.history", text_channel_.get());
-  signaling_router_->RegisterHandler("error", text_channel_.get());
+  signaling_router_->RegisterHandler("msg.ack", message_channel_.get());
+  signaling_router_->RegisterHandler("msg.new", message_channel_.get());
+  signaling_router_->RegisterHandler("msg.history", message_channel_.get());
+  signaling_router_->RegisterHandler("error", message_channel_.get());
 
   signaling_client_->SetHandler(signaling_router_.get());
   signaling_client_->SetObserver(room_manager_.get());
@@ -124,8 +124,8 @@ void VeloRuntime::OnAuthStateChanged(AuthState state) {
 }
 
 void VeloRuntime::SendChatMessage(const std::string& body) {
-  if (text_channel_) {
-    text_channel_->SendText(body);
+  if (message_channel_) {
+    message_channel_->SendText(body);
   }
 }
 

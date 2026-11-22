@@ -2,13 +2,13 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-# 文本聊天领域层：消息模型 + 发送/接收/ACK/去重/排序。
+# 消息领域层：文本/附件消息模型 + 发送/接收/ACK/去重/排序。
 source_set("messaging") {
   sources = [
     "message.cc",
     "message.h",
-    "text_channel.cc",
-    "text_channel.h",
+    "message_channel.cc",
+    "message_channel.h",
   ]
 
   deps = [

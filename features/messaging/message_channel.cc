@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/features/messaging/text_channel.h"
+#include "velo/features/messaging/message_channel.h"
 
 #include <algorithm>
 #include <optional>
@@ -33,6 +33,61 @@ std::string WriteJson(const base::Value::Dict& dict) {
   return json ? *json : std::string("{}");
 }
 
+base::Value::Dict AttachmentToDict(const Attachment& attachment) {
+  base::Value::Dict dict;
+  dict.Set("file_id", attachment.file_id);
+  dict.Set("kind", MessageKindToString(attachment.kind));
+  dict.Set("name", attachment.name);
+  dict.Set("mime", attachment.mime);
+  dict.Set("size", static_cast<double>(attachment.size_bytes));
+  dict.Set("width", attachment.width);
+  dict.Set("height", attachment.height);
+  dict.Set("duration_ms", static_cast<double>(attachment.duration_ms));
+  dict.Set("thumbnail_url", attachment.thumbnail_url);
+  dict.Set("download_url", attachment.download_url);
+  dict.Set("sha256", attachment.sha256);
+  return dict;
+}
+
+bool ParseAttachment(const base::Value::Dict& dict, Attachment* attachment) {
+  const std::string* file_id = dict.FindString("file_id");
+  if (!file_id) {
+    return false;
+  }
+  attachment->file_id = *file_id;
+  if (const std::string* kind = dict.FindString("kind")) {
+    attachment->kind = MessageKindFromString(*kind);
+  }
+  if (const std::string* name = dict.FindString("name")) {
+    attachment->name = *name;
+  }
+  if (const std::string* mime = dict.FindString("mime")) {
+    attachment->mime = *mime;
+  }
+  if (std::optional<double> size = dict.FindDouble("size")) {
+    attachment->size_bytes = static_cast<int64_t>(*size);
+  }
+  if (std::optional<int> width = dict.FindInt("width")) {
+    attachment->width = *width;
+  }
+  if (std::optional<int> height = dict.FindInt("height")) {
+    attachment->height = *height;
+  }
+  if (std::optional<double> duration = dict.FindDouble("duration_ms")) {
+    attachment->duration_ms = static_cast<int64_t>(*duration);
+  }
+  if (const std::string* url = dict.FindString("thumbnail_url")) {
+    attachment->thumbnail_url = *url;
+  }
+  if (const std::string* url = dict.FindString("download_url")) {
+    attachment->download_url = *url;
+  }
+  if (const std::string* sha256 = dict.FindString("sha256")) {
+    attachment->sha256 = *sha256;
+  }
+  return true;
+}
+
 base::Value::Dict MessageToDict(const Message& message) {
   base::Value::Dict dict;
   dict.Set("id", message.id);
@@ -40,6 +95,12 @@ base::Value::Dict MessageToDict(const Message& message) {
   dict.Set("sender_id", message.sender_id);
   dict.Set("sender_name", message.sender_name);
   dict.Set("body", message.body);
+  dict.Set("kind", MessageKindToString(message.kind));
+  base::Value::List attachments;
+  for (const Attachment& attachment : message.attachments) {
+    attachments.Append(AttachmentToDict(attachment));
+  }
+  dict.Set("attachments", std::move(attachments));
   dict.Set("created_at", static_cast<double>(message.created_at_ms));
   dict.Set("server_seq", static_cast<double>(message.server_seq));
   dict.Set("status", StatusToString(message.status));
@@ -48,7 +109,7 @@ base::Value::Dict MessageToDict(const Message& message) {
 
 }  // namespace
 
-TextChannel::TextChannel(SignalingClient* signaling,
+MessageChannel::MessageChannel(SignalingClient* signaling,
                          RoomManager* room_manager,
                          SessionProvider* session,
                          EventDispatcher* dispatcher)
@@ -57,11 +118,25 @@ TextChannel::TextChannel(SignalingClient* signaling,
       session_(session),
       dispatcher_(dispatcher) {}
 
-TextChannel::~TextChannel() = default;
+MessageChannel::~MessageChannel() = default;
 
-void TextChannel::SendText(const std::string& body) {
+void MessageChannel::SendText(const std::string& body) {
+  MessageDraft draft;
+  draft.body = body;
+  SendMessage(draft);
+}
+
+void MessageChannel::SendMessage(const MessageDraft& draft) {
   if (!signaling_ || !session_ || !session_->IsLoggedIn() ||
-      room_id_.empty() || body.empty()) {
+      room_id_.empty() || (draft.body.empty() && draft.attachments.empty())) {
+    return;
+  }
+  if (!draft.attachments.empty()) {
+    // 附件上传尚未接入；避免发送不完整的附件消息。
+    base::Value::Dict payload;
+    payload.Set("code", "attachments_not_supported");
+    payload.Set("message", "Attachment upload is not implemented yet");
+    dispatcher_->Dispatch("chat.error", WriteJson(payload));
     return;
   }
 
@@ -72,7 +147,9 @@ void TextChannel::SendText(const std::string& body) {
   message.sender_name = session_->user().display_name.empty()
                             ? session_->user().username
                             : session_->user().display_name;
-  message.body = body;
+  message.body = draft.body;
+  message.kind = draft.kind;
+  message.attachments = draft.attachments;
   message.created_at_ms = base::Time::Now().InMillisecondsSinceUnixEpoch();
   message.status = MessageStatus::kPending;
   messages_.push_back(message);
@@ -81,7 +158,13 @@ void TextChannel::SendText(const std::string& body) {
   base::Value::Dict data;
   data.Set("room_id", room_id_);
   data.Set("client_msg_id", message.id);
-  data.Set("body", body);
+  data.Set("body", draft.body);
+  data.Set("kind", MessageKindToString(message.kind));
+  base::Value::List attachments;
+  for (const Attachment& attachment : message.attachments) {
+    attachments.Append(AttachmentToDict(attachment));
+  }
+  data.Set("attachments", std::move(attachments));
   data.Set("created_at_ms", static_cast<double>(message.created_at_ms));
   if (!signaling_->SendMessage("msg.send", std::move(data))) {
     Message* stored = FindByClientId(message.id);
@@ -92,14 +175,14 @@ void TextChannel::SendText(const std::string& body) {
   }
 }
 
-void TextChannel::Clear() {
+void MessageChannel::Clear() {
   messages_.clear();
   room_id_.clear();
   last_seq_ = 0;
   dispatcher_->Dispatch("chat.cleared", "{}");
 }
 
-void TextChannel::OnSignalingMessage(const std::string& type,
+void MessageChannel::OnSignalingMessage(const std::string& type,
                                      const base::Value::Dict& data) {
   if (type == "msg.ack") {
     HandleAck(data);
@@ -112,7 +195,7 @@ void TextChannel::OnSignalingMessage(const std::string& type,
   }
 }
 
-void TextChannel::OnRoomJoined(const Room& room) {
+void MessageChannel::OnRoomJoined(const Room& room) {
   if (room.id.empty()) {
     return;
   }
@@ -126,11 +209,11 @@ void TextChannel::OnRoomJoined(const Room& room) {
   RequestHistory();
 }
 
-void TextChannel::OnRoomLeft() {
+void MessageChannel::OnRoomLeft() {
   Clear();
 }
 
-void TextChannel::RequestHistory() {
+void MessageChannel::RequestHistory() {
   if (!signaling_ || room_id_.empty()) {
     return;
   }
@@ -141,7 +224,7 @@ void TextChannel::RequestHistory() {
   signaling_->SendMessage("msg.history", std::move(data));
 }
 
-void TextChannel::HandleAck(const base::Value::Dict& data) {
+void MessageChannel::HandleAck(const base::Value::Dict& data) {
   const std::string* client_id = data.FindString("client_msg_id");
   std::optional<double> server_seq = data.FindDouble("server_seq");
   if (!client_id || !server_seq) {
@@ -158,7 +241,7 @@ void TextChannel::HandleAck(const base::Value::Dict& data) {
   SortMessages();
 }
 
-void TextChannel::HandleNew(const base::Value::Dict& data) {
+void MessageChannel::HandleNew(const base::Value::Dict& data) {
   Message incoming;
   if (!ParseMessage(data, &incoming)) {
     return;
@@ -173,6 +256,8 @@ void TextChannel::HandleNew(const base::Value::Dict& data) {
     existing->sender_id = incoming.sender_id;
     existing->sender_name = incoming.sender_name;
     existing->body = incoming.body;
+    existing->kind = incoming.kind;
+    existing->attachments = incoming.attachments;
     if (incoming.created_at_ms > 0) {
       existing->created_at_ms = incoming.created_at_ms;
     }
@@ -187,7 +272,7 @@ void TextChannel::HandleNew(const base::Value::Dict& data) {
   SortMessages();
 }
 
-void TextChannel::HandleHistory(const base::Value::Dict& data) {
+void MessageChannel::HandleHistory(const base::Value::Dict& data) {
   const base::Value::List* list = data.FindList("messages");
   if (!list) {
     return;
@@ -220,7 +305,7 @@ void TextChannel::HandleHistory(const base::Value::Dict& data) {
   dispatcher_->Dispatch("chat.history.loaded", WriteJson(payload));
 }
 
-void TextChannel::HandleError(const base::Value::Dict& data) {
+void MessageChannel::HandleError(const base::Value::Dict& data) {
   base::Value::Dict payload;
   const std::string* code = data.FindString("code");
   const std::string* message = data.FindString("message");
@@ -229,7 +314,7 @@ void TextChannel::HandleError(const base::Value::Dict& data) {
   dispatcher_->Dispatch("chat.error", WriteJson(payload));
 }
 
-bool TextChannel::ParseMessage(const base::Value::Dict& data,
+bool MessageChannel::ParseMessage(const base::Value::Dict& data,
                                Message* message) const {
   const std::string* body = data.FindString("body");
   const std::string* sender_id = data.FindString("sender_id");
@@ -250,6 +335,18 @@ bool TextChannel::ParseMessage(const base::Value::Dict& data,
   message->sender_id = *sender_id;
   message->sender_name = sender_name ? *sender_name : *sender_id;
   message->body = *body;
+  if (const std::string* kind = data.FindString("kind")) {
+    message->kind = MessageKindFromString(*kind);
+  }
+  if (const base::Value::List* attachments = data.FindList("attachments")) {
+    for (const base::Value& item : *attachments) {
+      const base::Value::Dict* dict = item.GetIfDict();
+      Attachment attachment;
+      if (dict && ParseAttachment(*dict, &attachment)) {
+        message->attachments.push_back(std::move(attachment));
+      }
+    }
+  }
   message->server_seq = static_cast<int64_t>(*server_seq);
   message->status = MessageStatus::kSent;
   if (std::optional<double> created_at = data.FindDouble("created_at_ms")) {
@@ -258,7 +355,7 @@ bool TextChannel::ParseMessage(const base::Value::Dict& data,
   return true;
 }
 
-Message* TextChannel::FindByClientId(const std::string& client_id) {
+Message* MessageChannel::FindByClientId(const std::string& client_id) {
   for (Message& message : messages_) {
     if (message.id == client_id) {
       return &message;
@@ -267,7 +364,7 @@ Message* TextChannel::FindByClientId(const std::string& client_id) {
   return nullptr;
 }
 
-Message* TextChannel::FindByServerSeq(int64_t server_seq) {
+Message* MessageChannel::FindByServerSeq(int64_t server_seq) {
   if (server_seq <= 0) {
     return nullptr;
   }
@@ -279,7 +376,7 @@ Message* TextChannel::FindByServerSeq(int64_t server_seq) {
   return nullptr;
 }
 
-void TextChannel::SortMessages() {
+void MessageChannel::SortMessages() {
   std::stable_sort(messages_.begin(), messages_.end(),
                    [](const Message& a, const Message& b) {
                      const bool a_acked = a.server_seq > 0;
@@ -294,13 +391,13 @@ void TextChannel::SortMessages() {
                    });
 }
 
-void TextChannel::EmitAdded(const Message& message) {
+void MessageChannel::EmitAdded(const Message& message) {
   base::Value::Dict payload;
   payload.Set("message", MessageToDict(message));
   dispatcher_->Dispatch("chat.message.added", WriteJson(payload));
 }
 
-void TextChannel::EmitUpdated(const Message& message) {
+void MessageChannel::EmitUpdated(const Message& message) {
   base::Value::Dict payload;
   payload.Set("message", MessageToDict(message));
   dispatcher_->Dispatch("chat.message.updated", WriteJson(payload));
