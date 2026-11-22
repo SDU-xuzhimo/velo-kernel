@@ -141,6 +141,11 @@ public class VeloRuntime {
                 .changePassword(mNativeVeloRuntime, oldPassword, newPassword);
     }
 
+    /** 调试/早期联调用：向当前房间发送文本。 */
+    public void sendChatMessage(String body) {
+        VeloRuntimeJni.get().sendChatMessage(mNativeVeloRuntime, body);
+    }
+
     /** 当前登录态，如 logged_out / restoring / logged_in。 */
     public String getAuthState() {
         if (mNativeVeloRuntime == 0) return "destroyed";
@@ -203,6 +208,8 @@ public class VeloRuntime {
         void logoutAll(long handle);
 
         void changePassword(long handle, String oldPassword, String newPassword);
+
+        void sendChatMessage(long handle, String body);
 
         String getAuthState(long handle);
 

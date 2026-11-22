@@ -5,19 +5,21 @@
 #ifndef VELO_CORE_SERVICES_SIGNALING_SIGNALING_CLIENT_H_
 #define VELO_CORE_SERVICES_SIGNALING_SIGNALING_CLIENT_H_
 
+#include <cstdint>
 #include <string>
 
 #include "base/memory/raw_ptr.h"
+#include "base/values.h"
 #include "base/timer/timer.h"
 #include "velo/core/services/event/event_dispatcher.h"
 #include "velo/core/services/signaling/session_provider.h"
-#include "velo/core/services/signaling/signaling_transport.h"
+#include "velo/core/services/net/websocket_transport.h"
 
 namespace velo {
 
-// 最小信令客户端：连接 -> 首帧 auth.login -> auth.ok；4001 统一登出。
-// A4 不做心跳/重连。
-class SignalingClient : public SignalingTransportDelegate {
+// 信令客户端：连接 -> 首帧 auth.login -> auth.ok；之后路由业务消息。
+// A6 不做心跳/重连；心跳/重连后续补。
+class SignalingClient : public WebSocketTransportDelegate {
  public:
   enum class State {
     kDisconnected,
@@ -26,7 +28,21 @@ class SignalingClient : public SignalingTransportDelegate {
     kReady,
   };
 
-  SignalingClient(SignalingTransport* transport,
+  // 业务消息处理器。认证类消息由 SignalingClient 自己消费，不转发。
+  class Handler {
+   public:
+    virtual ~Handler() = default;
+    virtual void OnSignalingMessage(const std::string& type,
+                                    const base::Value::Dict& data) = 0;
+  };
+
+  class Observer {
+   public:
+    virtual ~Observer() = default;
+    virtual void OnSignalingStateChanged(State state) = 0;
+  };
+
+  SignalingClient(WebSocketTransport* transport,
                   SessionProvider* session,
                   EventDispatcher* dispatcher,
                   std::string url);
@@ -39,22 +55,30 @@ class SignalingClient : public SignalingTransportDelegate {
   State state() const { return state_; }
   std::string GetStateString() const;
 
-  // SignalingTransportDelegate:
-  void OnTransportOpen() override;
-  void OnTransportText(const std::string& text) override;
-  void OnTransportClosed(int code, const std::string& reason) override;
-  void OnTransportError() override;
+  void SetHandler(Handler* handler) { handler_ = handler; }
+  void SetObserver(Observer* observer) { observer_ = observer; }
+  // 仅在 ready 时发送业务 JSON；返回 false 表示未发送。
+  bool SendMessage(const std::string& type, base::Value::Dict data);
+
+  // WebSocketTransportDelegate:
+  void OnOpen() override;
+  void OnTextMessage(const std::string& text) override;
+  void OnClose(int code, const std::string& reason) override;
+  void OnError(int net_error) override;
 
  private:
   bool SendAuthFrame();
   void OnAuthTimeout();
   void SetState(State state, int code = 0, const std::string& reason = "");
 
-  raw_ptr<SignalingTransport> transport_;
+  raw_ptr<WebSocketTransport> transport_;
   raw_ptr<SessionProvider> session_;
   raw_ptr<EventDispatcher> dispatcher_;
+  raw_ptr<Handler> handler_ = nullptr;
+  raw_ptr<Observer> observer_ = nullptr;
   std::string url_;
   State state_ = State::kDisconnected;
+  uint64_t next_message_id_ = 1;
   base::OneShotTimer auth_timeout_timer_;
 };
 

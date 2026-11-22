@@ -2,11 +2,6 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-# 信令传输抽象（不依赖 session/app）。
-source_set("transport") {
-  sources = [ "signaling_transport.h" ]
-}
-
 # Signaling 读取登录态的最小接口。
 source_set("session_provider") {
   sources = [ "session_provider.h" ]
@@ -19,13 +14,15 @@ source_set("signaling") {
   sources = [
     "signaling_client.cc",
     "signaling_client.h",
+    "signaling_message_router.cc",
+    "signaling_message_router.h",
   ]
 
   deps = [ "//base" ]
 
   public_deps = [
     ":session_provider",
-    ":transport",
     "//velo/core/services/event",
+    "//velo/core/services/net:websocket_transport",
   ]
 }

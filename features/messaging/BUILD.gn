@@ -1,0 +1,21 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# 文本聊天领域层：消息模型 + 发送/接收/ACK/去重/排序。
+source_set("messaging") {
+  sources = [
+    "message.cc",
+    "message.h",
+    "text_channel.cc",
+    "text_channel.h",
+  ]
+
+  deps = [
+    "//base",
+    "//velo/core/services/event",
+    "//velo/core/services/identity",
+    "//velo/core/services/signaling",
+    "//velo/features/room",
+  ]
+}

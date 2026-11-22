@@ -8,12 +8,20 @@
 #include "velo/app/session/session_manager.h"
 #include "velo/core/services/auth/auth_client.h"
 #include "velo/core/services/signaling/signaling_client.h"
-#include "velo/core/services/signaling/signaling_transport.h"
+#include "velo/core/services/net/websocket_transport.h"
+#include "velo/core/services/signaling/signaling_message_router.h"
+#include "velo/features/messaging/text_channel.h"
+#include "velo/features/room/room_manager.h"
 
 namespace velo {
 
 VeloRuntime::VeloRuntime() = default;
-VeloRuntime::~VeloRuntime() = default;
+VeloRuntime::~VeloRuntime() {
+  if (signaling_client_) {
+    signaling_client_->SetObserver(nullptr);
+    signaling_client_->SetHandler(nullptr);
+  }
+}
 
 std::string VeloRuntime::GetState() const {
   return running_ ? "running" : "stopped";
@@ -26,6 +34,13 @@ void VeloRuntime::InitializeAuth(
   if (session_manager_) {
     session_manager_->set_observer(nullptr);
   }
+  if (signaling_client_) {
+    signaling_client_->SetObserver(nullptr);
+    signaling_client_->SetHandler(nullptr);
+  }
+  signaling_router_.reset();
+  text_channel_.reset();
+  room_manager_.reset();
   signaling_client_.reset();
   signaling_transport_.reset();
   session_manager_.reset();
@@ -42,17 +57,44 @@ void VeloRuntime::InitializeAuth(
 }
 
 void VeloRuntime::InitializeSignaling(
-    std::unique_ptr<SignalingTransport> transport,
+    std::unique_ptr<WebSocketTransport> transport,
     std::string url) {
+  if (signaling_client_) {
+    signaling_client_->SetObserver(nullptr);
+    signaling_client_->SetHandler(nullptr);
+  }
+  signaling_router_.reset();
+  text_channel_.reset();
+  room_manager_.reset();
   signaling_client_.reset();
   signaling_transport_ = std::move(transport);
   if (!session_manager_) {
     return;
   }
+
+  auth_cleanup_done_ = false;
   signaling_client_ = std::make_unique<SignalingClient>(
       signaling_transport_.get(), session_manager_.get(), &event_dispatcher_,
       std::move(url));
+  room_manager_ = std::make_unique<RoomManager>(
+      signaling_client_.get(), &event_dispatcher_);
+  text_channel_ = std::make_unique<TextChannel>(
+      signaling_client_.get(), room_manager_.get(), session_manager_.get(),
+      &event_dispatcher_);
+  room_manager_->AddObserver(text_channel_.get());
+
+  signaling_router_ = std::make_unique<SignalingMessageRouter>();
+  signaling_router_->RegisterHandler("room.joined", room_manager_.get());
+  signaling_router_->RegisterHandler("room.left", room_manager_.get());
+  signaling_router_->RegisterHandler("msg.ack", text_channel_.get());
+  signaling_router_->RegisterHandler("msg.new", text_channel_.get());
+  signaling_router_->RegisterHandler("msg.history", text_channel_.get());
+  signaling_router_->RegisterHandler("error", text_channel_.get());
+
+  signaling_client_->SetHandler(signaling_router_.get());
+  signaling_client_->SetObserver(room_manager_.get());
   session_manager_->set_observer(this);
+  room_manager_->Join("general");
 }
 
 void VeloRuntime::OnAuthStateChanged(AuthState state) {
@@ -61,14 +103,29 @@ void VeloRuntime::OnAuthStateChanged(AuthState state) {
   }
   switch (state) {
     case AuthState::kLoggedIn:
+      auth_cleanup_done_ = false;
       signaling_client_->Connect();
       break;
     case AuthState::kLoggedOut:
     case AuthState::kLoggingOut:
+      // logging_out 之后还会收到 logged_out；只清理一次。
+      if (auth_cleanup_done_) {
+        break;
+      }
+      if (room_manager_) {
+        room_manager_->Leave();
+      }
       signaling_client_->Disconnect();
+      auth_cleanup_done_ = true;
       break;
     default:
       break;
+  }
+}
+
+void VeloRuntime::SendChatMessage(const std::string& body) {
+  if (text_channel_) {
+    text_channel_->SendText(body);
   }
 }
 

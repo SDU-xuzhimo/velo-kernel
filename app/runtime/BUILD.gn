@@ -16,5 +16,7 @@ source_set("runtime") {
     "//velo/core/services/event",
     "//velo/core/services/identity",
     "//velo/core/services/signaling",
+    "//velo/features/messaging",
+    "//velo/features/room",
   ]
 }

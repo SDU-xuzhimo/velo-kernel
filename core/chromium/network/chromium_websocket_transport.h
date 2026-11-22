@@ -10,14 +10,14 @@
 
 #include "base/memory/raw_ptr.h"
 #include "velo/core/chromium/network/web_socket_client.h"
-#include "velo/core/services/signaling/signaling_transport.h"
+#include "velo/core/services/net/websocket_transport.h"
 
 namespace velo {
 
 class VeloNetworkService;
 
-// SignalingTransport 的 Chromium 实现：包装 browser 进程 WebSocket。
-class ChromiumWebSocketTransport : public SignalingTransport,
+// WebSocketTransport 的 Chromium 实现：包装 browser 进程 WebSocket。
+class ChromiumWebSocketTransport : public WebSocketTransport,
                                    public VeloWebSocketClient::Delegate {
  public:
   explicit ChromiumWebSocketTransport(
@@ -27,9 +27,9 @@ class ChromiumWebSocketTransport : public SignalingTransport,
       delete;
   ~ChromiumWebSocketTransport() override;
 
-  // SignalingTransport:
+  // WebSocketTransport:
   void Connect(const std::string& url,
-               SignalingTransportDelegate* delegate) override;
+               WebSocketTransportDelegate* delegate) override;
   void SendText(const std::string& text) override;
   void Close() override;
 
@@ -41,7 +41,7 @@ class ChromiumWebSocketTransport : public SignalingTransport,
 
  private:
   std::shared_ptr<VeloNetworkService> network_;
-  raw_ptr<SignalingTransportDelegate> delegate_ = nullptr;
+  raw_ptr<WebSocketTransportDelegate> delegate_ = nullptr;
   const int connection_id_ = 1;
   bool connected_ = false;
 };

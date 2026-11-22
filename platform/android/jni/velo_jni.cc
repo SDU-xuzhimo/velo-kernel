@@ -24,9 +24,9 @@
 
 #include "velo/app/runtime/velo_runtime.h"
 #include "velo/app/session/session_manager.h"
-#include "velo/core/chromium/network/http_client.h"
+#include "velo/core/chromium/network/chromium_http_transport.h"
 #include "velo/core/chromium/network/network_service.h"
-#include "velo/core/chromium/network/websocket_transport.h"
+#include "velo/core/chromium/network/chromium_websocket_transport.h"
 #include "velo/platform/android/secure_storage/android_secure_token_store.h"
 #include "velo/core/services/identity/device.h"
 
@@ -271,6 +271,14 @@ static void JNI_VeloRuntime_LogoutAll(JNIEnv* env, jlong handle) {
   if (manager) {
     manager->LogoutAll();
   }
+}
+
+static void JNI_VeloRuntime_SendChatMessage(JNIEnv* env,
+                                            jlong handle,
+                                            const JavaRef<jstring>& body) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_SendChatMessage");
+  FromHandle(handle)->runtime()->SendChatMessage(
+      ConvertJavaStringToUTF8(env, body));
 }
 
 static void JNI_VeloRuntime_ChangePassword(JNIEnv* env,

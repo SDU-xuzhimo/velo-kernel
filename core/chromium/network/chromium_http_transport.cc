@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/core/chromium/network/http_client.h"
+#include "velo/core/chromium/network/chromium_http_transport.h"
 
 #include <utility>
 

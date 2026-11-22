@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#ifndef VELO_CORE_CHROMIUM_NETWORK_HTTP_CLIENT_H_
-#define VELO_CORE_CHROMIUM_NETWORK_HTTP_CLIENT_H_
+#ifndef VELO_CORE_CHROMIUM_NETWORK_HTTP_TRANSPORT_H_
+#define VELO_CORE_CHROMIUM_NETWORK_HTTP_TRANSPORT_H_
 
 #include <cstdint>
 #include <map>
@@ -14,7 +14,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/sequence_checker.h"
-#include "velo/core/services/auth/http_transport.h"
+#include "velo/core/services/net/http_transport.h"
 
 namespace network {
 class SharedURLLoaderFactory;
@@ -52,4 +52,4 @@ class ChromiumHttpTransport : public HttpTransport {
 
 }  // namespace velo
 
-#endif  // VELO_CORE_CHROMIUM_NETWORK_HTTP_CLIENT_H_
+#endif  // VELO_CORE_CHROMIUM_NETWORK_HTTP_TRANSPORT_H_

@@ -15,8 +15,11 @@ namespace velo {
 
 class AuthClient;
 class HttpTransport;
+class RoomManager;
 class SignalingClient;
-class SignalingTransport;
+class SignalingMessageRouter;
+class TextChannel;
+class WebSocketTransport;
 class TokenStore;
 
 // Platform-independent heart of Velo. It owns all business state and knows
@@ -40,11 +43,16 @@ class VeloRuntime : public SessionManager::Observer {
   void InitializeAuth(std::unique_ptr<HttpTransport> http_transport,
                       std::unique_ptr<TokenStore> token_store,
                       std::string base_url);
-  void InitializeSignaling(std::unique_ptr<SignalingTransport> transport,
+  void InitializeSignaling(std::unique_ptr<WebSocketTransport> transport,
                            std::string url);
   SessionManager* session_manager() { return session_manager_.get(); }
   SignalingClient* signaling_client() { return signaling_client_.get(); }
+  RoomManager* room_manager() { return room_manager_.get(); }
+  TextChannel* text_channel() { return text_channel_.get(); }
   std::string GetAuthState() const;
+
+  // 调试/早期联调用：向当前房间发送文本。
+  void SendChatMessage(const std::string& body);
 
   // SessionManager::Observer:
   void OnAuthStateChanged(AuthState state) override;
@@ -56,6 +64,7 @@ class VeloRuntime : public SessionManager::Observer {
 
  private:
   bool running_ = false;
+  bool auth_cleanup_done_ = false;
   EventDispatcher event_dispatcher_;
 
   // 声明顺序保证析构顺序：session -> auth_client -> token_store -> transport。
@@ -63,8 +72,12 @@ class VeloRuntime : public SessionManager::Observer {
   std::unique_ptr<TokenStore> token_store_;
   std::unique_ptr<AuthClient> auth_client_;
   std::unique_ptr<SessionManager> session_manager_;
-  std::unique_ptr<SignalingTransport> signaling_transport_;
+  std::unique_ptr<WebSocketTransport> signaling_transport_;
   std::unique_ptr<SignalingClient> signaling_client_;
+  std::unique_ptr<RoomManager> room_manager_;
+  std::unique_ptr<TextChannel> text_channel_;
+  // 路由器最后声明，析构时先于 handler 销毁。
+  std::unique_ptr<SignalingMessageRouter> signaling_router_;
 };
 
 }  // namespace velo
