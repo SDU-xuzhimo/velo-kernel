@@ -2,11 +2,12 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/core/chromium/network/websocket_transport.h"
+#include "velo/core/chromium/network/chromium_websocket_transport.h"
 
 #include <utility>
 
 #include "base/logging.h"
+#include "net/base/net_errors.h"
 #include "velo/core/chromium/network/network_service.h"
 
 namespace velo {
@@ -22,10 +23,10 @@ ChromiumWebSocketTransport::~ChromiumWebSocketTransport() {
 
 void ChromiumWebSocketTransport::Connect(
     const std::string& url,
-    SignalingTransportDelegate* delegate) {
+    WebSocketTransportDelegate* delegate) {
   if (!network_) {
     if (delegate) {
-      delegate->OnTransportError();
+      delegate->OnError(net::ERR_FAILED);
     }
     return;
   }
@@ -49,20 +50,20 @@ void ChromiumWebSocketTransport::Close() {
 
 void ChromiumWebSocketTransport::OnOpen() {
   if (delegate_) {
-    delegate_->OnTransportOpen();
+    delegate_->OnOpen();
   }
 }
 
 void ChromiumWebSocketTransport::OnTextMessage(const std::string& text) {
   if (delegate_) {
-    delegate_->OnTransportText(text);
+    delegate_->OnTextMessage(text);
   }
 }
 
 void ChromiumWebSocketTransport::OnClose(int code, const std::string& reason) {
   connected_ = false;
   if (delegate_) {
-    delegate_->OnTransportClosed(code, reason);
+    delegate_->OnClose(code, reason);
   }
 }
 
@@ -70,7 +71,7 @@ void ChromiumWebSocketTransport::OnError(int net_error) {
   connected_ = false;
   LOG(INFO) << "[velo.signaling] websocket error " << net_error;
   if (delegate_) {
-    delegate_->OnTransportError();
+    delegate_->OnError(net_error);
   }
 }
 

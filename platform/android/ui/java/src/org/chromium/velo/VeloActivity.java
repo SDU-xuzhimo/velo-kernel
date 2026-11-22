@@ -69,6 +69,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private static final String EXTRA_AUTH_SESSION_ID = "velo_auth_session_id";
     private static final String EXTRA_AUTH_OLD_PASSWORD = "velo_auth_old_password";
     private static final String EXTRA_AUTH_NEW_PASSWORD = "velo_auth_new_password";
+    private static final String EXTRA_CHAT_BODY = "velo_chat_body";
 
     private static final int TAB_VOICE = 0;
     private static final int TAB_NAVIGATION = 1;
@@ -236,6 +237,16 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 VeloLog.i(TAG, "[velo.auth] debug logout_all");
                 mRuntime.logoutAll();
                 break;
+            case "chat_send": {
+                String body = getIntent().getStringExtra(EXTRA_CHAT_BODY);
+                if (body == null || body.isEmpty()) {
+                    VeloLog.w(TAG, "[velo.chat] debug chat_send: empty body");
+                    return;
+                }
+                VeloLog.i(TAG, "[velo.chat] debug chat_send");
+                mRuntime.sendChatMessage(body);
+                break;
+            }
             case "change_password": {
                 String oldPassword =
                         getIntent().getStringExtra(EXTRA_AUTH_OLD_PASSWORD);

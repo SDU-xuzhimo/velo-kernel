@@ -67,7 +67,7 @@ class SessionManager : public SessionProvider {
 
   AuthState state() const { return state_; }
   std::string GetStateString() const;
-  const User& user() const { return user_; }
+  const User& user() const override;
 
   // SessionProvider:
   bool IsLoggedIn() const override;

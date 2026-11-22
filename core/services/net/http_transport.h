@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#ifndef VELO_CORE_SERVICES_AUTH_HTTP_TRANSPORT_H_
-#define VELO_CORE_SERVICES_AUTH_HTTP_TRANSPORT_H_
+#ifndef VELO_CORE_SERVICES_NET_HTTP_TRANSPORT_H_
+#define VELO_CORE_SERVICES_NET_HTTP_TRANSPORT_H_
 
 #include <map>
 #include <string>
@@ -54,4 +54,4 @@ class HttpTransport {
 
 }  // namespace velo
 
-#endif  // VELO_CORE_SERVICES_AUTH_HTTP_TRANSPORT_H_
+#endif  // VELO_CORE_SERVICES_NET_HTTP_TRANSPORT_H_

@@ -1,0 +1,18 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# 通用 HTTP 传输接口（平台无关）。
+source_set("http_transport") {
+  sources = [
+    "http_transport.cc",
+    "http_transport.h",
+  ]
+
+  deps = [ "//base" ]
+}
+
+# 通用 WebSocket 传输接口（平台无关）。
+source_set("websocket_transport") {
+  sources = [ "websocket_transport.h" ]
+}

@@ -12,7 +12,7 @@
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
-#include "velo/core/services/auth/http_transport.h"
+#include "velo/core/services/net/http_transport.h"
 #include "velo/core/services/identity/device.h"
 #include "velo/core/services/identity/user.h"
 

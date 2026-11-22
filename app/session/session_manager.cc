@@ -47,6 +47,10 @@ const Device& SessionManager::device() const {
   return session_.device;
 }
 
+const User& SessionManager::user() const {
+  return user_;
+}
+
 std::string SessionManager::GetStateString() const {
   switch (state_) {
     case AuthState::kLoggedOut:

@@ -8,6 +8,7 @@
 #include <string>
 
 #include "velo/core/services/identity/device.h"
+#include "velo/core/services/identity/user.h"
 
 namespace velo {
 
@@ -19,6 +20,7 @@ class SessionProvider {
   virtual bool IsLoggedIn() const = 0;
   virtual const std::string& session_token() const = 0;
   virtual const Device& device() const = 0;
+  virtual const User& user() const = 0;
   virtual void OnUnauthorized() = 0;
 };
 

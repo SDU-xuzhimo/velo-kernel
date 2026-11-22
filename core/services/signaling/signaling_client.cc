@@ -15,7 +15,7 @@
 
 namespace velo {
 
-SignalingClient::SignalingClient(SignalingTransport* transport,
+SignalingClient::SignalingClient(WebSocketTransport* transport,
                                  SessionProvider* session,
                                  EventDispatcher* dispatcher,
                                  std::string url)
@@ -25,6 +25,8 @@ SignalingClient::SignalingClient(SignalingTransport* transport,
       url_(std::move(url)) {}
 
 SignalingClient::~SignalingClient() {
+  observer_ = nullptr;
+  handler_ = nullptr;
   auth_timeout_timer_.Stop();
   Disconnect();
 }
@@ -56,6 +58,24 @@ void SignalingClient::Connect() {
   transport_->Connect(url_, this);
 }
 
+bool SignalingClient::SendMessage(const std::string& type,
+                                  base::Value::Dict data) {
+  if (state_ != State::kReady || !transport_) {
+    return false;
+  }
+  base::Value::Dict message;
+  message.Set("v", 1);
+  message.Set("id", static_cast<double>(next_message_id_++));
+  message.Set("type", type);
+  message.Set("data", std::move(data));
+  std::optional<std::string> json = base::WriteJson(message);
+  if (!json) {
+    return false;
+  }
+  transport_->SendText(*json);
+  return true;
+}
+
 void SignalingClient::Disconnect() {
   auth_timeout_timer_.Stop();
   if (state_ == State::kDisconnected) {
@@ -65,7 +85,7 @@ void SignalingClient::Disconnect() {
   SetState(State::kDisconnected);
 }
 
-void SignalingClient::OnTransportOpen() {
+void SignalingClient::OnOpen() {
   if (state_ != State::kConnecting) {
     return;
   }
@@ -76,7 +96,7 @@ void SignalingClient::OnTransportOpen() {
   }
 }
 
-void SignalingClient::OnTransportText(const std::string& text) {
+void SignalingClient::OnTextMessage(const std::string& text) {
   std::optional<base::Value::Dict> message =
       base::JSONReader::ReadDict(text, base::JSON_PARSE_RFC);
   if (!message) {
@@ -107,10 +127,18 @@ void SignalingClient::OnTransportText(const std::string& text) {
     if (session_) {
       session_->OnUnauthorized();
     }
+    return;
   }
+
+  if (state_ != State::kReady || !handler_) {
+    return;
+  }
+  const base::Value::Dict* data = message->FindDict("data");
+  base::Value::Dict empty;
+  handler_->OnSignalingMessage(*type, data ? *data : empty);
 }
 
-void SignalingClient::OnTransportClosed(int code, const std::string& reason) {
+void SignalingClient::OnClose(int code, const std::string& reason) {
   auth_timeout_timer_.Stop();
   const bool was_active = state_ != State::kDisconnected;
   SetState(State::kDisconnected, code, reason);
@@ -119,7 +147,7 @@ void SignalingClient::OnTransportClosed(int code, const std::string& reason) {
   }
 }
 
-void SignalingClient::OnTransportError() {
+void SignalingClient::OnError(int net_error) {
   auth_timeout_timer_.Stop();
   SetState(State::kDisconnected);
 }
@@ -170,6 +198,9 @@ void SignalingClient::SetState(State state,
   }
   std::optional<std::string> json = base::WriteJson(payload);
   dispatcher_->Dispatch("signaling.state", json ? *json : std::string("{}"));
+  if (observer_) {
+    observer_->OnSignalingStateChanged(state_);
+  }
 }
 
 }  // namespace velo

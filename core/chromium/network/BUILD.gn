@@ -5,14 +5,14 @@
 # 应用级网络：HTTP（SimpleURLLoader）与 WebSocket transport。
 source_set("network") {
   sources = [
-    "http_client.cc",
-    "http_client.h",
+    "chromium_http_transport.cc",
+    "chromium_http_transport.h",
     "network_service.cc",
     "network_service.h",
     "web_socket_client.cc",
     "web_socket_client.h",
-    "websocket_transport.cc",
-    "websocket_transport.h",
+    "chromium_websocket_transport.cc",
+    "chromium_websocket_transport.h",
   ]
 
   deps = [
@@ -26,9 +26,11 @@ source_set("network") {
     "//services/network/public/mojom",
     "//url",
     "//velo/core/chromium/embedder",
-    "//velo/core/services/auth",
     "//velo/core/services/event",
   ]
 
-  public_deps = [ "//velo/core/services/signaling:transport" ]
+  public_deps = [
+    "//velo/core/services/net:http_transport",
+    "//velo/core/services/net:websocket_transport",
+  ]
 }

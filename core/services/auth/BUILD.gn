@@ -7,8 +7,6 @@ source_set("auth") {
   sources = [
     "auth_client.cc",
     "auth_client.h",
-    "http_transport.cc",
-    "http_transport.h",
     "in_memory_token_store.cc",
     "in_memory_token_store.h",
     "session_json.cc",
@@ -21,4 +19,6 @@ source_set("auth") {
     "//base",
     "//velo/core/services/identity",
   ]
+
+  public_deps = [ "//velo/core/services/net:http_transport" ]
 }
