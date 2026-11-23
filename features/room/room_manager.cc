@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <utility>
 
 #include "base/json/json_writer.h"
 
@@ -37,6 +38,8 @@ void RoomManager::Join(const std::string& room_id) {
   }
   if (room_.id != room_id) {
     room_.name = room_id;
+    room_.domain_id.clear();
+    ClearChannels();
   }
   room_.id = room_id;
   joined_ = false;
@@ -53,7 +56,43 @@ void RoomManager::Leave() {
     signaling_->SendMessage("room.leave", std::move(data));
   }
   joined_ = false;
+  ClearChannels();
   NotifyLeft();
+}
+
+void RoomManager::RequestChannels() {
+  SendList();
+}
+
+void RoomManager::CreateChannel(const std::string& name, ChannelKind kind) {
+  if (!joined_ || name.empty() || !signaling_) {
+    return;
+  }
+  base::Value::Dict data;
+  data.Set("room_id", room_.id);
+  data.Set("name", name);
+  data.Set("kind", ChannelKindToString(kind));
+  signaling_->SendMessage("channel.create", std::move(data));
+}
+
+void RoomManager::JoinChannel(const std::string& channel_id) {
+  if (!joined_ || channel_id.empty() || !signaling_) {
+    return;
+  }
+  base::Value::Dict data;
+  data.Set("room_id", room_.id);
+  data.Set("channel_id", channel_id);
+  signaling_->SendMessage("channel.join", std::move(data));
+}
+
+void RoomManager::LeaveChannel(const std::string& channel_id) {
+  if (!joined_ || channel_id.empty() || !signaling_) {
+    return;
+  }
+  base::Value::Dict data;
+  data.Set("room_id", room_.id);
+  data.Set("channel_id", channel_id);
+  signaling_->SendMessage("channel.leave", std::move(data));
 }
 
 void RoomManager::AddObserver(Observer* observer) {
@@ -69,11 +108,25 @@ void RoomManager::RemoveObserver(Observer* observer) {
                    observers_.end());
 }
 
+const Channel* RoomManager::FindChannel(const std::string& channel_id) const {
+  for (const Channel& channel : channels_) {
+    if (channel.id == channel_id) {
+      return &channel;
+    }
+  }
+  return nullptr;
+}
+
 void RoomManager::OnSignalingMessage(const std::string& type,
                                      const base::Value::Dict& data) {
   if (type == "room.joined") {
-    if (const std::string* room_id = data.FindString("room_id")) {
+    const std::string* room_id = data.FindString("room_id");
+    if (room_id && room_.id != *room_id) {
+      ClearChannels();
       room_.id = *room_id;
+    }
+    if (const std::string* domain_id = data.FindString("domain_id")) {
+      room_.domain_id = *domain_id;
     }
     if (const std::string* room_name = data.FindString("room_name")) {
       room_.name = *room_name;
@@ -82,9 +135,25 @@ void RoomManager::OnSignalingMessage(const std::string& type,
     }
     joined_ = true;
     NotifyJoined();
+    SendList();
   } else if (type == "room.left") {
     joined_ = false;
+    ClearChannels();
     NotifyLeft();
+  } else if (type == "channels.list") {
+    HandleChannelsList(data);
+  } else if (type == "channel.created") {
+    HandleChannelEvent(data, /*joined=*/true, /*left=*/false,
+                       /*created=*/true);
+  } else if (type == "channel.updated") {
+    HandleChannelEvent(data, /*joined=*/false, /*left=*/false,
+                       /*created=*/false);
+  } else if (type == "channel.joined") {
+    HandleChannelEvent(data, /*joined=*/true, /*left=*/false,
+                       /*created=*/false);
+  } else if (type == "channel.left") {
+    HandleChannelEvent(data, /*joined=*/false, /*left=*/true,
+                       /*created=*/false);
   }
 }
 
@@ -94,7 +163,11 @@ void RoomManager::OnSignalingStateChanged(SignalingClient::State state) {
       SendJoin();
     }
   } else if (state == SignalingClient::State::kDisconnected) {
-    joined_ = false;
+    if (joined_ || !channels_.empty()) {
+      joined_ = false;
+      ClearChannels();
+      NotifyLeft();
+    }
   }
 }
 
@@ -107,9 +180,78 @@ void RoomManager::SendJoin() {
   signaling_->SendMessage("room.join", std::move(data));
 }
 
+void RoomManager::SendList() {
+  if (!signaling_ || !joined_ || room_.id.empty()) {
+    return;
+  }
+  base::Value::Dict data;
+  data.Set("room_id", room_.id);
+  signaling_->SendMessage("channels.list", std::move(data));
+}
+
+void RoomManager::HandleChannelsList(const base::Value::Dict& data) {
+  if (const std::string* domain_id = data.FindString("domain_id")) {
+    room_.domain_id = *domain_id;
+  }
+  channels_.clear();
+  const base::Value::List* list = data.FindList("channels");
+  if (list) {
+    for (const base::Value& item : *list) {
+      const base::Value::Dict* dict = item.GetIfDict();
+      Channel channel;
+      if (dict && ChannelFromValue(*dict, &channel)) {
+        channels_.push_back(std::move(channel));
+      }
+    }
+  }
+  NotifyChannels();
+}
+
+void RoomManager::HandleChannelEvent(const base::Value::Dict& data,
+                                     bool joined,
+                                     bool left,
+                                     bool created) {
+  const base::Value::Dict* dict = data.FindDict("channel");
+  if (!dict) {
+    return;
+  }
+  Channel channel;
+  if (!ChannelFromValue(*dict, &channel)) {
+    return;
+  }
+  UpsertChannel(channel);
+  NotifyChannels();
+
+  if (created) {
+    base::Value::Dict payload;
+    payload.Set("channel", ChannelToValue(channel));
+    dispatcher_->Dispatch("room.channel.created", WriteJson(payload));
+  }
+  if (joined && channel.joined) {
+    NotifyChannelJoined(channel);
+  } else if (left) {
+    NotifyChannelLeft(channel);
+  }
+}
+
+void RoomManager::UpsertChannel(const Channel& channel) {
+  for (Channel& existing : channels_) {
+    if (existing.id == channel.id) {
+      existing = channel;
+      return;
+    }
+  }
+  channels_.push_back(channel);
+}
+
+void RoomManager::ClearChannels() {
+  channels_.clear();
+}
+
 void RoomManager::NotifyJoined() {
   base::Value::Dict payload;
   payload.Set("joined", true);
+  payload.Set("domain_id", room_.domain_id);
   payload.Set("room_id", room_.id);
   payload.Set("room_name", room_.name);
   dispatcher_->Dispatch("room.state", WriteJson(payload));
@@ -121,10 +263,46 @@ void RoomManager::NotifyJoined() {
 void RoomManager::NotifyLeft() {
   base::Value::Dict payload;
   payload.Set("joined", false);
+  payload.Set("domain_id", room_.domain_id);
   payload.Set("room_id", room_.id);
   dispatcher_->Dispatch("room.state", WriteJson(payload));
   for (raw_ptr<Observer> observer : observers_) {
     observer->OnRoomLeft();
+  }
+}
+
+void RoomManager::NotifyChannels() {
+  base::Value::Dict payload;
+  payload.Set("domain_id", room_.domain_id);
+  payload.Set("room_id", room_.id);
+  base::Value::List list;
+  for (const Channel& channel : channels_) {
+    list.Append(ChannelToValue(channel));
+  }
+  payload.Set("channels", std::move(list));
+  dispatcher_->Dispatch("room.channels", WriteJson(payload));
+  for (raw_ptr<Observer> observer : observers_) {
+    observer->OnChannelsChanged(channels_);
+  }
+}
+
+void RoomManager::NotifyChannelJoined(const Channel& channel) {
+  base::Value::Dict payload;
+  payload.Set("joined", true);
+  payload.Set("channel", ChannelToValue(channel));
+  dispatcher_->Dispatch("channel.state", WriteJson(payload));
+  for (raw_ptr<Observer> observer : observers_) {
+    observer->OnChannelJoined(channel);
+  }
+}
+
+void RoomManager::NotifyChannelLeft(const Channel& channel) {
+  base::Value::Dict payload;
+  payload.Set("joined", false);
+  payload.Set("channel", ChannelToValue(channel));
+  dispatcher_->Dispatch("channel.state", WriteJson(payload));
+  for (raw_ptr<Observer> observer : observers_) {
+    observer->OnChannelLeft(channel);
   }
 }
 

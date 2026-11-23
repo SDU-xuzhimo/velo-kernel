@@ -10,8 +10,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
+import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
@@ -28,6 +30,8 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -39,45 +43,44 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
-import org.chromium.components.embedder_support.view.ContentView;
-import org.chromium.components.embedder_support.view.ContentViewRenderView;
-import org.chromium.content_public.browser.Visibility;
 import org.chromium.content_public.browser.WebContents;
-import org.chromium.ui.base.ActivityWindowAndroid;
-import org.chromium.ui.base.IntentRequestTracker;
-import org.chromium.ui.base.ViewAndroidDelegate;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Velo 主界面。
  *
- * <p>启动时先显示登录/注册页；登录态来自进程级 VeloRuntime，Activity 重建不会丢失。
- * 登录成功后显示底部 Tab（语音 / 导航 / 我的），「我的」里可退出登录。
+ * <p>底部只有「房间 / 我的」两个 Tab。房间 Tab 直接进入默认房间「爽K大家庭」，
+ * 展示可折叠的频道分组；文字频道进入聊天界面，语音频道暂为占位。
  */
 @JNINamespace("velo")
 public class VeloActivity extends Activity implements VeloRuntime.EventListener {
     private static final String TAG = "Velo";
 
-    private static final String EXTRA_START_URL = "org.chromium.velo.START_URL";
-    private static final String DEFAULT_START_URL = "about:blank";
-
-    // 调试用：adb start 传入，触发认证流程，不需要正式登录 UI。
+    // 调试用：adb start 传入，触发认证/聊天流程。
     private static final String EXTRA_AUTH_MODE = "velo_auth_mode";
     private static final String EXTRA_AUTH_USERNAME = "velo_auth_username";
     private static final String EXTRA_AUTH_PASSWORD = "velo_auth_password";
     private static final String EXTRA_AUTH_URL = "velo_auth_url";
-    private static final String EXTRA_AUTH_TAB = "velo_auth_tab";
     private static final String EXTRA_AUTH_SESSION_ID = "velo_auth_session_id";
     private static final String EXTRA_AUTH_OLD_PASSWORD = "velo_auth_old_password";
     private static final String EXTRA_AUTH_NEW_PASSWORD = "velo_auth_new_password";
     private static final String EXTRA_CHAT_BODY = "velo_chat_body";
+    private static final String EXTRA_CHANNEL_ID = "velo_channel_id";
+    private static final String EXTRA_CHANNEL_NAME = "velo_channel_name";
+    private static final String EXTRA_CHANNEL_KIND = "velo_channel_kind";
 
-    private static final int TAB_VOICE = 0;
-    private static final int TAB_NAVIGATION = 1;
-    private static final int TAB_PROFILE = 2;
+    private static final int TAB_ROOM = 0;
+    private static final int TAB_PROFILE = 1;
+    private static final String DEFAULT_ROOM_NAME = "爽K大家庭";
+    private static final String DEFAULT_TEXT_CHANNEL_ID = "channel-general";
 
     private VeloRuntime mRuntime;
     private Runnable mRuntimeReadyCallback;
-    private String mStartUrl;
 
     private FrameLayout mRootContainer;
     private LinearLayout mMainView;
@@ -95,39 +98,91 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private Button mAuthRetryButton;
     private boolean mRegisterMode;
 
+    // 主界面 Tab。
     private FrameLayout mTabContent;
-    private View mVoiceView;
-    private View mNavigationView;
+    private View mRoomView;
     private View mProfileView;
     private TextView[] mTabButtons;
+
+    // 房间 / 频道。
+    private View mChannelListView;
+    private View mChatView;
+    private LinearLayout mChannelGroupsContainer;
+    private TextView mRoomTitleView;
+    private final List<ChannelGroup> mChannelGroups = new ArrayList<>();
+    private final Map<String, Boolean> mGroupExpanded = new LinkedHashMap<>();
+    private Channel mCurrentChannel;
+    private TextView mChatTitle;
+    private TextView mChatSubtitle;
+    private ScrollView mMessageScroll;
+    private LinearLayout mMessageList;
+    private EditText mChatInput;
+    private Button mChatSendButton;
+    private boolean mSignalingReady;
+    private boolean mRoomJoined;
+    private String mCurrentUserId = "";
+    private String mPendingOpenChannelId;
+    private final Map<String, Map<String, JSONObject>> mMessagesByChannel =
+            new LinkedHashMap<>();
+
+    // 我的页。
     private TextView mProfileNameView;
     private TextView mProfileSubtitleView;
     private LinearLayout mSessionsContainer;
 
-    // 「导航」Tab 内部：URL 栏 + WebContents 显示区。
-    private EditText mUrlInput;
-    private FrameLayout mContentContainer;
-    private boolean mWebContentsReady;
     private boolean mAuthDebugCommandRan;
 
-    private ActivityWindowAndroid mWindowAndroid;
-    private ContentViewRenderView mContentViewRenderView;
+    private static final class Channel {
+        final String id;
+        final String name;
+        final String kind;
+        final boolean voice;
+        final int capacity;
+        final int memberCount;
+        final boolean joined;
+        final JSONObject permissions;
+
+        Channel(JSONObject source) {
+            id = source.optString("id", "");
+            name = source.optString("name", id);
+            kind = source.optString("kind", "text");
+            voice = "voice".equals(kind);
+            capacity = source.optInt("capacity", 20);
+            memberCount = source.optInt("member_count", 0);
+            joined = source.optBoolean("joined", false);
+            permissions = source.optJSONObject("permissions");
+        }
+
+        boolean canSendText() {
+            return permissions != null && permissions.optBoolean("can_send_text", false);
+        }
+
+        boolean canJoinVoice() {
+            return permissions != null && permissions.optBoolean("can_join_voice", false);
+        }
+    }
+
+    private static final class ChannelGroup {
+        final String name;
+        final boolean voiceGroup;
+        final List<Channel> channels = new ArrayList<>();
+
+        ChannelGroup(String name, boolean voiceGroup) {
+            this.name = name;
+            this.voiceGroup = voiceGroup;
+        }
+    }
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         VeloLog.i(TAG, "[velo.chromium] VeloActivity.onCreate");
 
-        mStartUrl = getIntent().getStringExtra(EXTRA_START_URL);
-        if (mStartUrl == null) {
-            mStartUrl = DEFAULT_START_URL;
-        }
-
         buildRootUi();
         configureSystemBars();
         applyWindowInsets(mRootContainer);
 
-        // Runtime 由 Application 持有；这里只注册回调，Activity 重建不影响登录态。
+        // Runtime 由 Application 持有；Activity 重建不影响登录态。
         VeloApplication app = (VeloApplication) getApplication();
         mRuntimeReadyCallback = this::onRuntimeReady;
         app.addEventListener(this);
@@ -143,7 +198,6 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         }
         VeloLog.i(TAG, "[velo.chromium] runtime ready; state=" + mRuntime.getState());
 
-        // Activity 可能在恢复流程之后才创建；用 Application 缓存的事件恢复 UI。
         String statePayload = app.getLastAuthStatePayload();
         if (statePayload == null || statePayload.isEmpty()) {
             statePayload = "{\"state\":\"" + mRuntime.getAuthState() + "\"}";
@@ -152,9 +206,6 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         applyAuthUserPayload(app.getLastAuthUserJson());
 
         maybeRunAuthDebugCommand(app, /*force=*/false);
-        if (!mWebContentsReady) {
-            VeloActivityJni.get().createWebContents(VeloActivity.this);
-        }
     }
 
     @Override
@@ -163,107 +214,6 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         setIntent(intent);
         mAuthDebugCommandRan = false;
         maybeRunAuthDebugCommand((VeloApplication) getApplication(), /*force=*/true);
-    }
-
-    /** 调试用：通过 Intent extras 触发登录/注册/登出/恢复。 */
-    private void maybeRunAuthDebugCommand(VeloApplication app, boolean force) {
-        if (mAuthDebugCommandRan || mRuntime == null) {
-            return;
-        }
-        if (!isDebuggable()) {
-            return;
-        }
-        String mode = getIntent().getStringExtra(EXTRA_AUTH_MODE);
-        if (mode == null) {
-            return;
-        }
-        if (!force && app.hasAuthDebugCommandExecuted()) {
-            return;
-        }
-        mAuthDebugCommandRan = true;
-        app.markAuthDebugCommandExecuted();
-        String deviceId = app.getVeloDeviceId();
-        String deviceName = DeviceInfo.getDeviceName();
-        String platform = DeviceInfo.getPlatform();
-        switch (mode) {
-            case "login":
-            case "register": {
-                String username = getIntent().getStringExtra(EXTRA_AUTH_USERNAME);
-                String password = getIntent().getStringExtra(EXTRA_AUTH_PASSWORD);
-                if (username == null || password == null) {
-                    VeloLog.w(TAG, "[velo.auth] debug " + mode + ": missing credentials");
-                    return;
-                }
-                VeloLog.i(TAG, "[velo.auth] debug " + mode + " user=" + username);
-                if ("login".equals(mode)) {
-                    mRuntime.login(username, password, deviceId, deviceName, platform);
-                } else {
-                    mRuntime.register(username, password, deviceId, deviceName, platform);
-                }
-                break;
-            }
-            case "logout":
-                VeloLog.i(TAG, "[velo.auth] debug logout");
-                mRuntime.logout();
-                break;
-            case "restore":
-                VeloLog.i(TAG, "[velo.auth] debug restore");
-                mRuntime.restoreSession();
-                break;
-            case "fetch": {
-                String url = getIntent().getStringExtra(EXTRA_AUTH_URL);
-                if (url == null) {
-                    url = "http://127.0.0.1:8787/health";
-                }
-                VeloLog.i(TAG, "[velo.auth] debug fetch " + url);
-                mRuntime.fetch(url);
-                break;
-            }
-            case "sessions":
-                VeloLog.i(TAG, "[velo.auth] debug sessions");
-                mRuntime.loadSessions();
-                break;
-            case "revoke": {
-                String sessionId = getIntent().getStringExtra(EXTRA_AUTH_SESSION_ID);
-                if (sessionId == null) {
-                    VeloLog.w(TAG, "[velo.auth] debug revoke: missing session id");
-                    return;
-                }
-                VeloLog.i(TAG, "[velo.auth] debug revoke");
-                mRuntime.revokeSession(sessionId);
-                break;
-            }
-            case "logout_all":
-                VeloLog.i(TAG, "[velo.auth] debug logout_all");
-                mRuntime.logoutAll();
-                break;
-            case "chat_send": {
-                String body = getIntent().getStringExtra(EXTRA_CHAT_BODY);
-                if (body == null || body.isEmpty()) {
-                    VeloLog.w(TAG, "[velo.chat] debug chat_send: empty body");
-                    return;
-                }
-                VeloLog.i(TAG, "[velo.chat] debug chat_send");
-                mRuntime.sendChatMessage(body);
-                break;
-            }
-            case "change_password": {
-                String oldPassword =
-                        getIntent().getStringExtra(EXTRA_AUTH_OLD_PASSWORD);
-                String newPassword =
-                        getIntent().getStringExtra(EXTRA_AUTH_NEW_PASSWORD);
-                if (oldPassword == null || newPassword == null) {
-                    VeloLog.w(TAG, "[velo.auth] debug change_password: missing fields");
-                    return;
-                }
-                VeloLog.i(TAG, "[velo.auth] debug change_password");
-                mRuntime.changePassword(oldPassword, newPassword);
-                break;
-            }
-            default:
-                VeloLog.w(TAG, "[velo.auth] unknown debug mode: " + mode);
-                break;
-        }
     }
 
     // ---------------------------------------------------------------------
@@ -280,7 +230,6 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         mRootContainer.addView(mAuthView, matchParent());
         setContentView(mRootContainer);
 
-        // 启动早期先展示启动态；Runtime 就绪后再按真实登录态切换。
         applyAuthStatePayload("");
     }
 
@@ -370,7 +319,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         mAuthErrorView.setVisibility(View.GONE);
         form.addView(mAuthErrorView, matchWidthWrap());
 
-        scroll.addView(form, new ScrollView.LayoutParams(
+        scroll.addView(form, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return scroll;
     }
@@ -378,31 +327,706 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private LinearLayout buildMainView() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFFF5F5F5);
 
         mTabContent = new FrameLayout(this);
-        mVoiceView = buildPlaceholderView("语音", "语音（占位）");
-        mNavigationView = buildNavigationView();
+        mRoomView = buildRoomView();
         mProfileView = buildProfileView();
 
-        mTabContent.addView(mVoiceView, matchParent());
-        mTabContent.addView(mNavigationView, matchParent());
+        mTabContent.addView(mRoomView, matchParent());
         mTabContent.addView(mProfileView, matchParent());
-
-        LinearLayout tabBar = buildTabBar();
 
         root.addView(
                 mTabContent,
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, 0, /* weight= */ 1f));
         root.addView(
-                tabBar,
+                buildTabBar(),
                 new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        selectTab(TAB_NAVIGATION);
+        selectTab(TAB_ROOM);
         return root;
     }
+
+    private LinearLayout buildTabBar() {
+        LinearLayout tabBar = new LinearLayout(this);
+        tabBar.setOrientation(LinearLayout.HORIZONTAL);
+        tabBar.setBackgroundColor(0xFFFFFFFF);
+
+        final String[] labels = {"房间", "我的"};
+        mTabButtons = new TextView[labels.length];
+        for (int i = 0; i < labels.length; i++) {
+            final int index = i;
+            TextView tab = new TextView(this);
+            tab.setText(labels[i]);
+            tab.setTextSize(15);
+            tab.setTextColor(0xFF666666);
+            tab.setGravity(Gravity.CENTER);
+            tab.setPadding(0, dp(12), 0, dp(12));
+            tab.setOnClickListener(v -> selectTab(index));
+            tabBar.addView(
+                    tab,
+                    new LinearLayout.LayoutParams(
+                            0, ViewGroup.LayoutParams.WRAP_CONTENT, /* weight= */ 1f));
+            mTabButtons[i] = tab;
+        }
+        return tabBar;
+    }
+
+    private void selectTab(int tab) {
+        if (mRoomView != null) {
+            mRoomView.setVisibility(tab == TAB_ROOM ? View.VISIBLE : View.GONE);
+        }
+        if (mProfileView != null) {
+            mProfileView.setVisibility(tab == TAB_PROFILE ? View.VISIBLE : View.GONE);
+        }
+        if (mTabButtons != null) {
+            for (int i = 0; i < mTabButtons.length; i++) {
+                boolean selected = i == tab;
+                mTabButtons[i].setTextColor(selected ? 0xFF111111 : 0xFF666666);
+                mTabButtons[i].setTypeface(
+                        null, selected ? Typeface.BOLD : Typeface.NORMAL);
+            }
+        }
+        if (tab == TAB_PROFILE && mRuntime != null) {
+            mRuntime.loadSessions();
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // 房间 / 频道
+    // ---------------------------------------------------------------------
+
+    private FrameLayout buildRoomView() {
+        FrameLayout room = new FrameLayout(this);
+        room.setBackgroundColor(0xFFF5F5F5);
+
+        mChannelListView = buildChannelListView();
+        mChatView = buildChatView();
+        mChatView.setVisibility(View.GONE);
+
+        room.addView(mChannelListView, matchParent());
+        room.addView(mChatView, matchParent());
+        return room;
+    }
+
+    private View buildChannelListView() {
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFFF5F5F5);
+
+        LinearLayout banner = new LinearLayout(this);
+        banner.setOrientation(LinearLayout.VERTICAL);
+        banner.setGravity(Gravity.BOTTOM);
+        banner.setPadding(dp(20), dp(20), dp(20), dp(16));
+        GradientDrawable bannerBackground = new GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                new int[] {0xFF3F51B5, 0xFF7E57C2});
+        banner.setBackground(bannerBackground);
+
+        mRoomTitleView = new TextView(this);
+        mRoomTitleView.setText(DEFAULT_ROOM_NAME);
+        mRoomTitleView.setTextSize(26);
+        mRoomTitleView.setTextColor(Color.WHITE);
+        mRoomTitleView.setTypeface(Typeface.DEFAULT_BOLD);
+        banner.addView(mRoomTitleView, matchWidthWrap());
+
+        TextView roomSubtitle = new TextView(this);
+        roomSubtitle.setText("房间");
+        roomSubtitle.setTextSize(14);
+        roomSubtitle.setTextColor(0xCCFFFFFF);
+        roomSubtitle.setPadding(0, dp(4), 0, 0);
+        banner.addView(roomSubtitle, matchWidthWrap());
+
+        root.addView(banner, matchWidthHeight(dp(160)));
+
+        mChannelGroupsContainer = new LinearLayout(this);
+        mChannelGroupsContainer.setOrientation(LinearLayout.VERTICAL);
+        mChannelGroupsContainer.setPadding(dp(12), dp(12), dp(12), dp(8));
+        root.addView(mChannelGroupsContainer, matchWidthWrap());
+
+        Button createChannel = new Button(this);
+        createChannel.setText("新建频道");
+        createChannel.setOnClickListener(v -> showCreateChannelDialog());
+        root.addView(createChannel, matchWidthWrapWithTop(dp(8)));
+
+        renderChannelList();
+
+        scroll.addView(root, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return scroll;
+    }
+
+    private void applyChannelsPayload(String payload) {
+        try {
+            JSONObject root = new JSONObject(payload);
+            JSONArray channels = root.optJSONArray("channels");
+            mChannelGroups.clear();
+            ChannelGroup textGroup = new ChannelGroup("文字频道", false);
+            ChannelGroup voiceGroup = new ChannelGroup("语音频道", true);
+            mChannelGroups.add(textGroup);
+            mChannelGroups.add(voiceGroup);
+            mGroupExpanded.putIfAbsent(textGroup.name, true);
+            mGroupExpanded.putIfAbsent(voiceGroup.name, true);
+
+            if (channels != null) {
+                for (int i = 0; i < channels.length(); i++) {
+                    JSONObject source = channels.optJSONObject(i);
+                    if (source == null) {
+                        continue;
+                    }
+                    Channel channel = new Channel(source);
+                    if (channel.id.isEmpty()) {
+                        continue;
+                    }
+                    (channel.voice ? voiceGroup : textGroup).channels.add(channel);
+                }
+            }
+
+            if (mCurrentChannel != null) {
+                Channel updated = findChannel(mCurrentChannel.id);
+                if (updated != null) {
+                    mCurrentChannel = updated;
+                    updateChatHeader();
+                    updateChatControls();
+                } else {
+                    closeChat();
+                }
+            }
+            renderChannelList();
+
+            if (mPendingOpenChannelId != null) {
+                String pending = mPendingOpenChannelId;
+                mPendingOpenChannelId = null;
+                requestOpenChannel(pending);
+            }
+        } catch (JSONException e) {
+            VeloLog.w(TAG, "[velo.chat] bad room.channels payload");
+        }
+    }
+
+    private Channel findChannel(String channelId) {
+        for (ChannelGroup group : mChannelGroups) {
+            for (Channel channel : group.channels) {
+                if (channel.id.equals(channelId)) {
+                    return channel;
+                }
+            }
+        }
+        return null;
+    }
+
+    private void requestOpenChannel(String channelId) {
+        if (channelId == null || channelId.isEmpty() || mRuntime == null) {
+            return;
+        }
+        Channel channel = findChannel(channelId);
+        if (channel == null) {
+            mPendingOpenChannelId = channelId;
+            return;
+        }
+        if (channel.voice) {
+            toast(channel.canJoinVoice() ? "语音/屏幕共享频道开发中" : "暂无语音权限");
+            return;
+        }
+        mPendingOpenChannelId = null;
+        mRuntime.openChannel(channel.id);
+    }
+
+    private void renderChannelList() {
+        if (mChannelGroupsContainer == null) {
+            return;
+        }
+        mChannelGroupsContainer.removeAllViews();
+
+        if (mChannelGroups.isEmpty()) {
+            TextView loading = new TextView(this);
+            loading.setText("正在加载频道…");
+            loading.setTextSize(13);
+            loading.setTextColor(0xFF888888);
+            loading.setGravity(Gravity.CENTER);
+            loading.setPadding(0, dp(20), 0, dp(20));
+            mChannelGroupsContainer.addView(loading, matchWidthWrap());
+            return;
+        }
+
+        boolean anyChannel = false;
+        for (ChannelGroup group : mChannelGroups) {
+            anyChannel = anyChannel || !group.channels.isEmpty();
+        }
+        if (!anyChannel) {
+            TextView empty = new TextView(this);
+            empty.setText("暂无频道");
+            empty.setTextSize(13);
+            empty.setTextColor(0xFF888888);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(0, dp(20), 0, dp(20));
+            mChannelGroupsContainer.addView(empty, matchWidthWrap());
+            return;
+        }
+
+        for (ChannelGroup group : mChannelGroups) {
+            LinearLayout header = new LinearLayout(this);
+            header.setOrientation(LinearLayout.HORIZONTAL);
+            header.setGravity(Gravity.CENTER_VERTICAL);
+            header.setPadding(dp(4), dp(10), dp(4), dp(6));
+            header.setOnClickListener(
+                    v -> {
+                        mGroupExpanded.put(
+                                group.name,
+                                !mGroupExpanded.getOrDefault(group.name, true));
+                        renderChannelList();
+                    });
+
+            boolean expanded = mGroupExpanded.getOrDefault(group.name, true);
+            TextView arrow = new TextView(this);
+            arrow.setText(expanded ? "▾" : "▸");
+            arrow.setTextSize(14);
+            arrow.setTextColor(0xFF666666);
+            arrow.setPadding(0, 0, dp(6), 0);
+            header.addView(arrow);
+
+            TextView title = new TextView(this);
+            title.setText(group.name);
+            title.setTextSize(13);
+            title.setTextColor(0xFF666666);
+            title.setTypeface(Typeface.DEFAULT_BOLD);
+            header.addView(title);
+
+            mChannelGroupsContainer.addView(header, matchWidthWrap());
+
+            LinearLayout channelContainer = new LinearLayout(this);
+            channelContainer.setOrientation(LinearLayout.VERTICAL);
+            channelContainer.setVisibility(expanded ? View.VISIBLE : View.GONE);
+            for (Channel channel : group.channels) {
+                addChannelRow(channelContainer, channel);
+            }
+            mChannelGroupsContainer.addView(channelContainer, matchWidthWrap());
+        }
+    }
+
+    private void addChannelRow(LinearLayout parent, Channel channel) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(10), dp(10), dp(10), dp(10));
+        row.setBackgroundColor(0x00000000);
+        row.setOnClickListener(
+                v -> {
+                    if (channel.voice) {
+                        toast(channel.canJoinVoice()
+                                ? "语音/屏幕共享频道开发中"
+                                : "暂无语音权限");
+                    } else {
+                        requestOpenChannel(channel.id);
+                    }
+                });
+
+        TextView badge = new TextView(this);
+        badge.setText(channel.voice ? "语音" : "文字");
+        badge.setTextSize(10);
+        badge.setTextColor(0xFFFFFFFF);
+        badge.setGravity(Gravity.CENTER);
+        GradientDrawable badgeBackground = new GradientDrawable();
+        badgeBackground.setColor(channel.voice ? 0xFF7E57C2 : 0xFF3F51B5);
+        badgeBackground.setCornerRadius(dp(4));
+        badge.setBackground(badgeBackground);
+        badge.setPadding(dp(6), dp(2), dp(6), dp(2));
+        row.addView(badge);
+
+        TextView name = new TextView(this);
+        name.setText(channel.name);
+        name.setTextSize(15);
+        name.setTextColor(0xFF222222);
+        name.setPadding(dp(10), 0, 0, 0);
+        row.addView(
+                name,
+                new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, /* weight= */ 1f));
+
+        TextView capacity = new TextView(this);
+        String capacityText = channel.memberCount + "/" + channel.capacity;
+        if (channel.joined) {
+            capacityText += " · 已加入";
+        }
+        capacity.setText(capacityText);
+        capacity.setTextSize(12);
+        capacity.setTextColor(0xFF999999);
+        row.addView(capacity);
+
+        parent.addView(row, matchWidthWrap());
+    }
+
+    private void showCreateChannelDialog() {
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(24), dp(8), dp(24), 0);
+
+        EditText nameInput = new EditText(this);
+        nameInput.setHint("频道名称");
+        nameInput.setSingleLine(true);
+        form.addView(nameInput, matchWidthWrap());
+
+        RadioGroup typeGroup = new RadioGroup(this);
+        typeGroup.setOrientation(LinearLayout.HORIZONTAL);
+
+        RadioButton textButton = new RadioButton(this);
+        textButton.setText("文字频道");
+        textButton.setId(View.generateViewId());
+        typeGroup.addView(textButton);
+
+        RadioButton voiceButton = new RadioButton(this);
+        voiceButton.setText("语音频道");
+        voiceButton.setId(View.generateViewId());
+        typeGroup.addView(voiceButton);
+
+        typeGroup.check(textButton.getId());
+        form.addView(typeGroup, matchWidthWrap());
+
+        new AlertDialog.Builder(this)
+                .setTitle("新建频道")
+                .setView(form)
+                .setPositiveButton(
+                        "创建",
+                        (dialog, which) -> {
+                            String name = nameInput.getText().toString().trim();
+                            if (name.isEmpty()) {
+                                toast("请输入频道名称");
+                                return;
+                            }
+                            boolean voice = typeGroup.getCheckedRadioButtonId()
+                                    == voiceButton.getId();
+                            if (mRuntime == null) {
+                                toast("正在启动，请稍候");
+                                return;
+                            }
+                            mRuntime.createChannel(name, voice ? "voice" : "text");
+                            toast("正在创建频道…");
+                        })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    // ---------------------------------------------------------------------
+    // 文字频道聊天
+    // ---------------------------------------------------------------------
+
+    private View buildChatView() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(0xFFF5F5F5);
+
+        LinearLayout topBar = new LinearLayout(this);
+        topBar.setOrientation(LinearLayout.HORIZONTAL);
+        topBar.setGravity(Gravity.CENTER_VERTICAL);
+        topBar.setPadding(dp(8), dp(8), dp(12), dp(8));
+        topBar.setBackgroundColor(0xFFFFFFFF);
+
+        TextView back = new TextView(this);
+        back.setText("返回");
+        back.setTextSize(14);
+        back.setTextColor(0xFF3F51B5);
+        back.setPadding(dp(8), dp(8), dp(12), dp(8));
+        back.setOnClickListener(v -> closeChat());
+        topBar.addView(back);
+
+        LinearLayout titleContainer = new LinearLayout(this);
+        titleContainer.setOrientation(LinearLayout.VERTICAL);
+        mChatTitle = new TextView(this);
+        mChatTitle.setText("文字频道");
+        mChatTitle.setTextSize(17);
+        mChatTitle.setTextColor(0xFF222222);
+        mChatTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        titleContainer.addView(mChatTitle);
+        mChatSubtitle = new TextView(this);
+        mChatSubtitle.setTextSize(11);
+        mChatSubtitle.setTextColor(0xFF888888);
+        titleContainer.addView(mChatSubtitle);
+        topBar.addView(
+                titleContainer,
+                new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, /* weight= */ 1f));
+
+        root.addView(topBar);
+
+        mMessageScroll = new ScrollView(this);
+        mMessageScroll.setFillViewport(true);
+        mMessageList = new LinearLayout(this);
+        mMessageList.setOrientation(LinearLayout.VERTICAL);
+        mMessageList.setPadding(dp(12), dp(12), dp(12), dp(12));
+        mMessageScroll.addView(
+                mMessageList,
+                new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+        root.addView(
+                mMessageScroll,
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, 0, /* weight= */ 1f));
+
+        LinearLayout inputBar = new LinearLayout(this);
+        inputBar.setOrientation(LinearLayout.HORIZONTAL);
+        inputBar.setGravity(Gravity.CENTER_VERTICAL);
+        inputBar.setPadding(dp(8), dp(6), dp(8), dp(6));
+        inputBar.setBackgroundColor(0xFFFFFFFF);
+
+        mChatInput = new EditText(this);
+        mChatInput.setHint("发消息…");
+        mChatInput.setTextSize(15);
+        mChatInput.setMaxLines(4);
+        mChatInput.setInputType(
+                InputType.TYPE_CLASS_TEXT
+                        | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                        | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        mChatInput.setImeOptions(EditorInfo.IME_ACTION_SEND);
+        mChatInput.setOnEditorActionListener(
+                (v, actionId, event) -> {
+                    if (actionId == EditorInfo.IME_ACTION_SEND) {
+                        sendChat();
+                        return true;
+                    }
+                    return false;
+                });
+        inputBar.addView(
+                mChatInput,
+                new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, /* weight= */ 1f));
+
+        mChatSendButton = new Button(this);
+        mChatSendButton.setText("发送");
+        mChatSendButton.setOnClickListener(v -> sendChat());
+        inputBar.addView(mChatSendButton);
+
+        root.addView(inputBar);
+        return root;
+    }
+
+    private void openChat(Channel channel) {
+        mCurrentChannel = channel;
+        mChannelListView.setVisibility(View.GONE);
+        mChatView.setVisibility(View.VISIBLE);
+        updateChatHeader();
+        updateChatControls();
+        renderMessages();
+    }
+
+    private void updateChatHeader() {
+        if (mCurrentChannel == null) {
+            return;
+        }
+        if (mChatTitle != null) {
+            mChatTitle.setText(mCurrentChannel.name);
+        }
+        if (mChatSubtitle != null) {
+            String subtitle = mCurrentChannel.voice ? "语音频道" : "文字频道";
+            subtitle += " · " + mCurrentChannel.memberCount
+                    + "/" + mCurrentChannel.capacity;
+            mChatSubtitle.setText(subtitle);
+        }
+    }
+
+    private void updateChatControls() {
+        boolean canSend = mCurrentChannel != null
+                && !mCurrentChannel.voice
+                && mCurrentChannel.canSendText();
+        if (mChatInput != null) {
+            mChatInput.setEnabled(canSend);
+            mChatInput.setHint(canSend ? "发消息…" : "暂无发送权限");
+        }
+        if (mChatSendButton != null) {
+            mChatSendButton.setEnabled(canSend);
+        }
+    }
+
+    private void closeChat() {
+        mCurrentChannel = null;
+        mPendingOpenChannelId = null;
+        if (mRuntime != null) {
+            mRuntime.closeChannel();
+        }
+        mChatView.setVisibility(View.GONE);
+        mChannelListView.setVisibility(View.VISIBLE);
+        View focus = getCurrentFocus();
+        if (focus != null) {
+            InputMethodManager imm =
+                    (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) {
+                imm.hideSoftInputFromWindow(focus.getWindowToken(), 0);
+            }
+        }
+    }
+
+    private void sendChat() {
+        if (mChatInput == null || mRuntime == null || mCurrentChannel == null) {
+            return;
+        }
+        String body = mChatInput.getText().toString().trim();
+        if (body.isEmpty()) {
+            return;
+        }
+        if (!mCurrentChannel.canSendText()) {
+            toast("暂无发送权限");
+            return;
+        }
+        if (!mSignalingReady || !mRoomJoined) {
+            toast("连接尚未就绪，请稍候");
+            return;
+        }
+        mRuntime.sendChatMessage(body);
+        mChatInput.setText("");
+    }
+
+    private void handleMessagePayload(String payload) {
+        try {
+            JSONObject root = new JSONObject(payload);
+            JSONObject message = root.optJSONObject("message");
+            if (message == null) {
+                return;
+            }
+            String channelId = message.optString("channel_id", "");
+            if (channelId.isEmpty()) {
+                channelId = mCurrentChannel == null ? "" : mCurrentChannel.id;
+            }
+            String id = message.optString("id", "");
+            if (id.isEmpty()) {
+                id = message.optString("server_seq", "");
+            }
+            if (channelId.isEmpty() || id.isEmpty()) {
+                return;
+            }
+            Map<String, JSONObject> messages =
+                    mMessagesByChannel.computeIfAbsent(
+                            channelId, key -> new LinkedHashMap<>());
+            messages.put(id, message);
+            if (mCurrentChannel != null
+                    && channelId.equals(mCurrentChannel.id)
+                    && mChatView != null
+                    && mChatView.getVisibility() == View.VISIBLE) {
+                renderMessages();
+            }
+        } catch (JSONException e) {
+            VeloLog.w(TAG, "[velo.chat] bad message payload");
+        }
+    }
+
+    private void renderMessages() {
+        if (mMessageList == null) {
+            return;
+        }
+        mMessageList.removeAllViews();
+        Map<String, JSONObject> channelMessages = mCurrentChannel == null
+                ? null
+                : mMessagesByChannel.get(mCurrentChannel.id);
+        if (channelMessages == null || channelMessages.isEmpty()) {
+            TextView empty = new TextView(this);
+            empty.setText("还没有消息");
+            empty.setTextSize(13);
+            empty.setTextColor(0xFF999999);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(0, dp(24), 0, 0);
+            mMessageList.addView(empty, matchWidthWrap());
+            return;
+        }
+
+        List<JSONObject> messages = new ArrayList<>(channelMessages.values());
+        Collections.sort(
+                messages,
+                (a, b) -> {
+                    long seqA = (long) a.optDouble("server_seq", 0);
+                    long seqB = (long) b.optDouble("server_seq", 0);
+                    boolean ackedA = seqA > 0;
+                    boolean ackedB = seqB > 0;
+                    if (ackedA != ackedB) {
+                        return ackedA ? -1 : 1;
+                    }
+                    if (ackedA) {
+                        return Long.compare(seqA, seqB);
+                    }
+                    return Double.compare(
+                            a.optDouble("created_at_ms", 0),
+                            b.optDouble("created_at_ms", 0));
+                });
+
+        for (JSONObject message : messages) {
+            addMessageView(message);
+        }
+        scrollMessagesToBottom();
+    }
+
+    private void addMessageView(JSONObject message) {
+        String senderId = message.optString("sender_id", "");
+        String senderName = message.optString("sender_name", "");
+        String body = message.optString("body", "");
+        String kind = message.optString("kind", "text");
+        String status = message.optString("status", "sent");
+        boolean mine = !mCurrentUserId.isEmpty() && mCurrentUserId.equals(senderId);
+
+        if (body.isEmpty()) {
+            if ("image".equals(kind)) {
+                body = "[图片]";
+            } else if ("video".equals(kind)) {
+                body = "[视频]";
+            } else if ("file".equals(kind)) {
+                body = "[文件]";
+            }
+        }
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(mine ? Gravity.END : Gravity.START);
+        row.setPadding(0, dp(4), 0, dp(4));
+
+        LinearLayout bubble = new LinearLayout(this);
+        bubble.setOrientation(LinearLayout.VERTICAL);
+        bubble.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable background = new GradientDrawable();
+        background.setColor(mine ? 0xFFDCF8C6 : 0xFFFFFFFF);
+        background.setCornerRadius(dp(10));
+        bubble.setBackground(background);
+
+        if (!mine) {
+            TextView sender = new TextView(this);
+            sender.setText(senderName.isEmpty() ? senderId : senderName);
+            sender.setTextSize(11);
+            sender.setTextColor(0xFF888888);
+            sender.setPadding(0, 0, 0, dp(2));
+            bubble.addView(sender);
+        }
+
+        TextView text = new TextView(this);
+        text.setText(body);
+        text.setTextSize(15);
+        text.setTextColor(0xFF222222);
+        text.setMaxWidth(dp(260));
+        bubble.addView(text);
+
+        if (mine && ("pending".equals(status) || "failed".equals(status))) {
+            TextView statusView = new TextView(this);
+            statusView.setText("pending".equals(status) ? "发送中…" : "发送失败");
+            statusView.setTextSize(10);
+            statusView.setTextColor("failed".equals(status) ? 0xFFB00020 : 0xFF888888);
+            statusView.setPadding(0, dp(2), 0, 0);
+            bubble.addView(statusView);
+        }
+
+        row.addView(bubble);
+        mMessageList.addView(row, matchWidthWrap());
+    }
+
+    private void scrollMessagesToBottom() {
+        if (mMessageScroll != null) {
+            mMessageScroll.post(() -> mMessageScroll.fullScroll(View.FOCUS_DOWN));
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // 我的
+    // ---------------------------------------------------------------------
 
     private View buildProfileView() {
         ScrollView scroll = new ScrollView(this);
@@ -410,15 +1034,18 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         view.setOrientation(LinearLayout.VERTICAL);
         view.setGravity(Gravity.CENTER_HORIZONTAL);
         view.setPadding(dp(24), dp(24), dp(24), dp(24));
+        view.setBackgroundColor(0xFFF5F5F5);
 
         mProfileNameView = new TextView(this);
         mProfileNameView.setText("未登录");
         mProfileNameView.setTextSize(24);
+        mProfileNameView.setTextColor(0xFF222222);
         mProfileNameView.setTypeface(Typeface.DEFAULT_BOLD);
         view.addView(mProfileNameView);
 
         mProfileSubtitleView = new TextView(this);
         mProfileSubtitleView.setTextSize(14);
+        mProfileSubtitleView.setTextColor(0xFF666666);
         mProfileSubtitleView.setPadding(0, dp(6), 0, dp(16));
         view.addView(mProfileSubtitleView);
 
@@ -438,6 +1065,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         TextView hint = new TextView(this);
         hint.setText("点击“刷新设备列表”查看登录设备");
         hint.setTextSize(13);
+        hint.setTextColor(0xFF888888);
         mSessionsContainer.addView(hint, matchWidthWrap());
         view.addView(mSessionsContainer, matchWidthWrap());
 
@@ -456,7 +1084,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         logout.setOnClickListener(v -> confirmLogout());
         view.addView(logout, matchWidthWrapWithTop(dp(8)));
 
-        scroll.addView(view, new ScrollView.LayoutParams(
+        scroll.addView(view, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         return scroll;
     }
@@ -539,6 +1167,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 TextView empty = new TextView(this);
                 empty.setText("暂无活跃设备");
                 empty.setTextSize(13);
+                empty.setTextColor(0xFF888888);
                 mSessionsContainer.addView(empty, matchWidthWrap());
                 return;
             }
@@ -575,6 +1204,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         }
         label.setText(text);
         label.setTextSize(14);
+        label.setTextColor(0xFF222222);
         row.addView(
                 label,
                 new LinearLayout.LayoutParams(
@@ -594,9 +1224,9 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         mSessionsContainer.addView(row, matchWidthWrap());
     }
 
-    private void toast(String message) {
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
-    }
+    // ---------------------------------------------------------------------
+    // 认证事件 / 状态
+    // ---------------------------------------------------------------------
 
     private void submitAuth() {
         if (mRuntime == null) {
@@ -657,9 +1287,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 showAuthScreen(false);
                 applyAuthUserPayload(
                         ((VeloApplication) getApplication()).getLastAuthUserJson());
-                if ("profile".equals(getIntent().getStringExtra(EXTRA_AUTH_TAB))) {
-                    selectTab(TAB_PROFILE);
-                }
+                selectTab(TAB_ROOM);
                 break;
             case "restoring":
                 showAuthScreen(true);
@@ -676,9 +1304,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 showAuthScreen(true);
                 setAuthBusy(true, "正在退出…");
                 mAuthRetryButton.setVisibility(View.GONE);
-                if (mSessionsContainer != null) {
-                    mSessionsContainer.removeAllViews();
-                }
+                resetRoomState();
                 break;
             case "network_unavailable":
                 showAuthScreen(true);
@@ -696,10 +1322,25 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 showAuthScreen(true);
                 setAuthBusy(false, "");
                 mAuthRetryButton.setVisibility(View.GONE);
-                if (mSessionsContainer != null) {
-                    mSessionsContainer.removeAllViews();
-                }
+                resetRoomState();
                 break;
+        }
+    }
+
+    private void resetRoomState() {
+        mSignalingReady = false;
+        mRoomJoined = false;
+        mCurrentUserId = "";
+        mPendingOpenChannelId = null;
+        mMessagesByChannel.clear();
+        if (mChatView != null && mChatView.getVisibility() == View.VISIBLE) {
+            closeChat();
+        }
+        mChannelGroups.clear();
+        mGroupExpanded.clear();
+        renderChannelList();
+        if (mMessageList != null) {
+            renderMessages();
         }
     }
 
@@ -711,11 +1352,19 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             JSONObject user = new JSONObject(payload);
             String username = user.optString("username", "");
             String displayName = user.optString("display_name", "");
+            mCurrentUserId = user.optString("id", "");
             if (displayName.isEmpty()) {
                 displayName = username;
             }
-            mProfileNameView.setText(displayName);
-            mProfileSubtitleView.setText(username.isEmpty() ? "" : "@" + username);
+            if (mProfileNameView != null) {
+                mProfileNameView.setText(displayName);
+            }
+            if (mProfileSubtitleView != null) {
+                mProfileSubtitleView.setText(username.isEmpty() ? "" : "@" + username);
+            }
+            if (mChatView != null && mChatView.getVisibility() == View.VISIBLE) {
+                renderMessages();
+            }
         } catch (JSONException e) {
             VeloLog.w(TAG, "[velo.auth] bad auth.user payload");
         }
@@ -738,41 +1387,69 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         return mapAuthError(code, message);
     }
 
+    private boolean payloadContainsChannel(String payload, String channelId) {
+        try {
+            JSONObject root = new JSONObject(payload);
+            return channelId.equals(root.optString("channel_id", ""));
+        } catch (JSONException e) {
+            return false;
+        }
+    }
+
+    private String chatErrorMessage(String payload) {
+        try {
+            JSONObject error = new JSONObject(payload);
+            return mapAuthError(
+                    error.optString("code", ""),
+                    error.optString("message", ""));
+        } catch (JSONException e) {
+            return "操作失败，请重试";
+        }
+    }
+
     private String mapAuthError(String code, String message) {
-        String text;
         switch (code) {
             case "invalid_credentials":
-                text = "用户名或密码错误";
-                break;
+                return "用户名或密码错误";
             case "invalid_old_password":
-                text = "当前密码错误";
-                break;
+                return "当前密码错误";
             case "username_taken":
-                text = "用户名已被占用";
-                break;
+                return "用户名已被占用";
             case "rate_limited":
-                text = "尝试过于频繁，请稍后再试";
-                break;
+                return "尝试过于频繁，请稍后再试";
             case "network_error":
-                text = "网络请求失败，请检查网络";
-                break;
+                return "网络请求失败，请检查网络";
             case "storage_error":
-                text = "本地凭证保存失败，请重试";
-                break;
+                return "本地凭证保存失败，请重试";
             case "session_invalid":
-                text = "登录已失效，请重新登录";
-                break;
+                return "登录已失效，请重新登录";
             case "session_not_found":
-                text = "设备会话不存在";
-                break;
+                return "设备会话不存在";
+            case "attachments_not_supported":
+                return "附件发送暂未接入";
+            case "channel_full":
+                return "频道已满（最多 20 人）";
+            case "channel_exists":
+                return "频道名称已存在";
+            case "invalid_channel_name":
+                return "频道名称不合法";
+            case "invalid_channel":
+                return "频道不存在";
+            case "invalid_channel_kind":
+                return "该频道不支持文字消息";
+            case "not_in_channel":
+                return "请先加入频道";
+            case "invalid_room":
+                return "房间不存在";
+            case "not_in_room":
+                return "尚未加入房间";
+            case "invalid_message":
+                return "消息内容不合法";
             case "invalid_request":
-                text = "请求参数不合法";
-                break;
+                return "请求参数不合法";
             default:
-                text = message.isEmpty() ? "操作失败，请重试" : message;
-                break;
+                return message.isEmpty() ? "操作失败，请重试" : message;
         }
-        return text;
     }
 
     private void setAuthBusy(boolean busy, String status) {
@@ -801,10 +1478,6 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         }
     }
 
-    private boolean isDebuggable() {
-        return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-    }
-
     private void showAuthError(String message) {
         mAuthErrorView.setText(message);
         mAuthErrorView.setVisibility(View.VISIBLE);
@@ -815,137 +1488,284 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     }
 
     // ---------------------------------------------------------------------
-    // Tab 框架
+    // 事件
     // ---------------------------------------------------------------------
 
-    private View buildPlaceholderView(String title, String body) {
-        LinearLayout view = new LinearLayout(this);
-        view.setOrientation(LinearLayout.VERTICAL);
-        view.setGravity(Gravity.CENTER);
-
-        TextView titleView = new TextView(this);
-        titleView.setText(title);
-        titleView.setTextSize(22);
-        titleView.setTypeface(Typeface.DEFAULT_BOLD);
-
-        TextView bodyView = new TextView(this);
-        bodyView.setText(body);
-        bodyView.setTextSize(16);
-        bodyView.setPadding(0, dp(8), 0, 0);
-
-        view.addView(titleView);
-        view.addView(bodyView);
-        return view;
-    }
-
-    /** 「导航」Tab：上方 URL 栏，下方 WebContents。 */
-    private View buildNavigationView() {
-        final int pad = dp(8);
-
-        LinearLayout navigation = new LinearLayout(this);
-        navigation.setOrientation(LinearLayout.VERTICAL);
-
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setPadding(pad, pad, pad, pad);
-
-        mUrlInput = new EditText(this);
-        mUrlInput.setSingleLine(true);
-        mUrlInput.setTextSize(16);
-        mUrlInput.setInputType(
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        mUrlInput.setImeOptions(EditorInfo.IME_ACTION_GO);
-        mUrlInput.setHint("输入网址，如 https://www.baidu.com");
-        if (!DEFAULT_START_URL.equals(mStartUrl) && !mStartUrl.isEmpty()) {
-            mUrlInput.setText(mStartUrl);
-        }
-
-        Button go = new Button(this);
-        go.setText("Go");
-        go.setOnClickListener(v -> navigateFromInput());
-        mUrlInput.setOnEditorActionListener(
-                (v, actionId, event) -> {
-                    if (actionId == EditorInfo.IME_ACTION_GO
-                            || actionId == EditorInfo.IME_ACTION_DONE) {
-                        navigateFromInput();
-                        return true;
+    @Override
+    public void onEvent(final String type, final String payload) {
+        VeloLog.i(TAG, "[velo.chromium] event: " + type + " " + payload);
+        switch (type) {
+            case "auth.state":
+                applyAuthStatePayload(payload);
+                break;
+            case "auth.user":
+                applyAuthUserPayload(payload);
+                break;
+            case "auth.error":
+                handleAuthError(payload);
+                break;
+            case "auth.sessions":
+                renderSessions(payload);
+                break;
+            case "auth.sessions.error":
+                toast(errorMessageFromPayload(payload));
+                break;
+            case "auth.session.revoked":
+                toast("设备已下线");
+                break;
+            case "auth.password.changed":
+                toast("密码已修改");
+                break;
+            case "auth.password.error":
+                toast(errorMessageFromPayload(payload));
+                break;
+            case "signaling.state":
+                try {
+                    JSONObject state = new JSONObject(payload);
+                    mSignalingReady = "ready".equals(state.optString("state", ""));
+                } catch (JSONException e) {
+                    VeloLog.w(TAG, "[velo.chat] bad signaling.state payload");
+                }
+                break;
+            case "room.state":
+                try {
+                    JSONObject state = new JSONObject(payload);
+                    mRoomJoined = state.optBoolean("joined", false);
+                    String roomName = state.optString("room_name", "");
+                    if (!roomName.isEmpty() && mRoomTitleView != null) {
+                        mRoomTitleView.setText(roomName);
                     }
-                    return false;
-                });
-
-        bar.addView(
-                mUrlInput,
-                new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.WRAP_CONTENT, /* weight= */ 1f));
-        bar.addView(
-                go,
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        mContentContainer = new FrameLayout(this);
-
-        navigation.addView(
-                bar,
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.WRAP_CONTENT));
-        navigation.addView(
-                mContentContainer,
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, 0, /* weight= */ 1f));
-        return navigation;
-    }
-
-    private LinearLayout buildTabBar() {
-        LinearLayout tabBar = new LinearLayout(this);
-        tabBar.setOrientation(LinearLayout.HORIZONTAL);
-        tabBar.setBackgroundColor(0xFFEEEEEE);
-
-        final String[] labels = {"语音", "导航", "我的"};
-        mTabButtons = new TextView[labels.length];
-        for (int i = 0; i < labels.length; i++) {
-            final int index = i;
-            TextView tab = new TextView(this);
-            tab.setText(labels[i]);
-            tab.setTextSize(16);
-            tab.setGravity(Gravity.CENTER);
-            tab.setPadding(0, dp(12), 0, dp(12));
-            tab.setOnClickListener(v -> selectTab(index));
-            tabBar.addView(
-                    tab,
-                    new LinearLayout.LayoutParams(
-                            0, ViewGroup.LayoutParams.WRAP_CONTENT, /* weight= */ 1f));
-            mTabButtons[i] = tab;
-        }
-        return tabBar;
-    }
-
-    private void selectTab(int tab) {
-        mVoiceView.setVisibility(tab == TAB_VOICE ? View.VISIBLE : View.GONE);
-        mNavigationView.setVisibility(tab == TAB_NAVIGATION ? View.VISIBLE : View.GONE);
-        mProfileView.setVisibility(tab == TAB_PROFILE ? View.VISIBLE : View.GONE);
-
-        for (int i = 0; i < mTabButtons.length; i++) {
-            boolean selected = i == tab;
-            mTabButtons[i].setAlpha(selected ? 1f : 0.5f);
-            mTabButtons[i].setTypeface(
-                    null, selected ? Typeface.BOLD : Typeface.NORMAL);
-        }
-
-        if (tab == TAB_PROFILE && mRuntime != null) {
-            mRuntime.loadSessions();
+                    if (!mRoomJoined) {
+                        mChannelGroups.clear();
+                        mGroupExpanded.clear();
+                        renderChannelList();
+                        if (mCurrentChannel != null) {
+                            closeChat();
+                        }
+                    }
+                } catch (JSONException e) {
+                    VeloLog.w(TAG, "[velo.chat] bad room.state payload");
+                }
+                break;
+            case "room.channels":
+                applyChannelsPayload(payload);
+                break;
+            case "room.channel.created":
+                toast("频道已创建");
+                break;
+            case "chat.channel.opened":
+                try {
+                    JSONObject channelJson = new JSONObject(payload).optJSONObject("channel");
+                    if (channelJson != null) {
+                        openChat(new Channel(channelJson));
+                    }
+                } catch (JSONException e) {
+                    VeloLog.w(TAG, "[velo.chat] bad chat.channel.opened payload");
+                }
+                break;
+            case "chat.channel.closed":
+                try {
+                    String channelId = new JSONObject(payload).optString("channel_id", "");
+                    if (mCurrentChannel != null && mCurrentChannel.id.equals(channelId)) {
+                        closeChat();
+                    }
+                } catch (JSONException e) {
+                    VeloLog.w(TAG, "[velo.chat] bad chat.channel.closed payload");
+                }
+                break;
+            case "chat.message.added":
+            case "chat.message.updated":
+                handleMessagePayload(payload);
+                break;
+            case "chat.history.loaded":
+                if (mCurrentChannel != null
+                        && payloadContainsChannel(payload, mCurrentChannel.id)
+                        && mChatView != null
+                        && mChatView.getVisibility() == View.VISIBLE) {
+                    renderMessages();
+                }
+                break;
+            case "chat.cleared":
+                try {
+                    String channelId = new JSONObject(payload).optString("channel_id", "");
+                    if (channelId.isEmpty()) {
+                        mMessagesByChannel.clear();
+                    } else {
+                        mMessagesByChannel.remove(channelId);
+                    }
+                } catch (JSONException e) {
+                    mMessagesByChannel.clear();
+                }
+                if (mChatView != null && mChatView.getVisibility() == View.VISIBLE) {
+                    renderMessages();
+                }
+                break;
+            case "chat.error":
+                toast(chatErrorMessage(payload));
+                break;
+            default:
+                break;
         }
     }
 
     // ---------------------------------------------------------------------
-    // 系统栏 / 导航
+    // 调试
     // ---------------------------------------------------------------------
 
-    /** API 30+ 采用 edge-to-edge，并按 system bars / cutout / IME 给根布局加 padding。 */
+    private void maybeRunAuthDebugCommand(VeloApplication app, boolean force) {
+        if (mAuthDebugCommandRan || mRuntime == null) {
+            return;
+        }
+        if (!isDebuggable()) {
+            return;
+        }
+        String mode = getIntent().getStringExtra(EXTRA_AUTH_MODE);
+        if (mode == null) {
+            return;
+        }
+        if (!force && app.hasAuthDebugCommandExecuted()) {
+            return;
+        }
+        mAuthDebugCommandRan = true;
+        app.markAuthDebugCommandExecuted();
+
+        String deviceId = app.getVeloDeviceId();
+        String deviceName = DeviceInfo.getDeviceName();
+        String platform = DeviceInfo.getPlatform();
+        switch (mode) {
+            case "login":
+            case "register": {
+                String username = getIntent().getStringExtra(EXTRA_AUTH_USERNAME);
+                String password = getIntent().getStringExtra(EXTRA_AUTH_PASSWORD);
+                if (username == null || password == null) {
+                    VeloLog.w(TAG, "[velo.auth] debug " + mode + ": missing credentials");
+                    return;
+                }
+                VeloLog.i(TAG, "[velo.auth] debug " + mode + " user=" + username);
+                if ("login".equals(mode)) {
+                    mRuntime.login(username, password, deviceId, deviceName, platform);
+                } else {
+                    mRuntime.register(username, password, deviceId, deviceName, platform);
+                }
+                break;
+            }
+            case "logout":
+                VeloLog.i(TAG, "[velo.auth] debug logout");
+                mRuntime.logout();
+                break;
+            case "logout_all":
+                VeloLog.i(TAG, "[velo.auth] debug logout_all");
+                mRuntime.logoutAll();
+                break;
+            case "restore":
+                VeloLog.i(TAG, "[velo.auth] debug restore");
+                mRuntime.restoreSession();
+                break;
+            case "fetch": {
+                String url = getIntent().getStringExtra(EXTRA_AUTH_URL);
+                if (url == null) {
+                    url = "http://127.0.0.1:8787/health";
+                }
+                VeloLog.i(TAG, "[velo.auth] debug fetch " + url);
+                mRuntime.fetch(url);
+                break;
+            }
+            case "sessions":
+                VeloLog.i(TAG, "[velo.auth] debug sessions");
+                mRuntime.loadSessions();
+                break;
+            case "revoke": {
+                String sessionId = getIntent().getStringExtra(EXTRA_AUTH_SESSION_ID);
+                if (sessionId == null) {
+                    VeloLog.w(TAG, "[velo.auth] debug revoke: missing session id");
+                    return;
+                }
+                VeloLog.i(TAG, "[velo.auth] debug revoke");
+                mRuntime.revokeSession(sessionId);
+                break;
+            }
+            case "change_password": {
+                String oldPassword =
+                        getIntent().getStringExtra(EXTRA_AUTH_OLD_PASSWORD);
+                String newPassword =
+                        getIntent().getStringExtra(EXTRA_AUTH_NEW_PASSWORD);
+                if (oldPassword == null || newPassword == null) {
+                    VeloLog.w(TAG, "[velo.auth] debug change_password: missing fields");
+                    return;
+                }
+                VeloLog.i(TAG, "[velo.auth] debug change_password");
+                mRuntime.changePassword(oldPassword, newPassword);
+                break;
+            }
+            case "open_profile":
+                selectTab(TAB_PROFILE);
+                break;
+            case "close_chat":
+                closeChat();
+                selectTab(TAB_ROOM);
+                break;
+            case "open_chat": {
+                Channel target = null;
+                for (ChannelGroup group : mChannelGroups) {
+                    if (!group.voiceGroup && !group.channels.isEmpty()) {
+                        target = group.channels.get(0);
+                        break;
+                    }
+                }
+                requestOpenChannel(target == null ? DEFAULT_TEXT_CHANNEL_ID : target.id);
+                break;
+            }
+            case "open_channel": {
+                String channelId = getIntent().getStringExtra(EXTRA_CHANNEL_ID);
+                if (channelId == null || channelId.isEmpty()) {
+                    VeloLog.w(TAG, "[velo.chat] debug open_channel: missing id");
+                    return;
+                }
+                VeloLog.i(TAG, "[velo.chat] debug open_channel " + channelId);
+                requestOpenChannel(channelId);
+                break;
+            }
+            case "create_channel": {
+                String name = getIntent().getStringExtra(EXTRA_CHANNEL_NAME);
+                String kind = getIntent().getStringExtra(EXTRA_CHANNEL_KIND);
+                if (name == null || name.isEmpty()) {
+                    VeloLog.w(TAG, "[velo.chat] debug create_channel: missing name");
+                    return;
+                }
+                if (kind == null || kind.isEmpty()) {
+                    kind = "text";
+                }
+                VeloLog.i(TAG, "[velo.chat] debug create_channel " + name + " " + kind);
+                mRuntime.createChannel(name, kind);
+                break;
+            }
+            case "chat_send": {
+                String body = getIntent().getStringExtra(EXTRA_CHAT_BODY);
+                if (body == null || body.isEmpty()) {
+                    VeloLog.w(TAG, "[velo.chat] debug chat_send: empty body");
+                    return;
+                }
+                VeloLog.i(TAG, "[velo.chat] debug chat_send");
+                mRuntime.sendChatMessage(body);
+                break;
+            }
+            default:
+                VeloLog.w(TAG, "[velo.auth] unknown debug mode: " + mode);
+                break;
+        }
+    }
+
+    private boolean isDebuggable() {
+        return (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+    }
+
+    // ---------------------------------------------------------------------
+    // 系统栏 / 生命周期
+    // ---------------------------------------------------------------------
+
     private void configureSystemBars() {
         if (Build.VERSION.SDK_INT < 30) {
-            return;  // 旧系统默认 decor 会避开系统栏。
+            return;
         }
         Window window = getWindow();
         window.setDecorFitsSystemWindows(false);
@@ -979,107 +1799,10 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         root.requestApplyInsets();
     }
 
-    private void navigateFromInput() {
-        if (!mWebContentsReady) {
-            VeloLog.w(TAG, "[velo.chromium] navigate ignored: WebContents not ready");
-            return;
-        }
-        String url = normalizeUrl(mUrlInput.getText().toString());
-        if (url.isEmpty()) {
-            return;
-        }
-        mUrlInput.setText(url);
-        VeloLog.i(TAG, "[velo.chromium] navigate: " + url);
-        VeloActivityJni.get().loadUrl(VeloActivity.this, url);
-    }
-
-    private static String normalizeUrl(String input) {
-        String url = input == null ? "" : input.trim();
-        if (url.isEmpty()) {
-            return "";
-        }
-        if (url.contains("://")
-                || url.startsWith("about:")
-                || url.startsWith("data:")
-                || url.startsWith("file:")
-                || url.startsWith("javascript:")) {
-            return url;
-        }
-        return "https://" + url;
-    }
-
-    // ---------------------------------------------------------------------
-    // WebContents 生命周期
-    // ---------------------------------------------------------------------
-
-    /** Native 创建好 WebContents 后回调；在 UI 线程执行。 */
     @CalledByNative
     private void onWebContentsReady(WebContents webContents) {
-        VeloLog.i(TAG, "[velo.chromium] onWebContentsReady");
-
-        IntentRequestTracker intentRequestTracker =
-                IntentRequestTracker.createFromActivity(this);
-        mWindowAndroid = new ActivityWindowAndroid(this, true, intentRequestTracker, null, true);
-
-        ContentView contentView = ContentView.createContentView(this, webContents);
-        ViewAndroidDelegate viewDelegate = new VeloViewAndroidDelegate(contentView);
-        webContents.setDelegates(
-                "",
-                viewDelegate,
-                contentView,
-                mWindowAndroid,
-                WebContents.createDefaultInternalsHolder());
-
-        mContentViewRenderView = new ContentViewRenderView(this);
-        mContentViewRenderView.onNativeLibraryLoaded(mWindowAndroid);
-
-        mContentContainer.addView(mContentViewRenderView, matchParent());
-        mContentContainer.addView(contentView, matchParent());
-
-        // 等第一次布局完成后再 setCurrentWebContents，避免 0x0 viewport。
-        mContentViewRenderView.post(
-                () -> {
-                    mContentViewRenderView.setCurrentWebContents(webContents);
-                    webContents.updateWebContentsVisibility(Visibility.VISIBLE);
-                    mWebContentsReady = true;
-                    if (!mStartUrl.isEmpty()) {
-                        mUrlInput.setText(mStartUrl);
-                        VeloActivityJni.get().loadUrl(VeloActivity.this, mStartUrl);
-                    }
-                });
-    }
-
-    @Override
-    public void onEvent(final String type, final String payload) {
-        VeloLog.i(TAG, "[velo.chromium] event: " + type + " " + payload);
-        switch (type) {
-            case "auth.state":
-                applyAuthStatePayload(payload);
-                break;
-            case "auth.user":
-                applyAuthUserPayload(payload);
-                break;
-            case "auth.error":
-                handleAuthError(payload);
-                break;
-            case "auth.sessions":
-                renderSessions(payload);
-                break;
-            case "auth.sessions.error":
-                toast(errorMessageFromPayload(payload));
-                break;
-            case "auth.session.revoked":
-                toast("设备已下线");
-                break;
-            case "auth.password.changed":
-                toast("密码已修改");
-                break;
-            case "auth.password.error":
-                toast(errorMessageFromPayload(payload));
-                break;
-            default:
-                break;
-        }
+        // 产品 UI 目前不展示网页；保留回调以满足 native 侧签名。
+        VeloLog.i(TAG, "[velo.chromium] onWebContentsReady (UI unused) " + webContents);
     }
 
     @Override
@@ -1090,9 +1813,12 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             mRuntimeReadyCallback = null;
         }
         app.removeEventListener(this);
-        // Runtime 归 Application 所有，Activity 销毁时不停止/销毁。
         mRuntime = null;
         super.onDestroy();
+    }
+
+    private void toast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
     }
 
     private static FrameLayout.LayoutParams matchParent() {
@@ -1105,6 +1831,11 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         return new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
+    }
+
+    private static LinearLayout.LayoutParams matchWidthHeight(int height) {
+        return new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, height);
     }
 
     private static LinearLayout.LayoutParams matchWidthWrapWithTop(int topMargin) {

@@ -15,6 +15,7 @@ struct Room {
   Room& operator=(const Room&);
   ~Room();
 
+  std::string domain_id;
   std::string id;
   std::string name;
 };

@@ -12,11 +12,13 @@
 #include "base/values.h"
 #include "velo/core/services/event/event_dispatcher.h"
 #include "velo/core/services/signaling/signaling_client.h"
+#include "velo/features/room/channel.h"
 #include "velo/features/room/room.h"
 
 namespace velo {
 
-// Room 是文本/语音/屏幕共享共享的领域；RoomManager 负责 join/leave 与房间状态。
+// RoomManager 维护默认房间、频道目录与频道成员关系。
+// 频道权限、容量和成员数都以服务端下发为准。
 class RoomManager : public SignalingClient::Handler,
                     public SignalingClient::Observer {
  public:
@@ -25,6 +27,9 @@ class RoomManager : public SignalingClient::Handler,
     virtual ~Observer() = default;
     virtual void OnRoomJoined(const Room& room) = 0;
     virtual void OnRoomLeft() = 0;
+    virtual void OnChannelsChanged(const std::vector<Channel>& channels) {}
+    virtual void OnChannelJoined(const Channel& channel) {}
+    virtual void OnChannelLeft(const Channel& channel) {}
   };
 
   RoomManager(SignalingClient* signaling, EventDispatcher* dispatcher);
@@ -34,10 +39,17 @@ class RoomManager : public SignalingClient::Handler,
 
   void Join(const std::string& room_id);
   void Leave();
+  void RequestChannels();
+  void CreateChannel(const std::string& name, ChannelKind kind);
+  void JoinChannel(const std::string& channel_id);
+  void LeaveChannel(const std::string& channel_id);
+
   void AddObserver(Observer* observer);
   void RemoveObserver(Observer* observer);
 
   const Room& current_room() const { return room_; }
+  const std::vector<Channel>& channels() const { return channels_; }
+  const Channel* FindChannel(const std::string& channel_id) const;
   bool joined() const { return joined_; }
 
   // SignalingClient::Handler:
@@ -49,13 +61,23 @@ class RoomManager : public SignalingClient::Handler,
 
  private:
   void SendJoin();
+  void SendList();
+  void HandleChannelsList(const base::Value::Dict& data);
+  void HandleChannelEvent(const base::Value::Dict& data, bool joined,
+                          bool left, bool created);
+  void UpsertChannel(const Channel& channel);
+  void ClearChannels();
   void NotifyJoined();
   void NotifyLeft();
+  void NotifyChannels();
+  void NotifyChannelJoined(const Channel& channel);
+  void NotifyChannelLeft(const Channel& channel);
 
   raw_ptr<SignalingClient> signaling_;
   raw_ptr<EventDispatcher> dispatcher_;
   std::vector<raw_ptr<Observer>> observers_;
   Room room_;
+  std::vector<Channel> channels_;
   bool joined_ = false;
 };
 

@@ -5,6 +5,8 @@
 # Room 共享领域：join/leave、房间状态；文本/语音/屏幕共享共同订阅。
 source_set("room") {
   sources = [
+    "channel.cc",
+    "channel.h",
     "room.cc",
     "room.h",
     "room_manager.cc",

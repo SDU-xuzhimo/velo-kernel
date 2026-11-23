@@ -15,10 +15,10 @@ namespace velo {
 
 class AuthClient;
 class HttpTransport;
+class MessageChannelManager;
 class RoomManager;
 class SignalingClient;
 class SignalingMessageRouter;
-class MessageChannel;
 class WebSocketTransport;
 class TokenStore;
 
@@ -48,10 +48,15 @@ class VeloRuntime : public SessionManager::Observer {
   SessionManager* session_manager() { return session_manager_.get(); }
   SignalingClient* signaling_client() { return signaling_client_.get(); }
   RoomManager* room_manager() { return room_manager_.get(); }
-  MessageChannel* message_channel() { return message_channel_.get(); }
+  MessageChannelManager* message_channels() { return message_channels_.get(); }
   std::string GetAuthState() const;
 
-  // 调试/早期联调用：向当前房间发送文本。
+  // 打开文字频道（服务端 join 后由 chat.channel.opened 通知 UI）。
+  void OpenChannel(const std::string& channel_id);
+  void CloseChannel();
+  void CreateChannel(const std::string& name, const std::string& kind);
+
+  // 调试/早期联调用：向当前文字频道发送文本。
   void SendChatMessage(const std::string& body);
 
   // SessionManager::Observer:
@@ -75,7 +80,7 @@ class VeloRuntime : public SessionManager::Observer {
   std::unique_ptr<WebSocketTransport> signaling_transport_;
   std::unique_ptr<SignalingClient> signaling_client_;
   std::unique_ptr<RoomManager> room_manager_;
-  std::unique_ptr<MessageChannel> message_channel_;
+  std::unique_ptr<MessageChannelManager> message_channels_;
   // 路由器最后声明，析构时先于 handler 销毁。
   std::unique_ptr<SignalingMessageRouter> signaling_router_;
 };

@@ -64,7 +64,9 @@ struct Message {
   ~Message();
 
   std::string id;  // client_msg_id
+  std::string domain_id;
   std::string room_id;
+  std::string channel_id;
   std::string sender_id;
   std::string sender_name;
   std::string body;
