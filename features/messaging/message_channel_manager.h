@@ -1,0 +1,72 @@
+// Copyright 2026 The Velo Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+#ifndef VELO_FEATURES_MESSAGING_MESSAGE_CHANNEL_MANAGER_H_
+#define VELO_FEATURES_MESSAGING_MESSAGE_CHANNEL_MANAGER_H_
+
+#include <map>
+#include <memory>
+#include <string>
+
+#include "base/memory/raw_ptr.h"
+#include "base/values.h"
+#include "velo/core/services/event/event_dispatcher.h"
+#include "velo/core/services/signaling/session_provider.h"
+#include "velo/core/services/signaling/signaling_client.h"
+#include "velo/features/messaging/message_channel.h"
+#include "velo/features/room/channel.h"
+#include "velo/features/room/room.h"
+#include "velo/features/room/room_manager.h"
+
+namespace velo {
+
+// 管理每个 channel_id 对应的 MessageChannel，并把信令消息路由到正确频道。
+class MessageChannelManager : public SignalingClient::Handler,
+                              public RoomManager::Observer {
+ public:
+  MessageChannelManager(SignalingClient* signaling,
+                        RoomManager* room_manager,
+                        SessionProvider* session,
+                        EventDispatcher* dispatcher);
+  MessageChannelManager(const MessageChannelManager&) = delete;
+  MessageChannelManager& operator=(const MessageChannelManager&) = delete;
+  ~MessageChannelManager() override;
+
+  void OpenChannel(const std::string& channel_id);
+  void CloseActiveChannel();
+  void SendText(const std::string& body);
+  void ClearAll();
+
+  const std::string& active_channel_id() const { return active_channel_id_; }
+  MessageChannel* GetChannel(const std::string& channel_id);
+
+  // SignalingClient::Handler:
+  void OnSignalingMessage(const std::string& type,
+                          const base::Value::Dict& data) override;
+
+  // RoomManager::Observer:
+  void OnRoomJoined(const Room& room) override;
+  void OnRoomLeft() override;
+  void OnChannelsChanged(const std::vector<Channel>& channels) override;
+  void OnChannelJoined(const Channel& channel) override;
+  void OnChannelLeft(const Channel& channel) override;
+
+ private:
+  MessageChannel* EnsureChannel(const Channel& channel);
+  void OpenJoinedChannel(const Channel& channel);
+  void NotifyOpened(const Channel& channel);
+  void NotifyClosed(const std::string& channel_id);
+
+  raw_ptr<SignalingClient> signaling_;
+  raw_ptr<RoomManager> room_manager_;
+  raw_ptr<SessionProvider> session_;
+  raw_ptr<EventDispatcher> dispatcher_;
+  std::map<std::string, std::unique_ptr<MessageChannel>> channels_;
+  std::string active_channel_id_;
+  std::string opened_channel_id_;
+};
+
+}  // namespace velo
+
+#endif  // VELO_FEATURES_MESSAGING_MESSAGE_CHANNEL_MANAGER_H_

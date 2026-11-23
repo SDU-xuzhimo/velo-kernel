@@ -141,7 +141,22 @@ public class VeloRuntime {
                 .changePassword(mNativeVeloRuntime, oldPassword, newPassword);
     }
 
-    /** 调试/早期联调用：向当前房间发送文本。 */
+    /** 打开文字频道；服务端 join 成功后通过 chat.channel.opened 通知 UI。 */
+    public void openChannel(String channelId) {
+        VeloRuntimeJni.get().openChannel(mNativeVeloRuntime, channelId);
+    }
+
+    /** 离开聊天界面（不退出频道成员关系）。 */
+    public void closeChannel() {
+        VeloRuntimeJni.get().closeChannel(mNativeVeloRuntime);
+    }
+
+    /** 创建频道；kind 为 text 或 voice。 */
+    public void createChannel(String name, String kind) {
+        VeloRuntimeJni.get().createChannel(mNativeVeloRuntime, name, kind);
+    }
+
+    /** 调试/早期联调用：向当前文字频道发送文本。 */
     public void sendChatMessage(String body) {
         VeloRuntimeJni.get().sendChatMessage(mNativeVeloRuntime, body);
     }
@@ -208,6 +223,12 @@ public class VeloRuntime {
         void logoutAll(long handle);
 
         void changePassword(long handle, String oldPassword, String newPassword);
+
+        void openChannel(long handle, String channelId);
+
+        void closeChannel(long handle);
+
+        void createChannel(long handle, String name, String kind);
 
         void sendChatMessage(long handle, String body);
 

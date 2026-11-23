@@ -91,7 +91,9 @@ bool ParseAttachment(const base::Value::Dict& dict, Attachment* attachment) {
 base::Value::Dict MessageToDict(const Message& message) {
   base::Value::Dict dict;
   dict.Set("id", message.id);
+  dict.Set("domain_id", message.domain_id);
   dict.Set("room_id", message.room_id);
+  dict.Set("channel_id", message.channel_id);
   dict.Set("sender_id", message.sender_id);
   dict.Set("sender_name", message.sender_name);
   dict.Set("body", message.body);
@@ -101,7 +103,7 @@ base::Value::Dict MessageToDict(const Message& message) {
     attachments.Append(AttachmentToDict(attachment));
   }
   dict.Set("attachments", std::move(attachments));
-  dict.Set("created_at", static_cast<double>(message.created_at_ms));
+  dict.Set("created_at_ms", static_cast<double>(message.created_at_ms));
   dict.Set("server_seq", static_cast<double>(message.server_seq));
   dict.Set("status", StatusToString(message.status));
   return dict;
@@ -110,15 +112,27 @@ base::Value::Dict MessageToDict(const Message& message) {
 }  // namespace
 
 MessageChannel::MessageChannel(SignalingClient* signaling,
-                         RoomManager* room_manager,
-                         SessionProvider* session,
-                         EventDispatcher* dispatcher)
+                               SessionProvider* session,
+                               EventDispatcher* dispatcher,
+                               std::string channel_id,
+                               std::string room_id,
+                               std::string domain_id)
     : signaling_(signaling),
-      room_manager_(room_manager),
       session_(session),
-      dispatcher_(dispatcher) {}
+      dispatcher_(dispatcher),
+      channel_id_(std::move(channel_id)),
+      room_id_(std::move(room_id)),
+      domain_id_(std::move(domain_id)) {}
 
 MessageChannel::~MessageChannel() = default;
+
+void MessageChannel::Open() {
+  if (opened_) {
+    return;
+  }
+  opened_ = true;
+  RequestHistory();
+}
 
 void MessageChannel::SendText(const std::string& body) {
   MessageDraft draft;
@@ -128,7 +142,8 @@ void MessageChannel::SendText(const std::string& body) {
 
 void MessageChannel::SendMessage(const MessageDraft& draft) {
   if (!signaling_ || !session_ || !session_->IsLoggedIn() ||
-      room_id_.empty() || (draft.body.empty() && draft.attachments.empty())) {
+      channel_id_.empty() || room_id_.empty() ||
+      (draft.body.empty() && draft.attachments.empty())) {
     return;
   }
   if (!draft.attachments.empty()) {
@@ -136,13 +151,17 @@ void MessageChannel::SendMessage(const MessageDraft& draft) {
     base::Value::Dict payload;
     payload.Set("code", "attachments_not_supported");
     payload.Set("message", "Attachment upload is not implemented yet");
+    payload.Set("channel_id", channel_id_);
+    payload.Set("request_type", "msg.send");
     dispatcher_->Dispatch("chat.error", WriteJson(payload));
     return;
   }
 
   Message message;
   message.id = base::Uuid::GenerateRandomV4().AsLowercaseString();
+  message.domain_id = domain_id_;
   message.room_id = room_id_;
+  message.channel_id = channel_id_;
   message.sender_id = session_->user().id;
   message.sender_name = session_->user().display_name.empty()
                             ? session_->user().username
@@ -156,7 +175,9 @@ void MessageChannel::SendMessage(const MessageDraft& draft) {
   EmitAdded(message);
 
   base::Value::Dict data;
+  data.Set("domain_id", domain_id_);
   data.Set("room_id", room_id_);
+  data.Set("channel_id", channel_id_);
   data.Set("client_msg_id", message.id);
   data.Set("body", draft.body);
   data.Set("kind", MessageKindToString(message.kind));
@@ -176,49 +197,40 @@ void MessageChannel::SendMessage(const MessageDraft& draft) {
 }
 
 void MessageChannel::Clear() {
+  if (messages_.empty() && !opened_) {
+    return;
+  }
   messages_.clear();
-  room_id_.clear();
   last_seq_ = 0;
-  dispatcher_->Dispatch("chat.cleared", "{}");
+  opened_ = false;
+  base::Value::Dict payload;
+  payload.Set("channel_id", channel_id_);
+  payload.Set("room_id", room_id_);
+  dispatcher_->Dispatch("chat.cleared", WriteJson(payload));
 }
 
 void MessageChannel::OnSignalingMessage(const std::string& type,
-                                     const base::Value::Dict& data) {
+                                        const base::Value::Dict& data) {
+  const std::string* channel_id = data.FindString("channel_id");
+  if (channel_id && *channel_id != channel_id_) {
+    return;
+  }
   if (type == "msg.ack") {
     HandleAck(data);
   } else if (type == "msg.new") {
     HandleNew(data);
   } else if (type == "msg.history") {
     HandleHistory(data);
-  } else if (type == "error") {
-    HandleError(data);
   }
-}
-
-void MessageChannel::OnRoomJoined(const Room& room) {
-  if (room.id.empty()) {
-    return;
-  }
-  const bool room_changed = room_id_ != room.id;
-  if (room_changed && !messages_.empty()) {
-    messages_.clear();
-    last_seq_ = 0;
-    dispatcher_->Dispatch("chat.cleared", "{}");
-  }
-  room_id_ = room.id;
-  RequestHistory();
-}
-
-void MessageChannel::OnRoomLeft() {
-  Clear();
 }
 
 void MessageChannel::RequestHistory() {
-  if (!signaling_ || room_id_.empty()) {
+  if (!signaling_ || channel_id_.empty() || room_id_.empty()) {
     return;
   }
   base::Value::Dict data;
   data.Set("room_id", room_id_);
+  data.Set("channel_id", channel_id_);
   data.Set("after_seq", static_cast<double>(last_seq_));
   data.Set("limit", 50);
   signaling_->SendMessage("msg.history", std::move(data));
@@ -243,7 +255,7 @@ void MessageChannel::HandleAck(const base::Value::Dict& data) {
 
 void MessageChannel::HandleNew(const base::Value::Dict& data) {
   Message incoming;
-  if (!ParseMessage(data, &incoming)) {
+  if (!ParseMessage(data, &incoming) || incoming.channel_id != channel_id_) {
     return;
   }
 
@@ -284,7 +296,7 @@ void MessageChannel::HandleHistory(const base::Value::Dict& data) {
       continue;
     }
     Message message;
-    if (!ParseMessage(*dict, &message)) {
+    if (!ParseMessage(*dict, &message) || message.channel_id != channel_id_) {
       continue;
     }
     if (FindByServerSeq(message.server_seq) ||
@@ -299,23 +311,15 @@ void MessageChannel::HandleHistory(const base::Value::Dict& data) {
   SortMessages();
 
   base::Value::Dict payload;
+  payload.Set("channel_id", channel_id_);
   payload.Set("room_id", room_id_);
   payload.Set("count", added);
   payload.Set("has_more", data.FindBool("has_more").value_or(false));
   dispatcher_->Dispatch("chat.history.loaded", WriteJson(payload));
 }
 
-void MessageChannel::HandleError(const base::Value::Dict& data) {
-  base::Value::Dict payload;
-  const std::string* code = data.FindString("code");
-  const std::string* message = data.FindString("message");
-  payload.Set("code", code ? *code : "unknown");
-  payload.Set("message", message ? *message : "Signaling error");
-  dispatcher_->Dispatch("chat.error", WriteJson(payload));
-}
-
 bool MessageChannel::ParseMessage(const base::Value::Dict& data,
-                               Message* message) const {
+                                  Message* message) const {
   const std::string* body = data.FindString("body");
   const std::string* sender_id = data.FindString("sender_id");
   std::optional<double> server_seq = data.FindDouble("server_seq");
@@ -328,10 +332,14 @@ bool MessageChannel::ParseMessage(const base::Value::Dict& data,
     id = data.FindString("id");
   }
   const std::string* sender_name = data.FindString("sender_name");
+  const std::string* domain_id = data.FindString("domain_id");
   const std::string* room_id = data.FindString("room_id");
+  const std::string* channel_id = data.FindString("channel_id");
 
   message->id = id ? *id : std::string();
+  message->domain_id = domain_id ? *domain_id : domain_id_;
   message->room_id = room_id ? *room_id : room_id_;
+  message->channel_id = channel_id ? *channel_id : channel_id_;
   message->sender_id = *sender_id;
   message->sender_name = sender_name ? *sender_name : *sender_id;
   message->body = *body;

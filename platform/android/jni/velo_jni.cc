@@ -273,6 +273,28 @@ static void JNI_VeloRuntime_LogoutAll(JNIEnv* env, jlong handle) {
   }
 }
 
+static void JNI_VeloRuntime_OpenChannel(JNIEnv* env,
+                                        jlong handle,
+                                        const JavaRef<jstring>& channel_id) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_OpenChannel");
+  FromHandle(handle)->runtime()->OpenChannel(
+      ConvertJavaStringToUTF8(env, channel_id));
+}
+
+static void JNI_VeloRuntime_CloseChannel(JNIEnv* env, jlong handle) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_CloseChannel");
+  FromHandle(handle)->runtime()->CloseChannel();
+}
+
+static void JNI_VeloRuntime_CreateChannel(JNIEnv* env,
+                                          jlong handle,
+                                          const JavaRef<jstring>& name,
+                                          const JavaRef<jstring>& kind) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_CreateChannel");
+  FromHandle(handle)->runtime()->CreateChannel(
+      ConvertJavaStringToUTF8(env, name), ConvertJavaStringToUTF8(env, kind));
+}
+
 static void JNI_VeloRuntime_SendChatMessage(JNIEnv* env,
                                             jlong handle,
                                             const JavaRef<jstring>& body) {

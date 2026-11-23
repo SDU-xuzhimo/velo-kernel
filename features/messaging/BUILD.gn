@@ -9,6 +9,8 @@ source_set("messaging") {
     "message.h",
     "message_channel.cc",
     "message_channel.h",
+    "message_channel_manager.cc",
+    "message_channel_manager.h",
   ]
 
   deps = [
