@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/values.h"
 #include "velo/core/services/event/event_dispatcher.h"
 #include "velo/core/services/signaling/session_provider.h"
@@ -18,12 +19,15 @@
 
 namespace velo {
 
+class MessageStore;
+
 // 单个频道的消息通道；每个 channel_id 一个实例，历史与序号互不干扰。
 class MessageChannel : public SignalingClient::Handler {
  public:
   MessageChannel(SignalingClient* signaling,
                  SessionProvider* session,
                  EventDispatcher* dispatcher,
+                 MessageStore* store,
                  std::string channel_id,
                  std::string room_id,
                  std::string domain_id);
@@ -32,6 +36,9 @@ class MessageChannel : public SignalingClient::Handler {
   ~MessageChannel() override;
 
   void Open();
+  void ReplayMessages();
+  void SyncFromLastSeq();
+  void DeleteMessage(const std::string& message_id);
   void SendText(const std::string& body);
   void SendMessage(const MessageDraft& draft);
   void Clear();
@@ -46,10 +53,15 @@ class MessageChannel : public SignalingClient::Handler {
                           const base::Value::Dict& data) override;
 
  private:
+  void OnLocalMessagesLoaded(std::vector<Message> messages, int64_t last_seq);
+  void FlushPending();
+  bool SendStoredMessage(const Message& message);
   void RequestHistory();
   void HandleAck(const base::Value::Dict& data);
   void HandleNew(const base::Value::Dict& data);
   void HandleHistory(const base::Value::Dict& data);
+  void HandleDeleted(const base::Value::Dict& data);
+  void RemoveMessage(const std::string& message_id);
 
   bool ParseMessage(const base::Value::Dict& data, Message* message) const;
   Message* FindByClientId(const std::string& client_id);
@@ -57,10 +69,13 @@ class MessageChannel : public SignalingClient::Handler {
   void SortMessages();
   void EmitAdded(const Message& message);
   void EmitUpdated(const Message& message);
+  void EmitDeleted(const std::string& message_id);
+  void EmitHistoryLoaded(int count, bool has_more);
 
   raw_ptr<SignalingClient> signaling_;
   raw_ptr<SessionProvider> session_;
   raw_ptr<EventDispatcher> dispatcher_;
+  raw_ptr<MessageStore> store_;
 
   std::string channel_id_;
   std::string room_id_;
@@ -68,6 +83,8 @@ class MessageChannel : public SignalingClient::Handler {
   int64_t last_seq_ = 0;
   bool opened_ = false;
   std::vector<Message> messages_;
+  // 必须是最后一个成员。
+  base::WeakPtrFactory<MessageChannel> weak_factory_{this};
 };
 
 }  // namespace velo

@@ -7,6 +7,7 @@ source_set("messaging") {
   sources = [
     "message.cc",
     "message.h",
+    "message_store.h",
     "message_channel.cc",
     "message_channel.h",
     "message_channel_manager.cc",

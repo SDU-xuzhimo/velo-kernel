@@ -22,5 +22,6 @@ source_set("jni") {
     "//velo/core/services/identity",
     "//velo/observability/logging",
     "//velo/platform/android/secure_storage",
+    "//velo/platform/android/storage",
   ]
 }

@@ -4,6 +4,8 @@
 
 #include "velo/features/messaging/message_channel_manager.h"
 
+#include "velo/features/messaging/message_store.h"
+
 #include <optional>
 #include <utility>
 
@@ -23,11 +25,13 @@ std::string WriteJson(const base::Value::Dict& dict) {
 MessageChannelManager::MessageChannelManager(SignalingClient* signaling,
                                              RoomManager* room_manager,
                                              SessionProvider* session,
-                                             EventDispatcher* dispatcher)
+                                             EventDispatcher* dispatcher,
+                                             MessageStore* store)
     : signaling_(signaling),
       room_manager_(room_manager),
       session_(session),
-      dispatcher_(dispatcher) {
+      dispatcher_(dispatcher),
+      store_(store) {
   if (room_manager_) {
     room_manager_->AddObserver(this);
   }
@@ -52,13 +56,22 @@ void MessageChannelManager::OpenChannel(const std::string& channel_id) {
     opened_channel_id_.clear();
   }
   if (channel->joined) {
-    OpenJoinedChannel(*channel);
+    // 显式点击必须重新通知 UI；Activity 重建后管理器仍记得已打开，
+    // 不能因为 opened_channel_id_ 相同就吞掉这次打开请求。
+    MessageChannel* message_channel = EnsureChannel(*channel);
+    message_channel->Open();
+    message_channel->ReplayMessages();
+    opened_channel_id_ = channel->id;
+    NotifyOpened(*channel);
   } else {
     room_manager_->JoinChannel(channel_id);
   }
 }
 
 void MessageChannelManager::CloseActiveChannel() {
+  if (!active_channel_id_.empty()) {
+    NotifyClosed(active_channel_id_);
+  }
   active_channel_id_.clear();
   opened_channel_id_.clear();
 }
@@ -70,6 +83,16 @@ void MessageChannelManager::SendText(const std::string& body) {
   MessageChannel* channel = GetChannel(active_channel_id_);
   if (channel) {
     channel->SendText(body);
+  }
+}
+
+void MessageChannelManager::DeleteMessage(const std::string& message_id) {
+  if (active_channel_id_.empty() || message_id.empty()) {
+    return;
+  }
+  MessageChannel* channel = GetChannel(active_channel_id_);
+  if (channel) {
+    channel->DeleteMessage(message_id);
   }
 }
 
@@ -119,14 +142,27 @@ void MessageChannelManager::OnSignalingMessage(
   channel->OnSignalingMessage(type, data);
 }
 
-void MessageChannelManager::OnRoomJoined(const Room& room) {}
+void MessageChannelManager::OnRoomJoined(const Room& room) {
+  if (active_channel_id_.empty()) {
+    return;
+  }
+  const Channel* active = room_manager_
+                              ? room_manager_->FindChannel(active_channel_id_)
+                              : nullptr;
+  if (active && active->joined) {
+    EnsureChannel(*active)->SyncFromLastSeq();
+  }
+}
 
 void MessageChannelManager::OnRoomLeft() {
-  ClearAll();
+  // 断线不清本地消息；显式退出登录由 VeloRuntime 调用 ClearAll。
 }
 
 void MessageChannelManager::OnChannelsChanged(
     const std::vector<Channel>& channels) {
+  if (store_ && room_manager_) {
+    store_->SaveChannels(room_manager_->current_room().id, channels);
+  }
   if (active_channel_id_.empty()) {
     return;
   }
@@ -179,7 +215,7 @@ MessageChannel* MessageChannelManager::EnsureChannel(const Channel& channel) {
   }
   auto inserted = channels_.emplace(
       channel.id,
-      std::make_unique<MessageChannel>(signaling_, session_, dispatcher_,
+      std::make_unique<MessageChannel>(signaling_, session_, dispatcher_, store_,
                                        channel.id, channel.room_id,
                                        channel.domain_id));
   return inserted.first->second.get();

@@ -34,6 +34,8 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
     private String mDeviceId;
     private String mLastAuthStatePayload = "";
     private String mLastAuthUserJson = "";
+    private String mLastRoomChannelsJson = "";
+    private String mLastOpenedChannelJson = "";
     private boolean mAuthDebugCommandExecuted;
 
     private final CopyOnWriteArrayList<Runnable> mRuntimeReadyCallbacks =
@@ -102,7 +104,7 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
                                 // native 日志 sink 已就绪，启动 Java 日志线程。
                                 VeloLog.initialize();
                                 VeloLog.i(TAG, "[velo.chromium] browser process started");
-                                mRuntime = new VeloRuntime();
+                                mRuntime = new VeloRuntime(getFilesDir().getAbsolutePath());
                                 mRuntime.addEventListener(VeloApplication.this);
                                 mRuntime.start();
                                 // 启动恢复：读取本地凭证并用服务端校验。
@@ -164,8 +166,18 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
         // Activity 可能在恢复流程之后才创建；缓存最近一次认证事件供 UI 恢复。
         if ("auth.state".equals(type)) {
             mLastAuthStatePayload = payload;
+            if (payload != null && payload.contains("\"state\":\"logged_out\"")) {
+                mLastRoomChannelsJson = "";
+                mLastOpenedChannelJson = "";
+            }
         } else if ("auth.user".equals(type)) {
             mLastAuthUserJson = payload;
+        } else if ("room.channels".equals(type)) {
+            mLastRoomChannelsJson = payload;
+        } else if ("chat.channel.opened".equals(type)) {
+            mLastOpenedChannelJson = payload;
+        } else if ("chat.channel.closed".equals(type)) {
+            mLastOpenedChannelJson = "";
         }
         for (VeloRuntime.EventListener listener : mEventListeners) {
             listener.onEvent(type, payload);
@@ -178,6 +190,14 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
 
     public String getLastAuthUserJson() {
         return mLastAuthUserJson;
+    }
+
+    public String getLastRoomChannelsJson() {
+        return mLastRoomChannelsJson;
+    }
+
+    public String getLastOpenedChannelJson() {
+        return mLastOpenedChannelJson;
     }
 
     /** 调试命令每个进程只执行一次，避免 Activity 重建时重复登录。 */

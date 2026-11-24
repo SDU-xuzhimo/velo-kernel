@@ -29,13 +29,14 @@ public class VeloRuntime {
     private final CopyOnWriteArrayList<EventListener> mListeners = new CopyOnWriteArrayList<>();
     private final AtomicInteger mNextRequestId = new AtomicInteger(1);
 
-    public VeloRuntime() {
+    public VeloRuntime(String storageDir) {
         mNativeVeloRuntime =
                 VeloRuntimeJni.get()
                         .create(
                                 this,
                                 VeloConfig.getAuthBaseUrl(),
-                                VeloConfig.getSignalingUrl());
+                                VeloConfig.getSignalingUrl(),
+                                storageDir);
     }
 
     /** 注册事件监听者；Activity 重建时重新注册即可。 */
@@ -156,6 +157,11 @@ public class VeloRuntime {
         VeloRuntimeJni.get().createChannel(mNativeVeloRuntime, name, kind);
     }
 
+    /** 删除当前频道中的一条消息。 */
+    public void deleteMessage(String messageId) {
+        VeloRuntimeJni.get().deleteMessage(mNativeVeloRuntime, messageId);
+    }
+
     /** 调试/早期联调用：向当前文字频道发送文本。 */
     public void sendChatMessage(String body) {
         VeloRuntimeJni.get().sendChatMessage(mNativeVeloRuntime, body);
@@ -184,7 +190,11 @@ public class VeloRuntime {
 
     @NativeMethods
     interface Natives {
-        long create(VeloRuntime caller, String authBaseUrl, String signalingUrl);
+        long create(
+                VeloRuntime caller,
+                String authBaseUrl,
+                String signalingUrl,
+                String storageDir);
 
         void start(long handle);
 
@@ -231,6 +241,8 @@ public class VeloRuntime {
         void createChannel(long handle, String name, String kind);
 
         void sendChatMessage(long handle, String body);
+
+        void deleteMessage(long handle, String messageId);
 
         String getAuthState(long handle);
 
