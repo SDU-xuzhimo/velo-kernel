@@ -95,6 +95,19 @@ void RoomManager::LeaveChannel(const std::string& channel_id) {
   signaling_->SendMessage("channel.leave", std::move(data));
 }
 
+void RoomManager::RestoreChannels(std::vector<Channel> channels) {
+  channels_ = std::move(channels);
+  if (room_.domain_id.empty()) {
+    for (const Channel& channel : channels_) {
+      if (!channel.domain_id.empty()) {
+        room_.domain_id = channel.domain_id;
+        break;
+      }
+    }
+  }
+  NotifyChannels();
+}
+
 void RoomManager::AddObserver(Observer* observer) {
   if (observer &&
       std::find(observers_.begin(), observers_.end(), observer) ==
@@ -163,9 +176,9 @@ void RoomManager::OnSignalingStateChanged(SignalingClient::State state) {
       SendJoin();
     }
   } else if (state == SignalingClient::State::kDisconnected) {
-    if (joined_ || !channels_.empty()) {
+    // 断线时保留本地频道缓存，离线仍可打开已加入的频道查看历史。
+    if (joined_) {
       joined_ = false;
-      ClearChannels();
       NotifyLeft();
     }
   }

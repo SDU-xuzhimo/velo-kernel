@@ -43,6 +43,8 @@ class RoomManager : public SignalingClient::Handler,
   void CreateChannel(const std::string& name, ChannelKind kind);
   void JoinChannel(const std::string& channel_id);
   void LeaveChannel(const std::string& channel_id);
+  // 离线启动时恢复本地频道目录，不改变服务端状态。
+  void RestoreChannels(std::vector<Channel> channels);
 
   void AddObserver(Observer* observer);
   void RemoveObserver(Observer* observer);

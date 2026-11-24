@@ -21,6 +21,8 @@
 
 namespace velo {
 
+class MessageStore;
+
 // 管理每个 channel_id 对应的 MessageChannel，并把信令消息路由到正确频道。
 class MessageChannelManager : public SignalingClient::Handler,
                               public RoomManager::Observer {
@@ -28,7 +30,8 @@ class MessageChannelManager : public SignalingClient::Handler,
   MessageChannelManager(SignalingClient* signaling,
                         RoomManager* room_manager,
                         SessionProvider* session,
-                        EventDispatcher* dispatcher);
+                        EventDispatcher* dispatcher,
+                        MessageStore* store);
   MessageChannelManager(const MessageChannelManager&) = delete;
   MessageChannelManager& operator=(const MessageChannelManager&) = delete;
   ~MessageChannelManager() override;
@@ -36,6 +39,7 @@ class MessageChannelManager : public SignalingClient::Handler,
   void OpenChannel(const std::string& channel_id);
   void CloseActiveChannel();
   void SendText(const std::string& body);
+  void DeleteMessage(const std::string& message_id);
   void ClearAll();
 
   const std::string& active_channel_id() const { return active_channel_id_; }
@@ -62,6 +66,7 @@ class MessageChannelManager : public SignalingClient::Handler,
   raw_ptr<RoomManager> room_manager_;
   raw_ptr<SessionProvider> session_;
   raw_ptr<EventDispatcher> dispatcher_;
+  raw_ptr<MessageStore> store_;
   std::map<std::string, std::unique_ptr<MessageChannel>> channels_;
   std::string active_channel_id_;
   std::string opened_channel_id_;

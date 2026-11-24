@@ -4,6 +4,7 @@
 
 #include "velo/app/runtime/velo_runtime.h"
 
+#include "base/functional/bind.h"
 #include "base/logging.h"
 #include "velo/app/session/session_manager.h"
 #include "velo/core/services/auth/auth_client.h"
@@ -11,6 +12,7 @@
 #include "velo/core/services/net/websocket_transport.h"
 #include "velo/core/services/signaling/signaling_message_router.h"
 #include "velo/features/messaging/message_channel_manager.h"
+#include "velo/features/messaging/message_store.h"
 #include "velo/features/room/channel.h"
 #include "velo/features/room/room_manager.h"
 
@@ -42,6 +44,7 @@ void VeloRuntime::InitializeAuth(
   signaling_router_.reset();
   message_channels_.reset();
   room_manager_.reset();
+  message_store_.reset();
   signaling_client_.reset();
   signaling_transport_.reset();
   session_manager_.reset();
@@ -81,7 +84,7 @@ void VeloRuntime::InitializeSignaling(
       signaling_client_.get(), &event_dispatcher_);
   message_channels_ = std::make_unique<MessageChannelManager>(
       signaling_client_.get(), room_manager_.get(), session_manager_.get(),
-      &event_dispatcher_);
+      &event_dispatcher_, message_store_.get());
 
   signaling_router_ = std::make_unique<SignalingMessageRouter>();
   signaling_router_->RegisterHandler("room.joined", room_manager_.get());
@@ -94,12 +97,26 @@ void VeloRuntime::InitializeSignaling(
   signaling_router_->RegisterHandler("msg.ack", message_channels_.get());
   signaling_router_->RegisterHandler("msg.new", message_channels_.get());
   signaling_router_->RegisterHandler("msg.history", message_channels_.get());
+  signaling_router_->RegisterHandler("msg.deleted", message_channels_.get());
   signaling_router_->RegisterHandler("error", message_channels_.get());
 
   signaling_client_->SetHandler(signaling_router_.get());
   signaling_client_->SetObserver(room_manager_.get());
   session_manager_->set_observer(this);
   room_manager_->Join("room-main");
+
+}
+
+void VeloRuntime::InitializeMessageStore(std::unique_ptr<MessageStore> store) {
+  message_store_ = std::move(store);
+  if (!message_store_) {
+    return;
+  }
+  message_store_->Initialize(base::BindOnce([](bool ok) {
+    if (!ok) {
+      LOG(WARNING) << "[velo.store] message persistence unavailable";
+    }
+  }));
 }
 
 void VeloRuntime::OnAuthStateChanged(AuthState state) {
@@ -116,6 +133,12 @@ void VeloRuntime::OnAuthStateChanged(AuthState state) {
       // logging_out 之后还会收到 logged_out；只清理一次。
       if (auth_cleanup_done_) {
         break;
+      }
+      if (message_channels_) {
+        message_channels_->ClearAll();
+      }
+      if (message_store_) {
+        message_store_->ClearAll();
       }
       if (room_manager_) {
         room_manager_->Leave();
@@ -153,6 +176,12 @@ void VeloRuntime::SendChatMessage(const std::string& body) {
   }
 }
 
+void VeloRuntime::DeleteMessage(const std::string& message_id) {
+  if (message_channels_) {
+    message_channels_->DeleteMessage(message_id);
+  }
+}
+
 std::string VeloRuntime::GetAuthState() const {
   return session_manager_ ? session_manager_->GetStateString()
                           : "uninitialized";
@@ -164,7 +193,25 @@ void VeloRuntime::Start() {
   }
   running_ = true;
   LOG(INFO) << "[velo] runtime started";
+  RestoreCachedChannels();
   event_dispatcher_.Dispatch("started", "");
+}
+
+void VeloRuntime::RestoreCachedChannels() {
+  if (!message_store_ || !room_manager_) {
+    return;
+  }
+  message_store_->LoadChannels(
+      "room-main",
+      base::BindOnce(&VeloRuntime::OnCachedChannelsLoaded,
+                     weak_factory_.GetWeakPtr()));
+}
+
+void VeloRuntime::OnCachedChannelsLoaded(std::vector<Channel> channels) {
+  if (!running_ || !room_manager_ || channels.empty()) {
+    return;
+  }
+  room_manager_->RestoreChannels(std::move(channels));
 }
 
 void VeloRuntime::Stop() {

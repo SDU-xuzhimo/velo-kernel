@@ -4,10 +4,14 @@
 
 #include "velo/features/messaging/message_channel.h"
 
+#include "velo/features/messaging/message_store.h"
+
 #include <algorithm>
+#include <cstddef>
 #include <optional>
 #include <utility>
 
+#include "base/functional/bind.h"
 #include "base/json/json_writer.h"
 #include "base/time/time.h"
 #include "base/uuid.h"
@@ -15,6 +19,8 @@
 namespace velo {
 
 namespace {
+
+constexpr size_t kMaxMessageBodyBytes = 4096;
 
 std::string StatusToString(MessageStatus status) {
   switch (status) {
@@ -114,12 +120,14 @@ base::Value::Dict MessageToDict(const Message& message) {
 MessageChannel::MessageChannel(SignalingClient* signaling,
                                SessionProvider* session,
                                EventDispatcher* dispatcher,
+                               MessageStore* store,
                                std::string channel_id,
                                std::string room_id,
                                std::string domain_id)
     : signaling_(signaling),
       session_(session),
       dispatcher_(dispatcher),
+      store_(store),
       channel_id_(std::move(channel_id)),
       room_id_(std::move(room_id)),
       domain_id_(std::move(domain_id)) {}
@@ -131,7 +139,109 @@ void MessageChannel::Open() {
     return;
   }
   opened_ = true;
+
+  // 先读本地缓存：离线/冷启动也能立即显示历史，再向服务端补缺口。
+  if (!store_) {
+    FlushPending();
+    RequestHistory();
+    return;
+  }
+  store_->LoadMessages(
+      channel_id_, /*limit=*/200,
+      base::BindOnce(&MessageChannel::OnLocalMessagesLoaded,
+                     weak_factory_.GetWeakPtr()));
+}
+
+void MessageChannel::OnLocalMessagesLoaded(std::vector<Message> local,
+                                           int64_t last_seq) {
+  if (!opened_) {
+    return;
+  }
+  std::vector<Message> existing = std::move(messages_);
+  messages_ = std::move(local);
+  last_seq_ = std::max(last_seq_, last_seq);
+  for (Message& message : existing) {
+    bool found = false;
+    for (const Message& stored : messages_) {
+      if ((!message.id.empty() && stored.id == message.id) ||
+          (message.server_seq > 0 &&
+           stored.server_seq == message.server_seq)) {
+        found = true;
+        break;
+      }
+    }
+    if (!found) {
+      messages_.push_back(std::move(message));
+    }
+  }
+  SortMessages();
+  for (const Message& message : messages_) {
+    EmitAdded(message);
+  }
+  if (!messages_.empty()) {
+    EmitHistoryLoaded(static_cast<int>(messages_.size()), false);
+  }
+  FlushPending();
   RequestHistory();
+}
+
+void MessageChannel::ReplayMessages() {
+  for (const Message& message : messages_) {
+    EmitAdded(message);
+  }
+  if (!messages_.empty()) {
+    EmitHistoryLoaded(static_cast<int>(messages_.size()), false);
+  }
+}
+
+void MessageChannel::SyncFromLastSeq() {
+  if (!opened_) {
+    Open();
+    return;
+  }
+  FlushPending();
+  RequestHistory();
+}
+
+void MessageChannel::FlushPending() {
+  if (!signaling_ || signaling_->state() != SignalingClient::State::kReady) {
+    return;
+  }
+  for (Message& message : messages_) {
+    if (message.status != MessageStatus::kPending) {
+      continue;
+    }
+    if (!message.attachments.empty()) {
+      message.status = MessageStatus::kFailed;
+      if (store_) {
+        store_->UpsertMessage(message);
+      }
+      EmitUpdated(message);
+      continue;
+    }
+    // 服务端按 client_msg_id 幂等；重发安全，ACK 后再改为 sent。
+    SendStoredMessage(message);
+  }
+}
+
+bool MessageChannel::SendStoredMessage(const Message& message) {
+  if (!signaling_ || signaling_->state() != SignalingClient::State::kReady) {
+    return false;
+  }
+  base::Value::Dict data;
+  data.Set("domain_id", message.domain_id);
+  data.Set("room_id", message.room_id);
+  data.Set("channel_id", message.channel_id);
+  data.Set("client_msg_id", message.id);
+  data.Set("body", message.body);
+  data.Set("kind", MessageKindToString(message.kind));
+  base::Value::List attachments;
+  for (const Attachment& attachment : message.attachments) {
+    attachments.Append(AttachmentToDict(attachment));
+  }
+  data.Set("attachments", std::move(attachments));
+  data.Set("created_at_ms", static_cast<double>(message.created_at_ms));
+  return signaling_->SendMessage("msg.send", std::move(data));
 }
 
 void MessageChannel::SendText(const std::string& body) {
@@ -144,6 +254,15 @@ void MessageChannel::SendMessage(const MessageDraft& draft) {
   if (!signaling_ || !session_ || !session_->IsLoggedIn() ||
       channel_id_.empty() || room_id_.empty() ||
       (draft.body.empty() && draft.attachments.empty())) {
+    return;
+  }
+  if (draft.body.size() > kMaxMessageBodyBytes) {
+    base::Value::Dict payload;
+    payload.Set("code", "message_too_large");
+    payload.Set("message", "Message is too large");
+    payload.Set("channel_id", channel_id_);
+    payload.Set("request_type", "msg.send");
+    dispatcher_->Dispatch("chat.error", WriteJson(payload));
     return;
   }
   if (!draft.attachments.empty()) {
@@ -172,28 +291,12 @@ void MessageChannel::SendMessage(const MessageDraft& draft) {
   message.created_at_ms = base::Time::Now().InMillisecondsSinceUnixEpoch();
   message.status = MessageStatus::kPending;
   messages_.push_back(message);
+  if (store_) {
+    store_->UpsertMessage(message);
+  }
   EmitAdded(message);
-
-  base::Value::Dict data;
-  data.Set("domain_id", domain_id_);
-  data.Set("room_id", room_id_);
-  data.Set("channel_id", channel_id_);
-  data.Set("client_msg_id", message.id);
-  data.Set("body", draft.body);
-  data.Set("kind", MessageKindToString(message.kind));
-  base::Value::List attachments;
-  for (const Attachment& attachment : message.attachments) {
-    attachments.Append(AttachmentToDict(attachment));
-  }
-  data.Set("attachments", std::move(attachments));
-  data.Set("created_at_ms", static_cast<double>(message.created_at_ms));
-  if (!signaling_->SendMessage("msg.send", std::move(data))) {
-    Message* stored = FindByClientId(message.id);
-    if (stored) {
-      stored->status = MessageStatus::kFailed;
-      EmitUpdated(*stored);
-    }
-  }
+  // 离线或信令未就绪时保留 pending；重连后由 FlushPending 按序重发。
+  SendStoredMessage(message);
 }
 
 void MessageChannel::Clear() {
@@ -221,6 +324,43 @@ void MessageChannel::OnSignalingMessage(const std::string& type,
     HandleNew(data);
   } else if (type == "msg.history") {
     HandleHistory(data);
+  } else if (type == "msg.deleted") {
+    HandleDeleted(data);
+  }
+}
+
+void MessageChannel::DeleteMessage(const std::string& message_id) {
+  if (message_id.empty()) {
+    return;
+  }
+  Message* message = FindByClientId(message_id);
+  if (!message) {
+    return;
+  }
+  if (message->server_seq == 0) {
+    RemoveMessage(message_id);
+    return;
+  }
+  if (!signaling_ || signaling_->state() != SignalingClient::State::kReady) {
+    base::Value::Dict payload;
+    payload.Set("code", "delete_offline");
+    payload.Set("message", "Cannot delete a sent message while offline");
+    payload.Set("channel_id", channel_id_);
+    payload.Set("request_type", "msg.delete");
+    dispatcher_->Dispatch("chat.error", WriteJson(payload));
+    return;
+  }
+  base::Value::Dict data;
+  data.Set("room_id", room_id_);
+  data.Set("channel_id", channel_id_);
+  data.Set("client_msg_id", message_id);
+  if (!signaling_->SendMessage("msg.delete", std::move(data))) {
+    base::Value::Dict payload;
+    payload.Set("code", "delete_failed");
+    payload.Set("message", "Failed to send delete request");
+    payload.Set("channel_id", channel_id_);
+    payload.Set("request_type", "msg.delete");
+    dispatcher_->Dispatch("chat.error", WriteJson(payload));
   }
 }
 
@@ -249,6 +389,10 @@ void MessageChannel::HandleAck(const base::Value::Dict& data) {
   message->server_seq = static_cast<int64_t>(*server_seq);
   message->status = MessageStatus::kSent;
   last_seq_ = std::max(last_seq_, message->server_seq);
+  if (store_) {
+    store_->UpsertMessage(*message);
+    store_->SetLastSeq(channel_id_, last_seq_);
+  }
   EmitUpdated(*message);
   SortMessages();
 }
@@ -275,13 +419,44 @@ void MessageChannel::HandleNew(const base::Value::Dict& data) {
     }
     existing->status = MessageStatus::kSent;
     last_seq_ = std::max(last_seq_, existing->server_seq);
+    if (store_) {
+      store_->UpsertMessage(*existing);
+      store_->SetLastSeq(channel_id_, last_seq_);
+    }
     EmitUpdated(*existing);
   } else {
     messages_.push_back(incoming);
     last_seq_ = std::max(last_seq_, incoming.server_seq);
+    if (store_) {
+      store_->UpsertMessage(incoming);
+      store_->SetLastSeq(channel_id_, last_seq_);
+    }
     EmitAdded(incoming);
   }
   SortMessages();
+}
+
+void MessageChannel::HandleDeleted(const base::Value::Dict& data) {
+  const std::string* client_id = data.FindString("client_msg_id");
+  if (!client_id) {
+    client_id = data.FindString("message_id");
+  }
+  if (client_id) {
+    RemoveMessage(*client_id);
+  }
+}
+
+void MessageChannel::RemoveMessage(const std::string& message_id) {
+  for (auto it = messages_.begin(); it != messages_.end(); ++it) {
+    if (it->id == message_id) {
+      messages_.erase(it);
+      if (store_) {
+        store_->DeleteMessage(channel_id_, message_id);
+      }
+      EmitDeleted(message_id);
+      return;
+    }
+  }
 }
 
 void MessageChannel::HandleHistory(const base::Value::Dict& data) {
@@ -305,17 +480,16 @@ void MessageChannel::HandleHistory(const base::Value::Dict& data) {
     }
     messages_.push_back(message);
     last_seq_ = std::max(last_seq_, message.server_seq);
+    if (store_) {
+      store_->UpsertMessage(message);
+      store_->SetLastSeq(channel_id_, last_seq_);
+    }
     EmitAdded(message);
     ++added;
   }
   SortMessages();
 
-  base::Value::Dict payload;
-  payload.Set("channel_id", channel_id_);
-  payload.Set("room_id", room_id_);
-  payload.Set("count", added);
-  payload.Set("has_more", data.FindBool("has_more").value_or(false));
-  dispatcher_->Dispatch("chat.history.loaded", WriteJson(payload));
+  EmitHistoryLoaded(added, data.FindBool("has_more").value_or(false));
 }
 
 bool MessageChannel::ParseMessage(const base::Value::Dict& data,
@@ -409,6 +583,22 @@ void MessageChannel::EmitUpdated(const Message& message) {
   base::Value::Dict payload;
   payload.Set("message", MessageToDict(message));
   dispatcher_->Dispatch("chat.message.updated", WriteJson(payload));
+}
+
+void MessageChannel::EmitDeleted(const std::string& message_id) {
+  base::Value::Dict payload;
+  payload.Set("channel_id", channel_id_);
+  payload.Set("message_id", message_id);
+  dispatcher_->Dispatch("chat.message.deleted", WriteJson(payload));
+}
+
+void MessageChannel::EmitHistoryLoaded(int count, bool has_more) {
+  base::Value::Dict payload;
+  payload.Set("channel_id", channel_id_);
+  payload.Set("room_id", room_id_);
+  payload.Set("count", count);
+  payload.Set("has_more", has_more);
+  dispatcher_->Dispatch("chat.history.loaded", WriteJson(payload));
 }
 
 }  // namespace velo

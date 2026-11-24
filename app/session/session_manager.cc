@@ -9,6 +9,7 @@
 
 #include "base/functional/bind.h"
 #include "base/json/json_writer.h"
+#include "base/time/time.h"
 #include "base/values.h"
 
 namespace velo {
@@ -22,6 +23,21 @@ std::string WriteJson(const base::Value::Dict& dict) {
 
 bool IsTransientError(const AuthResult& result) {
   return result.error_code == "network_error" || result.status_code >= 500;
+}
+
+bool IsOfflineSessionUsable(const StoredSession& stored) {
+  if (stored.token.empty() || stored.user.id.empty()) {
+    return false;
+  }
+  const int64_t now_ms = base::Time::Now().InMillisecondsSinceUnixEpoch();
+  if (stored.expires_at_ms > 0 && now_ms >= stored.expires_at_ms) {
+    return false;
+  }
+  if (stored.absolute_expires_at_ms > 0 &&
+      now_ms >= stored.absolute_expires_at_ms) {
+    return false;
+  }
+  return true;
 }
 
 }  // namespace
@@ -287,7 +303,19 @@ void SessionManager::OnRestoreValidated(uint64_t attempt,
   }
 
   if (IsTransientError(result)) {
-    // 网络/服务端故障不等于登录失效，保留本地凭证等待重试。
+    // 网络/服务端故障不等于登录失效：本地凭证未过期时进入离线登录态，
+    // 允许客户端读取本地频道与消息；联网后由信令/后续重试恢复。
+    if (IsOfflineSessionUsable(stored)) {
+      session_ = stored;
+      user_ = stored.user;
+      SetState(AuthState::kLoggedIn);
+      EmitUser();
+      base::Value::Dict payload;
+      payload.Set("code", result.error_code);
+      payload.Set("message", result.error_message);
+      dispatcher_->Dispatch("auth.offline", WriteJson(payload));
+      return;
+    }
     SetState(AuthState::kNetworkUnavailable);
     EmitError(result.error_code, result.error_message);
     return;

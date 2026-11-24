@@ -6,6 +6,8 @@ package org.chromium.velo;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -29,6 +31,7 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
@@ -47,6 +50,7 @@ import org.chromium.content_public.browser.WebContents;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -73,6 +77,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private static final String EXTRA_CHANNEL_ID = "velo_channel_id";
     private static final String EXTRA_CHANNEL_NAME = "velo_channel_name";
     private static final String EXTRA_CHANNEL_KIND = "velo_channel_kind";
+    private static final String EXTRA_MESSAGE_ID = "velo_message_id";
 
     private static final int TAB_ROOM = 0;
     private static final int TAB_PROFILE = 1;
@@ -124,6 +129,8 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private String mPendingOpenChannelId;
     private final Map<String, Map<String, JSONObject>> mMessagesByChannel =
             new LinkedHashMap<>();
+    private final Map<String, MessageActionProvider> mMessageActionProviders =
+            new HashMap<>();
 
     // 我的页。
     private TextView mProfileNameView;
@@ -173,11 +180,26 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         }
     }
 
+    private interface MessageActionProvider {
+        void addActions(List<MessageAction> actions, JSONObject message);
+    }
+
+    private static final class MessageAction {
+        final String label;
+        final Runnable action;
+
+        MessageAction(String label, Runnable action) {
+            this.label = label;
+            this.action = action;
+        }
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         VeloLog.i(TAG, "[velo.chromium] VeloActivity.onCreate");
 
+        registerMessageActionProviders();
         buildRootUi();
         configureSystemBars();
         applyWindowInsets(mRootContainer);
@@ -204,6 +226,22 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         }
         applyAuthStatePayload(statePayload);
         applyAuthUserPayload(app.getLastAuthUserJson());
+        String channelsPayload = app.getLastRoomChannelsJson();
+        if (channelsPayload != null && !channelsPayload.isEmpty()) {
+            applyChannelsPayload(channelsPayload);
+        }
+        String openedChannelPayload = app.getLastOpenedChannelJson();
+        if (openedChannelPayload != null && !openedChannelPayload.isEmpty()) {
+            try {
+                JSONObject channel = new JSONObject(openedChannelPayload)
+                        .optJSONObject("channel");
+                if (channel != null) {
+                    requestOpenChannel(channel.optString("id", ""));
+                }
+            } catch (JSONException e) {
+                VeloLog.w(TAG, "[velo.chat] bad cached channel payload");
+            }
+        }
 
         maybeRunAuthDebugCommand(app, /*force=*/false);
     }
@@ -831,12 +869,19 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     }
 
     private void updateChatControls() {
+        boolean online = mSignalingReady && mRoomJoined;
         boolean canSend = mCurrentChannel != null
                 && !mCurrentChannel.voice
                 && mCurrentChannel.canSendText();
         if (mChatInput != null) {
             mChatInput.setEnabled(canSend);
-            mChatInput.setHint(canSend ? "发消息…" : "暂无发送权限");
+            String hint = "发消息…";
+            if (mCurrentChannel != null && !mCurrentChannel.canSendText()) {
+                hint = "暂无发送权限";
+            } else if (!online) {
+                hint = "离线，消息将在联网后发送";
+            }
+            mChatInput.setHint(hint);
         }
         if (mChatSendButton != null) {
             mChatSendButton.setEnabled(canSend);
@@ -873,10 +918,6 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             toast("暂无发送权限");
             return;
         }
-        if (!mSignalingReady || !mRoomJoined) {
-            toast("连接尚未就绪，请稍候");
-            return;
-        }
         mRuntime.sendChatMessage(body);
         mChatInput.setText("");
     }
@@ -911,6 +952,26 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             }
         } catch (JSONException e) {
             VeloLog.w(TAG, "[velo.chat] bad message payload");
+        }
+    }
+
+    private void handleDeletedMessage(String payload) {
+        try {
+            JSONObject root = new JSONObject(payload);
+            String channelId = root.optString("channel_id", "");
+            String messageId = root.optString("message_id", "");
+            Map<String, JSONObject> messages = mMessagesByChannel.get(channelId);
+            if (messages != null && !messageId.isEmpty()) {
+                messages.remove(messageId);
+            }
+            if (mCurrentChannel != null
+                    && channelId.equals(mCurrentChannel.id)
+                    && mChatView != null
+                    && mChatView.getVisibility() == View.VISIBLE) {
+                renderMessages();
+            }
+        } catch (JSONException e) {
+            VeloLog.w(TAG, "[velo.chat] bad chat.message.deleted payload");
         }
     }
 
@@ -1007,15 +1068,123 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
 
         if (mine && ("pending".equals(status) || "failed".equals(status))) {
             TextView statusView = new TextView(this);
-            statusView.setText("pending".equals(status) ? "发送中…" : "发送失败");
+            boolean pending = "pending".equals(status);
+            boolean online = mSignalingReady && mRoomJoined;
+            statusView.setText(pending ? (online ? "发送中…" : "待发送") : "发送失败");
             statusView.setTextSize(10);
             statusView.setTextColor("failed".equals(status) ? 0xFFB00020 : 0xFF888888);
             statusView.setPadding(0, dp(2), 0, 0);
             bubble.addView(statusView);
         }
 
+        bubble.setOnLongClickListener(
+                v -> {
+                    showMessageActions(bubble, message);
+                    return true;
+                });
         row.addView(bubble);
         mMessageList.addView(row, matchWidthWrap());
+    }
+
+    private void registerMessageActionProviders() {
+        mMessageActionProviders.put("text", this::addTextMessageActions);
+        mMessageActionProviders.put("image", this::addImageMessageActions);
+        mMessageActionProviders.put("video", this::addVideoMessageActions);
+        mMessageActionProviders.put("file", this::addFileMessageActions);
+    }
+
+    private void addTextMessageActions(
+            List<MessageAction> actions, JSONObject message) {}
+
+    private void addImageMessageActions(
+            List<MessageAction> actions, JSONObject message) {}
+
+    private void addVideoMessageActions(
+            List<MessageAction> actions, JSONObject message) {}
+
+    private void addFileMessageActions(
+            List<MessageAction> actions, JSONObject message) {}
+
+    private void showMessageActions(View anchor, JSONObject message) {
+        List<MessageAction> actions = new ArrayList<>();
+        String copyText = messageCopyText(message);
+        if (!copyText.isEmpty()) {
+            actions.add(new MessageAction("复制", () -> copyMessageText(copyText)));
+        }
+        String kind = message.optString("kind", "text");
+        MessageActionProvider provider = mMessageActionProviders.get(kind);
+        if (provider != null) {
+            provider.addActions(actions, message);
+        }
+        if (isMine(message)) {
+            actions.add(new MessageAction("删除", () -> confirmDeleteMessage(message)));
+        }
+        if (actions.isEmpty()) {
+            return;
+        }
+
+        PopupMenu menu = new PopupMenu(this, anchor);
+        for (int i = 0; i < actions.size(); i++) {
+            menu.getMenu().add(0, i, i, actions.get(i).label);
+        }
+        menu.setOnMenuItemClickListener(
+                item -> {
+                    int index = item.getItemId();
+                    if (index >= 0 && index < actions.size()) {
+                        actions.get(index).action.run();
+                    }
+                    return true;
+                });
+        menu.show();
+    }
+
+    private boolean isMine(JSONObject message) {
+        String senderId = message.optString("sender_id", "");
+        return !mCurrentUserId.isEmpty() && mCurrentUserId.equals(senderId);
+    }
+
+    private String messageCopyText(JSONObject message) {
+        String body = message.optString("body", "");
+        if (!body.isEmpty()) {
+            return body;
+        }
+        JSONArray attachments = message.optJSONArray("attachments");
+        if (attachments != null && attachments.length() > 0) {
+            JSONObject attachment = attachments.optJSONObject(0);
+            if (attachment != null) {
+                String url = attachment.optString("download_url", "");
+                if (!url.isEmpty()) {
+                    return url;
+                }
+                return attachment.optString("name", "");
+            }
+        }
+        return "";
+    }
+
+    private void copyMessageText(String text) {
+        ClipboardManager clipboard =
+                (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard == null) {
+            toast("复制失败");
+            return;
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText("Velo 消息", text));
+        toast("已复制");
+    }
+
+    private void confirmDeleteMessage(JSONObject message) {
+        String id = message.optString("id", "");
+        if (id.isEmpty() || mRuntime == null) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setMessage("删除这条消息？")
+                .setPositiveButton(
+                        "删除",
+                        (dialog, which) -> mRuntime.deleteMessage(id))
+                .setNegativeButton("取消", null)
+                .show();
     }
 
     private void scrollMessagesToBottom() {
@@ -1445,6 +1614,14 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 return "尚未加入房间";
             case "invalid_message":
                 return "消息内容不合法";
+            case "message_too_large":
+                return "消息过长（最多 4096 字节）";
+            case "delete_offline":
+                return "离线时暂不能删除已发送消息";
+            case "message_not_deletable":
+                return "只能删除自己发送的消息";
+            case "delete_failed":
+                return "删除失败，请重试";
             case "invalid_request":
                 return "请求参数不合法";
             default:
@@ -1504,6 +1681,9 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             case "auth.error":
                 handleAuthError(payload);
                 break;
+            case "auth.offline":
+                toast("离线模式：显示本地消息");
+                break;
             case "auth.sessions":
                 renderSessions(payload);
                 break;
@@ -1523,6 +1703,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 try {
                     JSONObject state = new JSONObject(payload);
                     mSignalingReady = "ready".equals(state.optString("state", ""));
+                    updateChatControls();
                 } catch (JSONException e) {
                     VeloLog.w(TAG, "[velo.chat] bad signaling.state payload");
                 }
@@ -1531,18 +1712,12 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 try {
                     JSONObject state = new JSONObject(payload);
                     mRoomJoined = state.optBoolean("joined", false);
+                    updateChatControls();
                     String roomName = state.optString("room_name", "");
                     if (!roomName.isEmpty() && mRoomTitleView != null) {
                         mRoomTitleView.setText(roomName);
                     }
-                    if (!mRoomJoined) {
-                        mChannelGroups.clear();
-                        mGroupExpanded.clear();
-                        renderChannelList();
-                        if (mCurrentChannel != null) {
-                            closeChat();
-                        }
-                    }
+                    // 断线/离线时保留本地频道与消息；显式登出由 auth 状态清理。
                 } catch (JSONException e) {
                     VeloLog.w(TAG, "[velo.chat] bad room.state payload");
                 }
@@ -1576,6 +1751,9 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             case "chat.message.added":
             case "chat.message.updated":
                 handleMessagePayload(payload);
+                break;
+            case "chat.message.deleted":
+                handleDeletedMessage(payload);
                 break;
             case "chat.history.loaded":
                 if (mCurrentChannel != null
@@ -1737,6 +1915,16 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 }
                 VeloLog.i(TAG, "[velo.chat] debug create_channel " + name + " " + kind);
                 mRuntime.createChannel(name, kind);
+                break;
+            }
+            case "delete_message": {
+                String messageId = getIntent().getStringExtra(EXTRA_MESSAGE_ID);
+                if (messageId == null || messageId.isEmpty()) {
+                    VeloLog.w(TAG, "[velo.chat] debug delete_message: missing id");
+                    return;
+                }
+                VeloLog.i(TAG, "[velo.chat] debug delete_message " + messageId);
+                mRuntime.deleteMessage(messageId);
                 break;
             }
             case "chat_send": {

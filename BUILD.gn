@@ -49,6 +49,7 @@ group("velo_native") {
     "//velo/core/chromium/network",
     "//velo/platform/android/jni",
     "//velo/platform/android/secure_storage",
+    "//velo/platform/android/storage",
   ]
 }
 
