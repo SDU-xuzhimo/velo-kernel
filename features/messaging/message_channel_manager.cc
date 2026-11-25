@@ -143,14 +143,19 @@ void MessageChannelManager::OnSignalingMessage(
 }
 
 void MessageChannelManager::OnRoomJoined(const Room& room) {
-  if (active_channel_id_.empty()) {
+  if (!room_manager_) {
     return;
   }
-  const Channel* active = room_manager_
-                              ? room_manager_->FindChannel(active_channel_id_)
-                              : nullptr;
-  if (active && active->joined) {
-    EnsureChannel(*active)->SyncFromLastSeq();
+  // 重连后把所有已加入的文字频道都打开一次：本地加载会补同步并 flush pending。
+  for (const Channel& channel : room_manager_->channels()) {
+    if (channel.kind == ChannelKind::kText && channel.joined) {
+      MessageChannel* message_channel = EnsureChannel(channel);
+      if (message_channel->opened()) {
+        message_channel->SyncFromLastSeq();
+      } else {
+        message_channel->Open();
+      }
+    }
   }
 }
 

@@ -151,6 +151,18 @@ void VeloRuntime::OnAuthStateChanged(AuthState state) {
   }
 }
 
+void VeloRuntime::SetNetworkAvailable(bool available) {
+  if (signaling_client_) {
+    signaling_client_->SetNetworkAvailable(available);
+  }
+}
+
+void VeloRuntime::OnAppForeground() {
+  if (signaling_client_) {
+    signaling_client_->OnAppForeground();
+  }
+}
+
 void VeloRuntime::OpenChannel(const std::string& channel_id) {
   if (message_channels_) {
     message_channels_->OpenChannel(channel_id);
