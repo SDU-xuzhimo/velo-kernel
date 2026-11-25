@@ -6,10 +6,12 @@
 #define VELO_CORE_SERVICES_SIGNALING_SIGNALING_CLIENT_H_
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "base/memory/raw_ptr.h"
 #include "base/values.h"
+#include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "velo/core/services/event/event_dispatcher.h"
 #include "velo/core/services/signaling/session_provider.h"
@@ -18,7 +20,7 @@
 namespace velo {
 
 // 信令客户端：连接 -> 首帧 auth.login -> auth.ok；之后路由业务消息。
-// A6 不做心跳/重连；心跳/重连后续补。
+// 内置应用层心跳与指数退避重连；会话失效不重连。
 class SignalingClient : public WebSocketTransportDelegate {
  public:
   enum class State {
@@ -52,6 +54,10 @@ class SignalingClient : public WebSocketTransportDelegate {
 
   void Connect();
   void Disconnect();
+  // 平台网络状态变化；离线时暂停重连，恢复在线时立即重连。
+  void SetNetworkAvailable(bool available);
+  // App 回到前台时调用；若当前断线则跳过退避立即重连。
+  void OnAppForeground();
   State state() const { return state_; }
   std::string GetStateString() const;
 
@@ -69,6 +75,13 @@ class SignalingClient : public WebSocketTransportDelegate {
  private:
   bool SendAuthFrame();
   void OnAuthTimeout();
+  void ScheduleReconnect(int code, const std::string& reason);
+  int NextReconnectDelayMs() const;
+  void StartHeartbeat();
+  void StopHeartbeat();
+  void SendHeartbeat();
+  void OnPongTimeout();
+  void MarkOfflineStart();
   void SetState(State state, int code = 0, const std::string& reason = "");
 
   raw_ptr<WebSocketTransport> transport_;
@@ -79,7 +92,17 @@ class SignalingClient : public WebSocketTransportDelegate {
   std::string url_;
   State state_ = State::kDisconnected;
   uint64_t next_message_id_ = 1;
+  int reconnect_attempt_ = 0;
+  int heartbeat_misses_ = 0;
+  bool awaiting_pong_ = false;
+  bool manual_disconnect_ = false;
+  bool had_ready_ = false;
+  bool network_available_ = true;
+  std::optional<base::TimeTicks> offline_since_;
   base::OneShotTimer auth_timeout_timer_;
+  base::OneShotTimer reconnect_timer_;
+  base::OneShotTimer heartbeat_timer_;
+  base::OneShotTimer pong_timeout_timer_;
 };
 
 }  // namespace velo

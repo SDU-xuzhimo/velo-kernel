@@ -219,6 +219,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             return;
         }
         VeloLog.i(TAG, "[velo.chromium] runtime ready; state=" + mRuntime.getState());
+        mRuntime.onAppForeground();
 
         String statePayload = app.getLastAuthStatePayload();
         if (statePayload == null || statePayload.isEmpty()) {
@@ -1708,6 +1709,23 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                     VeloLog.w(TAG, "[velo.chat] bad signaling.state payload");
                 }
                 break;
+            case "signaling.reconnect":
+                VeloLog.i(TAG, "[velo.chat] reconnect scheduled " + payload);
+                break;
+            case "signaling.reconnected":
+                try {
+                    long downtimeMs =
+                            (long)
+                                    new JSONObject(payload)
+                                            .optDouble("downtime_ms", 0);
+                    if (downtimeMs >= 10_000) {
+                        VeloLog.i(TAG, "[velo.chat] reconnect toast shown");
+                        toast("连接已恢复");
+                    }
+                } catch (JSONException e) {
+                    VeloLog.w(TAG, "[velo.chat] bad signaling.reconnected payload");
+                }
+                break;
             case "room.state":
                 try {
                     JSONObject state = new JSONObject(payload);
@@ -1991,6 +2009,14 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private void onWebContentsReady(WebContents webContents) {
         // 产品 UI 目前不展示网页；保留回调以满足 native 侧签名。
         VeloLog.i(TAG, "[velo.chromium] onWebContentsReady (UI unused) " + webContents);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (mRuntime != null) {
+            mRuntime.onAppForeground();
+        }
     }
 
     @Override

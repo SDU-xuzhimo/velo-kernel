@@ -54,6 +54,16 @@ public class VeloRuntime {
         VeloRuntimeJni.get().start(mNativeVeloRuntime);
     }
 
+    /** 平台网络状态变化；离线暂停重连，恢复在线立即重连。 */
+    public void onNetworkChanged(boolean available) {
+        VeloRuntimeJni.get().onNetworkChanged(mNativeVeloRuntime, available);
+    }
+
+    /** Activity 回到前台时调用，立即尝试重连。 */
+    public void onAppForeground() {
+        VeloRuntimeJni.get().onAppForeground(mNativeVeloRuntime);
+    }
+
     public void stop() {
         VeloRuntimeJni.get().stop(mNativeVeloRuntime);
     }
@@ -199,6 +209,10 @@ public class VeloRuntime {
         void start(long handle);
 
         void stop(long handle);
+
+        void onNetworkChanged(long handle, boolean available);
+
+        void onAppForeground(long handle);
 
         String getState(long handle);
 

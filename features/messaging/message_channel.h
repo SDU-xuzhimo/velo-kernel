@@ -43,6 +43,7 @@ class MessageChannel : public SignalingClient::Handler {
   void SendMessage(const MessageDraft& draft);
   void Clear();
 
+  bool opened() const { return opened_; }
   const std::string& channel_id() const { return channel_id_; }
   const std::string& room_id() const { return room_id_; }
   const std::string& domain_id() const { return domain_id_; }

@@ -6,6 +6,11 @@ package org.chromium.velo;
 
 import android.app.Application;
 import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.os.Handler;
+import android.os.Looper;
 
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -36,6 +41,10 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
     private String mLastAuthUserJson = "";
     private String mLastRoomChannelsJson = "";
     private String mLastOpenedChannelJson = "";
+    private final Handler mMainHandler = new Handler(Looper.getMainLooper());
+    private ConnectivityManager mConnectivityManager;
+    private ConnectivityManager.NetworkCallback mNetworkCallback;
+    private boolean mNetworkAvailable = true;
     private boolean mAuthDebugCommandExecuted;
 
     private final CopyOnWriteArrayList<Runnable> mRuntimeReadyCallbacks =
@@ -77,6 +86,7 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
                         + " platform="
                         + DeviceInfo.getPlatform());
         initCommandLine();
+        startNetworkMonitor();
         LibraryLoader.getInstance().ensureInitialized();
         startBrowserProcesses();
     }
@@ -85,6 +95,63 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
     public void initCommandLine() {
         if (!CommandLine.isInitialized()) {
             CommandLine.init(null);
+        }
+    }
+
+    private void startNetworkMonitor() {
+        mConnectivityManager =
+                (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (mConnectivityManager == null) {
+            return;
+        }
+        updateNetworkState();
+        mNetworkCallback =
+                new ConnectivityManager.NetworkCallback() {
+                    @Override
+                    public void onAvailable(Network network) {
+                        updateNetworkState();
+                    }
+
+                    @Override
+                    public void onLost(Network network) {
+                        updateNetworkState();
+                    }
+
+                    @Override
+                    public void onCapabilitiesChanged(
+                            Network network, NetworkCapabilities capabilities) {
+                        updateNetworkState();
+                    }
+                };
+        try {
+            mConnectivityManager.registerDefaultNetworkCallback(mNetworkCallback);
+        } catch (RuntimeException e) {
+            VeloLog.w(TAG, "[velo.net] register network callback failed");
+        }
+    }
+
+    private void updateNetworkState() {
+        if (mConnectivityManager == null) {
+            return;
+        }
+        Network network = mConnectivityManager.getActiveNetwork();
+        NetworkCapabilities capabilities =
+                network == null ? null : mConnectivityManager.getNetworkCapabilities(network);
+        boolean available =
+                capabilities != null
+                        && capabilities.hasCapability(
+                                NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        mMainHandler.post(() -> applyNetworkState(available));
+    }
+
+    private void applyNetworkState(boolean available) {
+        if (available == mNetworkAvailable) {
+            return;
+        }
+        mNetworkAvailable = available;
+        VeloLog.i(TAG, "[velo.net] available=" + available);
+        if (mRuntime != null) {
+            mRuntime.onNetworkChanged(available);
         }
     }
 
@@ -106,6 +173,7 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
                                 VeloLog.i(TAG, "[velo.chromium] browser process started");
                                 mRuntime = new VeloRuntime(getFilesDir().getAbsolutePath());
                                 mRuntime.addEventListener(VeloApplication.this);
+                                mRuntime.onNetworkChanged(mNetworkAvailable);
                                 mRuntime.start();
                                 // 启动恢复：读取本地凭证并用服务端校验。
                                 mRuntime.restoreSession();

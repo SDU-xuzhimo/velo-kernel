@@ -56,6 +56,10 @@ class VeloRuntime : public SessionManager::Observer {
   MessageChannelManager* message_channels() { return message_channels_.get(); }
   std::string GetAuthState() const;
 
+  // 平台网络/前台状态。
+  void SetNetworkAvailable(bool available);
+  void OnAppForeground();
+
   // 打开文字频道（服务端 join 后由 chat.channel.opened 通知 UI）。
   void OpenChannel(const std::string& channel_id);
   void CloseChannel();
