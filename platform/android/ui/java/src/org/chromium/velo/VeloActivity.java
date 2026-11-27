@@ -101,7 +101,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private Button mAuthPrimaryButton;
     private Button mAuthSwitchButton;
     private Button mAuthRetryButton;
-    private boolean mRegisterMode;
+    private AlertDialog mForcedPasswordDialog;
 
     // 主界面 Tab。
     private FrameLayout mTabContent;
@@ -325,8 +325,8 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         form.addView(mAuthPrimaryButton, matchWidthWrapWithTop(dp(16)));
 
         mAuthSwitchButton = new Button(this);
-        mAuthSwitchButton.setText("没有账号？注册");
-        mAuthSwitchButton.setOnClickListener(v -> toggleAuthMode());
+        mAuthSwitchButton.setText("账号由管理员发放");
+        mAuthSwitchButton.setOnClickListener(v -> toast("请联系管理员获取账号"));
         form.addView(mAuthSwitchButton, matchWidthWrap());
 
         mAuthRetryButton = new Button(this);
@@ -1411,25 +1411,14 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
         }
 
         hideAuthError();
-        setAuthBusy(true, mRegisterMode ? "注册中…" : "登录中…");
+        setAuthBusy(true, "登录中…");
         VeloApplication app = (VeloApplication) getApplication();
-        String deviceId = app.getVeloDeviceId();
-        String deviceName = DeviceInfo.getDeviceName();
-        String platform = DeviceInfo.getPlatform();
-        if (mRegisterMode) {
-            mRuntime.register(username, password, deviceId, deviceName, platform);
-        } else {
-            mRuntime.login(username, password, deviceId, deviceName, platform);
-        }
-    }
-
-    private void toggleAuthMode() {
-        mRegisterMode = !mRegisterMode;
-        mAuthTitleView.setText(mRegisterMode ? "注册 Velo" : "登录 Velo");
-        mAuthPrimaryButton.setText(mRegisterMode ? "注册" : "登录");
-        mAuthSwitchButton.setText(
-                mRegisterMode ? "已有账号？返回登录" : "没有账号？注册");
-        hideAuthError();
+        mRuntime.login(
+                username,
+                password,
+                app.getVeloDeviceId(),
+                DeviceInfo.getDeviceName(),
+                DeviceInfo.getPlatform());
     }
 
     private void applyAuthStatePayload(String payload) {
@@ -1454,10 +1443,17 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
 
         switch (state) {
             case "logged_in":
+                dismissForcedPasswordDialog();
                 showAuthScreen(false);
                 applyAuthUserPayload(
                         ((VeloApplication) getApplication()).getLastAuthUserJson());
                 selectTab(TAB_ROOM);
+                break;
+            case "password_change_required":
+                showAuthScreen(true);
+                setAuthBusy(false, "");
+                mAuthRetryButton.setVisibility(View.GONE);
+                showForcedPasswordChangeDialog();
                 break;
             case "restoring":
                 showAuthScreen(true);
@@ -1466,11 +1462,12 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 break;
             case "authenticating":
                 showAuthScreen(true);
-                setAuthBusy(true, mRegisterMode ? "注册中…" : "登录中…");
+                setAuthBusy(true, "登录中…");
                 hideAuthError();
                 mAuthRetryButton.setVisibility(View.GONE);
                 break;
             case "logging_out":
+                dismissForcedPasswordDialog();
                 showAuthScreen(true);
                 setAuthBusy(true, "正在退出…");
                 mAuthRetryButton.setVisibility(View.GONE);
@@ -1489,12 +1486,82 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 break;
             case "logged_out":
             default:
+                dismissForcedPasswordDialog();
                 showAuthScreen(true);
                 setAuthBusy(false, "");
                 mAuthRetryButton.setVisibility(View.GONE);
                 resetRoomState();
                 break;
         }
+    }
+
+    private void showForcedPasswordChangeDialog() {
+        if (mForcedPasswordDialog != null && mForcedPasswordDialog.isShowing()) {
+            return;
+        }
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(24), dp(8), dp(24), 0);
+
+        EditText oldInput = new EditText(this);
+        oldInput.setHint("初始密码");
+        oldInput.setSingleLine(true);
+        oldInput.setInputType(
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        form.addView(oldInput, matchWidthWrap());
+
+        EditText newInput = new EditText(this);
+        newInput.setHint("新密码（至少 8 位）");
+        newInput.setSingleLine(true);
+        newInput.setInputType(
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        form.addView(newInput, matchWidthWrap());
+
+        AlertDialog dialog =
+                new AlertDialog.Builder(this)
+                        .setTitle("请修改初始密码")
+                        .setMessage("首次登录或密码已被管理员重置，请设置新密码。")
+                        .setView(form)
+                        .setCancelable(false)
+                        .setPositiveButton("确认修改", null)
+                        .setNegativeButton(
+                                "退出登录",
+                                (d, which) -> {
+                                    if (mRuntime != null) {
+                                        mRuntime.logout();
+                                    }
+                                })
+                        .create();
+        dialog.setOnShowListener(
+                ignored -> {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                            .setOnClickListener(
+                                    v -> {
+                                        String oldPassword =
+                                                oldInput.getText().toString();
+                                        String newPassword =
+                                                newInput.getText().toString();
+                                        if (oldPassword.isEmpty()
+                                                || newPassword.length() < 8) {
+                                            toast("请输入初始密码，新密码至少 8 位");
+                                            return;
+                                        }
+                                        if (mRuntime != null) {
+                                            mRuntime.changePassword(
+                                                    oldPassword, newPassword);
+                                        }
+                                    });
+                });
+        dialog.setOnDismissListener(ignored -> mForcedPasswordDialog = null);
+        mForcedPasswordDialog = dialog;
+        dialog.show();
+    }
+
+    private void dismissForcedPasswordDialog() {
+        if (mForcedPasswordDialog != null && mForcedPasswordDialog.isShowing()) {
+            mForcedPasswordDialog.dismiss();
+        }
+        mForcedPasswordDialog = null;
     }
 
     private void resetRoomState() {
@@ -1593,6 +1660,10 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 return "本地凭证保存失败，请重试";
             case "session_invalid":
                 return "登录已失效，请重新登录";
+            case "registration_disabled":
+                return "注册已关闭，请联系管理员获取账号";
+            case "password_change_required":
+                return "请先修改初始密码";
             case "session_not_found":
                 return "设备会话不存在";
             case "attachments_not_supported":
@@ -1695,6 +1766,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 toast("设备已下线");
                 break;
             case "auth.password.changed":
+                dismissForcedPasswordDialog();
                 toast("密码已修改");
                 break;
             case "auth.password.error":

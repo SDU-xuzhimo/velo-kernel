@@ -124,6 +124,12 @@ void VeloRuntime::OnAuthStateChanged(AuthState state) {
     return;
   }
   switch (state) {
+    case AuthState::kPasswordChangeRequired:
+      if (room_manager_) {
+        room_manager_->Leave();
+      }
+      signaling_client_->Disconnect();
+      break;
     case AuthState::kLoggedIn:
       auth_cleanup_done_ = false;
       signaling_client_->Connect();

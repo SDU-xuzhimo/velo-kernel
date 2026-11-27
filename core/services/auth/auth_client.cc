@@ -59,6 +59,8 @@ bool ParseUser(const base::Value::Dict& dict, User* user) {
   user->username = *username;
   const std::string* display_name = dict.FindString("display_name");
   user->display_name = display_name ? *display_name : std::string();
+  user->password_change_required =
+      dict.FindBool("password_change_required").value_or(false);
   return true;
 }
 

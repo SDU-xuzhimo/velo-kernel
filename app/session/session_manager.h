@@ -24,6 +24,7 @@ enum class AuthState {
   kLoggedOut,
   kAuthenticating,
   kRestoring,
+  kPasswordChangeRequired,
   kLoggedIn,
   kNetworkUnavailable,
   kLoggingOut,

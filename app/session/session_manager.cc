@@ -25,6 +25,11 @@ bool IsTransientError(const AuthResult& result) {
   return result.error_code == "network_error" || result.status_code >= 500;
 }
 
+AuthState StateForUser(const User& user) {
+  return user.password_change_required ? AuthState::kPasswordChangeRequired
+                                       : AuthState::kLoggedIn;
+}
+
 bool IsOfflineSessionUsable(const StoredSession& stored) {
   if (stored.token.empty() || stored.user.id.empty()) {
     return false;
@@ -75,6 +80,8 @@ std::string SessionManager::GetStateString() const {
       return "authenticating";
     case AuthState::kRestoring:
       return "restoring";
+    case AuthState::kPasswordChangeRequired:
+      return "password_change_required";
     case AuthState::kLoggedIn:
       return "logged_in";
     case AuthState::kNetworkUnavailable:
@@ -87,6 +94,7 @@ std::string SessionManager::GetStateString() const {
 
 void SessionManager::Restore() {
   if (state_ == AuthState::kLoggedIn ||
+      state_ == AuthState::kPasswordChangeRequired ||
       state_ == AuthState::kAuthenticating ||
       state_ == AuthState::kRestoring ||
       state_ == AuthState::kLoggingOut) {
@@ -172,8 +180,9 @@ void SessionManager::LogoutAll() {
 
 void SessionManager::ChangePassword(const std::string& old_password,
                                     const std::string& new_password) {
-  if (!IsLoggedIn() || session_.token.empty() || old_password.empty() ||
-      new_password.empty()) {
+  if ((state_ != AuthState::kLoggedIn &&
+       state_ != AuthState::kPasswordChangeRequired) ||
+      session_.token.empty() || old_password.empty() || new_password.empty()) {
     return;
   }
   const uint64_t attempt = ++attempt_;
@@ -259,7 +268,7 @@ void SessionManager::OnSessionSaved(uint64_t attempt,
   }
   session_ = std::move(stored);
   user_ = session_.user;
-  SetState(AuthState::kLoggedIn);
+  SetState(StateForUser(user_));
   EmitUser();
 }
 
@@ -295,7 +304,7 @@ void SessionManager::OnRestoreValidated(uint64_t attempt,
     stored.absolute_expires_at_ms = result.session.absolute_expires_at_ms;
     session_ = stored;
     user_ = stored.user;
-    SetState(AuthState::kLoggedIn);
+    SetState(StateForUser(user_));
     EmitUser();
     // 更新本地缓存的过期时间/用户信息；失败不影响已确认的登录态。
     token_store_->Save(std::move(stored), base::BindOnce([](bool) {}));
@@ -308,7 +317,7 @@ void SessionManager::OnRestoreValidated(uint64_t attempt,
     if (IsOfflineSessionUsable(stored)) {
       session_ = stored;
       user_ = stored.user;
-      SetState(AuthState::kLoggedIn);
+      SetState(StateForUser(user_));
       EmitUser();
       base::Value::Dict payload;
       payload.Set("code", result.error_code);
@@ -412,6 +421,11 @@ void SessionManager::OnPasswordChanged(uint64_t attempt, AuthResult result) {
     dispatcher_->Dispatch("auth.password.error", WriteJson(payload));
     return;
   }
+  user_.password_change_required = false;
+  session_.user = user_;
+  token_store_->Save(session_, base::BindOnce([](bool) {}));
+  SetState(AuthState::kLoggedIn);
+  EmitUser();
   dispatcher_->Dispatch("auth.password.changed", "{}");
   LoadSessions();
 }
@@ -436,6 +450,7 @@ void SessionManager::EmitUser() {
   payload.Set("id", user_.id);
   payload.Set("username", user_.username);
   payload.Set("display_name", user_.display_name);
+  payload.Set("password_change_required", user_.password_change_required);
   dispatcher_->Dispatch("auth.user", WriteJson(payload));
 }
 
