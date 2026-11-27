@@ -6,6 +6,7 @@
 source_set("identity") {
   sources = [
     "device.h",
+    "user.cc",
     "user.h",
   ]
 }

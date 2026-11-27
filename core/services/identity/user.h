@@ -11,9 +11,15 @@ namespace velo {
 
 // 服务端账号身份；id 由服务端生成，客户端不可覆盖。
 struct User {
+  User();
+  User(const User&);
+  User& operator=(const User&);
+  ~User();
+
   std::string id;
   std::string username;
   std::string display_name;
+  bool password_change_required = false;
 };
 
 }  // namespace velo
