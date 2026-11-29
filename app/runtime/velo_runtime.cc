@@ -299,10 +299,15 @@ uint64_t VeloRuntime::StartDownload(const std::string& file_id,
 }
 
 uint64_t VeloRuntime::StartCachedDownload(const std::string& file_id) {
+  return StartCachedDownload(file_id, "original");
+}
+
+uint64_t VeloRuntime::StartCachedDownload(const std::string& file_id,
+                                          const std::string& variant) {
   if (!download_manager_) {
     return 0;
   }
-  return download_manager_->StartCachedDownload(file_id);
+  return download_manager_->StartCachedDownload(file_id, variant);
 }
 
 void VeloRuntime::RetryDownload(uint64_t download_id) {

@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS download_jobs (
   mime TEXT NOT NULL,
   kind TEXT NOT NULL,
   sha256 TEXT NOT NULL,
+  variant TEXT NOT NULL DEFAULT 'original',
   size_bytes INTEGER NOT NULL,
   destination_path TEXT NOT NULL,
   downloaded_bytes INTEGER NOT NULL DEFAULT 0,
@@ -45,15 +46,15 @@ CREATE TABLE IF NOT EXISTS download_jobs (
 
 constexpr char kSaveJobSql[] = R"(
 INSERT OR REPLACE INTO download_jobs
-  (id, file_id, content_url, display_name, mime, kind, sha256, size_bytes,
-   destination_path, downloaded_bytes, status, attempts, created_at_ms,
-   cache, etag, last_modified)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  (id, file_id, content_url, display_name, mime, kind, sha256, variant,
+   size_bytes, destination_path, downloaded_bytes, status, attempts,
+   created_at_ms, cache, etag, last_modified)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 )";
 
 constexpr char kDeleteJobSql[] = "DELETE FROM download_jobs WHERE id = ?";
 constexpr char kLoadPendingSql[] = R"(
-SELECT id, file_id, content_url, display_name, mime, kind, sha256,
+SELECT id, file_id, content_url, display_name, mime, kind, sha256, variant,
        size_bytes, destination_path, downloaded_bytes, status, attempts,
        created_at_ms, cache, etag, last_modified
 FROM download_jobs
@@ -139,6 +140,11 @@ bool SQLiteDownloadStore::Core::MigrateSchema() {
           "ALTER TABLE download_jobs ADD COLUMN last_modified TEXT NOT NULL DEFAULT ''")) {
     return false;
   }
+  if (!columns.contains("variant") &&
+      !db_.Execute(
+          "ALTER TABLE download_jobs ADD COLUMN variant TEXT NOT NULL DEFAULT 'original'")) {
+    return false;
+  }
   return true;
 }
 
@@ -157,15 +163,16 @@ void SQLiteDownloadStore::Core::SaveJob(DownloadJob job) {
   statement.BindString(4, job.mime);
   statement.BindString(5, job.kind);
   statement.BindString(6, job.sha256);
-  statement.BindInt64(7, job.size_bytes);
-  statement.BindString(8, job.destination_path);
-  statement.BindInt64(9, job.downloaded_bytes);
-  statement.BindString(10, job.status);
-  statement.BindInt(11, job.attempts);
-  statement.BindInt64(12, job.created_at_ms);
-  statement.BindInt(13, job.cache ? 1 : 0);
-  statement.BindString(14, job.etag);
-  statement.BindString(15, job.last_modified);
+  statement.BindString(7, job.variant);
+  statement.BindInt64(8, job.size_bytes);
+  statement.BindString(9, job.destination_path);
+  statement.BindInt64(10, job.downloaded_bytes);
+  statement.BindString(11, job.status);
+  statement.BindInt(12, job.attempts);
+  statement.BindInt64(13, job.created_at_ms);
+  statement.BindInt(14, job.cache ? 1 : 0);
+  statement.BindString(15, job.etag);
+  statement.BindString(16, job.last_modified);
   statement.Run();
 }
 
@@ -193,15 +200,16 @@ void SQLiteDownloadStore::Core::LoadPending(JobsCallback callback) {
       job.mime = statement.ColumnString(4);
       job.kind = statement.ColumnString(5);
       job.sha256 = statement.ColumnString(6);
-      job.size_bytes = statement.ColumnInt64(7);
-      job.destination_path = statement.ColumnString(8);
-      job.downloaded_bytes = statement.ColumnInt64(9);
-      job.status = statement.ColumnString(10);
-      job.attempts = statement.ColumnInt(11);
-      job.created_at_ms = statement.ColumnInt64(12);
-      job.cache = statement.ColumnInt(13) != 0;
-      job.etag = statement.ColumnString(14);
-      job.last_modified = statement.ColumnString(15);
+      job.variant = statement.ColumnString(7);
+      job.size_bytes = statement.ColumnInt64(8);
+      job.destination_path = statement.ColumnString(9);
+      job.downloaded_bytes = statement.ColumnInt64(10);
+      job.status = statement.ColumnString(11);
+      job.attempts = statement.ColumnInt(12);
+      job.created_at_ms = statement.ColumnInt64(13);
+      job.cache = statement.ColumnInt(14) != 0;
+      job.etag = statement.ColumnString(15);
+      job.last_modified = statement.ColumnString(16);
       jobs.push_back(std::move(job));
     }
   }

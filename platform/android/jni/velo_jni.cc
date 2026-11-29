@@ -396,11 +396,13 @@ static jlong JNI_VeloRuntime_StartDownload(
 static jlong JNI_VeloRuntime_StartCachedDownload(
     JNIEnv* env,
     jlong handle,
-    const JavaRef<jstring>& file_id) {
+    const JavaRef<jstring>& file_id,
+    const JavaRef<jstring>& variant) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_StartCachedDownload");
   return static_cast<jlong>(
       FromHandle(handle)->runtime()->StartCachedDownload(
-          ConvertJavaStringToUTF8(env, file_id)));
+          ConvertJavaStringToUTF8(env, file_id),
+          ConvertJavaStringToUTF8(env, variant)));
 }
 
 static void JNI_VeloRuntime_RetryDownload(JNIEnv* env,

@@ -39,6 +39,22 @@ std::string WriteJson(const base::Value::Dict& dict) {
   return json ? *json : std::string("{}");
 }
 
+std::string CacheKey(const std::string& file_id,
+                     const std::string& variant) {
+  return file_id + "\n" + variant;
+}
+
+base::FilePath CachePathFor(const base::FilePath& root,
+                            const std::string& file_id,
+                            const std::string& variant) {
+  base::FilePath path =
+      root.Append(base::FilePath::FromUTF8Unsafe(file_id));
+  if (variant != "original") {
+    path = path.Append(base::FilePath::FromUTF8Unsafe(variant));
+  }
+  return path;
+}
+
 bool IsSafeFileId(const std::string& file_id) {
   return !file_id.empty() && file_id != "." && file_id != ".." &&
          file_id.find('/') == std::string::npos &&
@@ -217,8 +233,13 @@ DownloadManager::DownloadId DownloadManager::StartDownload(
   if (session_ && session_->IsLoggedIn()) {
     SetAccount(session_->user().id);
   }
-  if (request.cache && IsSafeFileId(request.file_id)) {
-    auto existing = cache_jobs_.find(request.file_id);
+  if (request.variant.empty()) {
+    request.variant = "original";
+  }
+  if (request.cache && IsSafeFileId(request.file_id) &&
+      IsSafeFileId(request.variant)) {
+    auto existing = cache_jobs_.find(
+        CacheKey(request.file_id, request.variant));
     if (existing != cache_jobs_.end()) {
       Job* existing_job = FindJob(existing->second);
       if (existing_job) {
@@ -234,11 +255,12 @@ DownloadManager::DownloadId DownloadManager::StartDownload(
     const base::FilePath cache_root = CacheRoot();
     if (IsSafeFileId(request.file_id) && !cache_root.empty()) {
       request.destination_path =
-          cache_root.Append(base::FilePath::FromUTF8Unsafe(request.file_id));
+          CachePathFor(cache_root, request.file_id, request.variant);
     }
-    if (request.content_url.empty() && IsSafeFileId(request.file_id)) {
-      request.content_url =
-          "/files/" + request.file_id + "/content?variant=original";
+    if (request.content_url.empty() && IsSafeFileId(request.file_id) &&
+        IsSafeFileId(request.variant)) {
+      request.content_url = "/files/" + request.file_id +
+                            "/content?variant=" + request.variant;
     }
   }
 
@@ -262,6 +284,7 @@ DownloadManager::DownloadId DownloadManager::StartDownload(
   }
   if (stored->request.cache) {
     if (CacheRoot().empty() || !IsSafeFileId(stored->request.file_id) ||
+        !IsSafeFileId(stored->request.variant) ||
         stored->request.content_url.empty()) {
       Fail(download_id, "invalid_download_request", "Invalid download request");
       return download_id;
@@ -285,8 +308,10 @@ DownloadManager::DownloadId DownloadManager::StartDownload(
   if (stored->request.mime.empty()) {
     stored->request.mime = "application/octet-stream";
   }
-  if (stored->request.cache && IsSafeFileId(stored->request.file_id)) {
-    cache_jobs_[stored->request.file_id] = download_id;
+  if (stored->request.cache && IsSafeFileId(stored->request.file_id) &&
+      IsSafeFileId(stored->request.variant)) {
+    cache_jobs_[CacheKey(stored->request.file_id, stored->request.variant)] =
+        download_id;
   }
 
   if (stored->request.size_bytes <= 0) {
@@ -300,8 +325,15 @@ DownloadManager::DownloadId DownloadManager::StartDownload(
 
 DownloadManager::DownloadId DownloadManager::StartCachedDownload(
     const std::string& file_id) {
+  return StartCachedDownload(file_id, "original");
+}
+
+DownloadManager::DownloadId DownloadManager::StartCachedDownload(
+    const std::string& file_id,
+    const std::string& variant) {
   DownloadRequest request;
   request.file_id = file_id;
+  request.variant = variant.empty() ? "original" : variant;
   request.cache = true;
   return StartDownload(std::move(request));
 }
@@ -347,26 +379,59 @@ void DownloadManager::OnMetadataResponse(DownloadId download_id,
     Fail(download_id, "invalid_download_response", "Invalid metadata response");
     return;
   }
-  const std::optional<double> size = file->FindDouble("size_bytes");
-  if (!size || *size <= 0) {
-    Fail(download_id, "invalid_download_response", "Invalid file size");
-    return;
-  }
-  job->request.size_bytes = static_cast<int64_t>(*size);
-  if (const std::string* sha = file->FindString("sha256")) {
-    job->request.sha256 = *sha;
-  }
-  if (const std::string* mime = file->FindString("mime")) {
-    job->request.mime = *mime;
-  }
   if (const std::string* kind = file->FindString("kind")) {
     job->request.kind = *kind;
   }
   if (const std::string* name = file->FindString("original_name")) {
     job->request.display_name = *name;
   }
-  if (const std::string* url = file->FindString("content_url")) {
+
+  const base::Value::Dict* selected = file;
+  if (job->request.variant != "original") {
+    selected = nullptr;
+    const base::Value::List* variants = file->FindList("variants");
+    if (variants) {
+      for (const base::Value& value : *variants) {
+        const base::Value::Dict* variant = value.GetIfDict();
+        if (!variant) {
+          continue;
+        }
+        const std::string* name = variant->FindString("variant");
+        if (name && *name == job->request.variant) {
+          selected = variant;
+          break;
+        }
+      }
+    }
+    if (!selected) {
+      Fail(download_id, "variant_not_found", "File variant not found");
+      return;
+    }
+  }
+
+  const std::optional<double> size = selected->FindDouble("size_bytes");
+  if (!size || *size <= 0) {
+    Fail(download_id, "invalid_download_response", "Invalid file size");
+    return;
+  }
+  job->request.size_bytes = static_cast<int64_t>(*size);
+  if (const std::string* selected_sha = selected->FindString("sha256")) {
+    job->request.sha256 = *selected_sha;
+  } else if (job->request.variant == "original") {
+    if (const std::string* original_sha = file->FindString("sha256")) {
+      job->request.sha256 = *original_sha;
+    }
+  }
+  if (const std::string* selected_mime = selected->FindString("mime")) {
+    job->request.mime = *selected_mime;
+  } else if (const std::string* original_mime = file->FindString("mime")) {
+    job->request.mime = *original_mime;
+  }
+  if (const std::string* url = selected->FindString("content_url")) {
     job->request.content_url = *url;
+  } else {
+    job->request.content_url = "/files/" + job->request.file_id +
+                               "/content?variant=" + job->request.variant;
   }
   if (!job->request.sha256.empty() &&
       !IsValidSha256(job->request.sha256)) {
@@ -782,6 +847,7 @@ void DownloadManager::Complete(DownloadId download_id) {
   file.file_id = job->request.file_id;
   file.mime = job->request.mime;
   file.kind = job->request.kind;
+  file.variant = job->request.variant;
   file.size_bytes = job->request.size_bytes;
   file.sha256 = job->request.sha256;
   file.local_path = job->request.destination_path;
@@ -792,6 +858,7 @@ void DownloadManager::Complete(DownloadId download_id) {
   file_value.Set("id", file.file_id);
   file_value.Set("mime", file.mime);
   file_value.Set("kind", file.kind);
+  file_value.Set("variant", file.variant);
   file_value.Set("size_bytes", static_cast<double>(file.size_bytes));
   file_value.Set("sha256", file.sha256);
   file_value.Set("local_path", file.local_path.AsUTF8Unsafe());
@@ -802,8 +869,10 @@ void DownloadManager::Complete(DownloadId download_id) {
     WriteCacheMetadata(download_id);
     EvictCacheIfNeeded();
   }
-  if (job->request.cache && IsSafeFileId(job->request.file_id)) {
-    auto it = cache_jobs_.find(job->request.file_id);
+  if (job->request.cache && IsSafeFileId(job->request.file_id) &&
+      IsSafeFileId(job->request.variant)) {
+    auto it = cache_jobs_.find(
+        CacheKey(job->request.file_id, job->request.variant));
     if (it != cache_jobs_.end() && it->second == download_id) {
       cache_jobs_.erase(it);
     }
@@ -853,8 +922,10 @@ void DownloadManager::CancelDownload(DownloadId download_id) {
       FROM_HERE, {base::MayBlock(), base::TaskPriority::BEST_EFFORT},
       base::BindOnce([](base::FilePath path) { base::DeleteFile(path); },
                      std::move(partial_path)));
-  if (job->request.cache && IsSafeFileId(job->request.file_id)) {
-    auto it = cache_jobs_.find(job->request.file_id);
+  if (job->request.cache && IsSafeFileId(job->request.file_id) &&
+      IsSafeFileId(job->request.variant)) {
+    auto it = cache_jobs_.find(
+        CacheKey(job->request.file_id, job->request.variant));
     if (it != cache_jobs_.end() && it->second == download_id) {
       cache_jobs_.erase(it);
     }
@@ -886,7 +957,9 @@ void DownloadManager::RestorePending() {
 void DownloadManager::OnPendingLoaded(std::vector<DownloadJob> pending) {
   for (DownloadJob& record : pending) {
     if (record.id <= 0 || jobs_.find(record.id) != jobs_.end() ||
-        (record.cache && cache_jobs_.find(record.file_id) != cache_jobs_.end())) {
+        (record.cache &&
+         cache_jobs_.find(CacheKey(record.file_id, record.variant)) !=
+             cache_jobs_.end())) {
       continue;
     }
     next_download_id_ = std::max<DownloadId>(
@@ -898,13 +971,14 @@ void DownloadManager::OnPendingLoaded(std::vector<DownloadJob> pending) {
     job->request.mime = record.mime;
     job->request.kind = record.kind;
     job->request.sha256 = record.sha256;
+    job->request.variant = record.variant;
     job->request.size_bytes = record.size_bytes;
     job->request.destination_path =
         base::FilePath::FromUTF8Unsafe(record.destination_path);
     if (job->request.cache && IsSafeFileId(record.file_id) &&
-        !CacheRoot().empty()) {
-      job->request.destination_path =
-          CacheRoot().Append(base::FilePath::FromUTF8Unsafe(record.file_id));
+        IsSafeFileId(job->request.variant) && !CacheRoot().empty()) {
+      job->request.destination_path = CachePathFor(
+          CacheRoot(), record.file_id, job->request.variant);
     }
     job->partial_path =
         job->request.destination_path.AddExtension(FILE_PATH_LITERAL("part"));
@@ -919,8 +993,10 @@ void DownloadManager::OnPendingLoaded(std::vector<DownloadJob> pending) {
     job->last_modified = record.last_modified;
     Job* stored = job.get();
     jobs_[record.id] = std::move(job);
-    if (stored->request.cache && IsSafeFileId(stored->request.file_id)) {
-      cache_jobs_[stored->request.file_id] = record.id;
+    if (stored->request.cache && IsSafeFileId(stored->request.file_id) &&
+        IsSafeFileId(stored->request.variant)) {
+      cache_jobs_[CacheKey(stored->request.file_id,
+                           stored->request.variant)] = record.id;
     }
 
     if (stored->request.file_id.empty() ||
@@ -951,6 +1027,7 @@ void DownloadManager::PersistJob(DownloadId download_id, const char* status) {
   record.mime = job->request.mime;
   record.kind = job->request.kind;
   record.sha256 = job->request.sha256;
+  record.variant = job->request.variant;
   record.size_bytes = job->request.size_bytes;
   record.destination_path = job->request.destination_path.AsUTF8Unsafe();
   record.downloaded_bytes = job->offset;
@@ -1103,6 +1180,12 @@ void DownloadManager::OnCacheMetadataLoaded(DownloadId download_id,
     FetchMetadata(download_id);
     return;
   }
+  if (const std::string* variant = root->FindString("variant")) {
+    if (*variant != job->request.variant) {
+      FetchMetadata(download_id);
+      return;
+    }
+  }
   const std::optional<double> size = root->FindDouble("size_bytes");
   const std::string* content_url = root->FindString("content_url");
   if (!size || *size <= 0 || !content_url) {
@@ -1143,6 +1226,7 @@ void DownloadManager::WriteCacheMetadata(DownloadId download_id) {
   metadata.Set("sha256", job->request.sha256);
   metadata.Set("mime", job->request.mime);
   metadata.Set("kind", job->request.kind);
+  metadata.Set("variant", job->request.variant);
   metadata.Set("content_url", job->request.content_url);
   metadata.Set("display_name", job->request.display_name);
   metadata.Set("etag", job->etag);

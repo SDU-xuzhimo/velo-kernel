@@ -61,6 +61,8 @@ class DownloadManager {
   DownloadId StartDownload(DownloadRequest request);
   // 只需要 file_id：自动使用 cache_dir、请求服务端元数据并按 file_id 去重。
   DownloadId StartCachedDownload(const std::string& file_id);
+  DownloadId StartCachedDownload(const std::string& file_id,
+                                 const std::string& variant);
   void SetAccount(const std::string& account_id);
   void RetryDownload(DownloadId download_id);
   void CancelDownload(DownloadId download_id);

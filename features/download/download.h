@@ -25,6 +25,8 @@ struct DownloadRequest {
   std::string mime;
   std::string kind;
   std::string sha256;
+  // 文件表示形式：original / thumb / preview / cover / avatar 等。
+  std::string variant = "original";
   int64_t size_bytes = 0;
   base::FilePath destination_path;
   // 为 true 时，目标路径应位于 DownloadOptions::cache_dir 下，完成/命中后
@@ -41,6 +43,7 @@ struct DownloadedFile {
   std::string file_id;
   std::string mime;
   std::string kind;
+  std::string variant;
   int64_t size_bytes = 0;
   std::string sha256;
   base::FilePath local_path;
@@ -61,6 +64,7 @@ struct DownloadJob {
   std::string mime;
   std::string kind;
   std::string sha256;
+  std::string variant = "original";
   int64_t size_bytes = 0;
   std::string destination_path;
   int64_t downloaded_bytes = 0;

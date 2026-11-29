@@ -444,8 +444,16 @@ public class VeloRuntime {
 
     /** 只提供 file_id，由下载库解析元数据并写入默认缓存目录。 */
     public long startCachedDownload(String fileId) {
+        return startCachedDownload(fileId, "original");
+    }
+
+    /** 只提供 file_id + variant，由下载库选择对应表示并缓存。 */
+    public long startCachedDownload(String fileId, String variant) {
         return VeloRuntimeJni.get()
-                .startCachedDownload(mNativeVeloRuntime, fileId);
+                .startCachedDownload(
+                        mNativeVeloRuntime,
+                        fileId,
+                        variant == null || variant.isEmpty() ? "original" : variant);
     }
 
     public void retryDownload(long downloadId) {
@@ -572,7 +580,7 @@ public class VeloRuntime {
                 String destinationPath,
                 boolean cache);
 
-        long startCachedDownload(long handle, String fileId);
+        long startCachedDownload(long handle, String fileId, String variant);
 
         void retryDownload(long handle, long downloadId);
 

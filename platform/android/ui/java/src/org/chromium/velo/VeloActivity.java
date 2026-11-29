@@ -93,6 +93,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private static final String EXTRA_DOWNLOAD_SIZE = "velo_download_size";
     private static final String EXTRA_DOWNLOAD_PATH = "velo_download_path";
     private static final String EXTRA_DOWNLOAD_CACHE = "velo_download_cache";
+    private static final String EXTRA_DOWNLOAD_VARIANT = "velo_download_variant";
     private static final String EXTRA_DOWNLOAD_ID = "velo_download_id";
     private static final String EXTRA_UPLOAD_ID = "velo_upload_id";
 
@@ -2143,7 +2144,9 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                     VeloLog.w(TAG, "[velo.download] debug cached_file: missing id");
                     return;
                 }
-                long downloadId = mRuntime.startCachedDownload(fileId);
+                String variant = getIntent().getStringExtra(EXTRA_DOWNLOAD_VARIANT);
+                long downloadId = mRuntime.startCachedDownload(
+                        fileId, variant == null ? "original" : variant);
                 VeloLog.i(TAG, "[velo.download] debug cached_file id=" + downloadId);
                 break;
             }
