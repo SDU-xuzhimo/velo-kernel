@@ -4,9 +4,25 @@
 
 package org.chromium.velo;
 
+import android.content.ContentResolver;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.OpenableColumns;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import org.chromium.base.ContextUtils;
 import org.jni_zero.CalledByNative;
 import org.jni_zero.JNINamespace;
 import org.jni_zero.NativeMethods;
@@ -25,11 +41,22 @@ public class VeloRuntime {
         void onEvent(String type, String payload);
     }
 
+    public interface UriUploadCallback {
+        void onUploadStarted(long uploadId, String error);
+    }
+
     private long mNativeVeloRuntime;
+    private final String mStorageDir;
     private final CopyOnWriteArrayList<EventListener> mListeners = new CopyOnWriteArrayList<>();
     private final AtomicInteger mNextRequestId = new AtomicInteger(1);
+    private final Map<Long, File> mUriUploadSources = new HashMap<>();
+    private static final ExecutorService URI_UPLOAD_EXECUTOR =
+            Executors.newSingleThreadExecutor();
+    private final Handler mMainHandler = new Handler(Looper.getMainLooper());
 
     public VeloRuntime(String storageDir) {
+        mStorageDir = storageDir;
+        cleanupOldUriUploadSources();
         mNativeVeloRuntime =
                 VeloRuntimeJni.get()
                         .create(
@@ -167,6 +194,183 @@ public class VeloRuntime {
         VeloRuntimeJni.get().createChannel(mNativeVeloRuntime, name, kind);
     }
 
+    private static final class PreparedUriUpload {
+        File file;
+        String displayName;
+        String mime;
+        long size;
+        String error;
+    }
+
+    /**
+     * 从 Android content:// URI 上传。文件会先复制到应用私有目录，再交给原生上传库。
+     * 这是同步版本，适合调试；UI 建议使用带 callback 的异步版本。
+     */
+    public long startUploadUri(Uri uri) {
+        PreparedUriUpload prepared = prepareUriUpload(uri);
+        if (prepared.error != null) {
+            VeloLog.w("Velo", "[velo.upload] prepare uri failed: " + prepared.error);
+            return 0;
+        }
+        return startPreparedUpload(prepared);
+    }
+
+    /** 异步复制 content:// URI，复制完成后在主线程启动原生上传。 */
+    public void startUploadUri(Uri uri, UriUploadCallback callback) {
+        if (uri == null || mNativeVeloRuntime == 0) {
+            if (callback != null) callback.onUploadStarted(0, "invalid_uri");
+            return;
+        }
+        URI_UPLOAD_EXECUTOR.execute(
+                () -> {
+                    PreparedUriUpload prepared = prepareUriUpload(uri);
+                    mMainHandler.post(
+                            () -> {
+                                if (prepared.error != null) {
+                                    if (callback != null) {
+                                        callback.onUploadStarted(0, prepared.error);
+                                    }
+                                    return;
+                                }
+                                long uploadId = startPreparedUpload(prepared);
+                                if (callback != null) {
+                                    callback.onUploadStarted(
+                                            uploadId, uploadId == 0 ? "start_failed" : null);
+                                }
+                            });
+                });
+    }
+
+    public long startUploadUri(String uri) {
+        return startUploadUri(Uri.parse(uri));
+    }
+
+    public void startUploadUri(String uri, UriUploadCallback callback) {
+        startUploadUri(Uri.parse(uri), callback);
+    }
+
+    private PreparedUriUpload prepareUriUpload(Uri uri) {
+        PreparedUriUpload result = new PreparedUriUpload();
+        if (uri == null || mNativeVeloRuntime == 0) {
+            result.error = "invalid_uri";
+            return result;
+        }
+        ContentResolver resolver = ContextUtils.getApplicationContext().getContentResolver();
+        String displayName = null;
+        long declaredSize = -1;
+        try (Cursor cursor = resolver.query(
+                uri,
+                new String[] {OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE},
+                null,
+                null,
+                null)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                int sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE);
+                if (nameIndex >= 0) displayName = cursor.getString(nameIndex);
+                if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) {
+                    declaredSize = cursor.getLong(sizeIndex);
+                }
+            }
+        } catch (RuntimeException e) {
+            VeloLog.w("Velo", "[velo.upload] cannot query content uri: " + e);
+        }
+        if (displayName == null || displayName.isEmpty()) {
+            displayName = "upload-" + System.currentTimeMillis();
+        }
+        String mime = resolver.getType(uri);
+        if (mime == null || mime.isEmpty()) mime = "application/octet-stream";
+
+        File incomingDir = new File(mStorageDir, "upload_incoming");
+        if (!incomingDir.exists() && !incomingDir.mkdirs()) {
+            result.error = "create_directory_failed";
+            return result;
+        }
+        File destination = new File(
+                incomingDir, UUID.randomUUID() + "-" + sanitizeFileName(displayName));
+        try (InputStream input = resolver.openInputStream(uri);
+             FileOutputStream output = new FileOutputStream(destination)) {
+            if (input == null) throw new IllegalStateException("openInputStream returned null");
+            byte[] buffer = new byte[64 * 1024];
+            int read;
+            while ((read = input.read(buffer)) != -1) {
+                output.write(buffer, 0, read);
+            }
+        } catch (Exception e) {
+            destination.delete();
+            VeloLog.w("Velo", "[velo.upload] content uri copy failed: " + e);
+            result.error = "copy_failed";
+            return result;
+        }
+        long actualSize = destination.length();
+        if (declaredSize >= 0 && declaredSize != actualSize) {
+            VeloLog.i("Velo", "[velo.upload] content uri size differs: "
+                    + declaredSize + " -> " + actualSize);
+        }
+        if (actualSize <= 0) {
+            destination.delete();
+            result.error = "empty_file";
+            return result;
+        }
+        result.file = destination;
+        result.displayName = displayName;
+        result.mime = mime;
+        result.size = actualSize;
+        return result;
+    }
+
+    private long startPreparedUpload(PreparedUriUpload prepared) {
+        if (mNativeVeloRuntime == 0) {
+            prepared.file.delete();
+            return 0;
+        }
+        long uploadId = startUpload(
+                prepared.file.getAbsolutePath(),
+                prepared.displayName,
+                prepared.mime,
+                /* sha256= */ "",
+                prepared.size);
+        if (uploadId == 0) {
+            prepared.file.delete();
+            return 0;
+        }
+        mUriUploadSources.put(uploadId, prepared.file);
+        return uploadId;
+    }
+
+    private static String sanitizeFileName(String name) {
+        String sanitized = name.replaceAll("[\\\\/:*?\"<>|]", "_");
+        if (sanitized.isEmpty()) sanitized = "upload.bin";
+        return sanitized.length() > 180 ? sanitized.substring(sanitized.length() - 180) : sanitized;
+    }
+
+    private void cleanupOldUriUploadSources() {
+        File incomingDir = new File(mStorageDir, "upload_incoming");
+        File[] files = incomingDir.listFiles();
+        if (files == null) return;
+        long cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L;
+        for (File file : files) {
+            if (file.isFile() && file.lastModified() < cutoff && !file.delete()) {
+                VeloLog.w("Velo", "[velo.upload] cannot delete stale source " + file);
+            }
+        }
+    }
+
+    private void cleanupUriUploadSource(String type, String payload) {
+        if (!"upload.completed".equals(type) && !"upload.canceled".equals(type)) {
+            return;
+        }
+        try {
+            long uploadId = (long) new org.json.JSONObject(payload).optDouble("upload_id", -1);
+            File source = mUriUploadSources.remove(uploadId);
+            if (source != null && !source.delete() && source.exists()) {
+                VeloLog.w("Velo", "[velo.upload] cannot delete source " + source);
+            }
+        } catch (Exception e) {
+            VeloLog.w("Velo", "[velo.upload] bad upload cleanup payload: " + e);
+        }
+    }
+
     /** 启动通用文件上传，返回本地 upload id。 */
     public long startUpload(
             String filePath,
@@ -182,6 +386,14 @@ public class VeloRuntime {
                         mime,
                         sha256,
                         sizeBytes);
+    }
+
+    public void retryUpload(long uploadId) {
+        VeloRuntimeJni.get().retryUpload(mNativeVeloRuntime, uploadId);
+    }
+
+    public void cancelUpload(long uploadId) {
+        VeloRuntimeJni.get().cancelUpload(mNativeVeloRuntime, uploadId);
     }
 
     /** 启动通用文件下载，返回本地 download id。 */
@@ -270,6 +482,7 @@ public class VeloRuntime {
 
     @CalledByNative
     private void onEvent(String type, String payload) {
+        cleanupUriUploadSource(type, payload);
         for (EventListener listener : mListeners) {
             listener.onEvent(type, payload);
         }
@@ -342,6 +555,10 @@ public class VeloRuntime {
                 String mime,
                 String sha256,
                 long sizeBytes);
+
+        void retryUpload(long handle, long uploadId);
+
+        void cancelUpload(long handle, long uploadId);
 
         long startDownload(
                 long handle,

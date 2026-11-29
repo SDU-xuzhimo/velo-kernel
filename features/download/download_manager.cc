@@ -74,6 +74,18 @@ std::string ResolveUrl(const std::string& base_url,
   return base_url + "/" + content_url;
 }
 
+base::FilePath CacheMetadataPath(const base::FilePath& destination) {
+  return destination.AddExtension(FILE_PATH_LITERAL("meta"));
+}
+
+std::string ReadCacheMetadata(const base::FilePath& path) {
+  std::string json;
+  if (!base::ReadFileToString(path, &json)) {
+    return {};
+  }
+  return json;
+}
+
 std::string ComputeFileSha256(const base::FilePath& path) {
   base::File file(path, base::File::FLAG_OPEN | base::File::FLAG_READ);
   if (!file.IsValid()) {
@@ -180,10 +192,18 @@ DownloadManager::DownloadManager(HttpTransport* http,
     options_.retry_base_delay = base::Seconds(2);
   }
   retry_timer_.SetTaskRunner(base::SequencedTaskRunner::GetCurrentDefault());
+  cache_timer_.SetTaskRunner(base::SequencedTaskRunner::GetCurrentDefault());
+  if (options_.cache_maintenance_interval > base::TimeDelta()) {
+    cache_timer_.Start(
+        FROM_HERE, options_.cache_maintenance_interval,
+        base::BindRepeating(&DownloadManager::OnCacheMaintenanceTimer,
+                            weak_factory_.GetWeakPtr()));
+  }
 }
 
 DownloadManager::~DownloadManager() {
   retry_timer_.Stop();
+  cache_timer_.Stop();
   for (auto& [id, job] : jobs_) {
     if (job->active_request_id != 0 && download_transport_) {
       download_transport_->Cancel(job->active_request_id);
@@ -194,6 +214,9 @@ DownloadManager::~DownloadManager() {
 
 DownloadManager::DownloadId DownloadManager::StartDownload(
     DownloadRequest request) {
+  if (session_ && session_->IsLoggedIn()) {
+    SetAccount(session_->user().id);
+  }
   if (request.cache && IsSafeFileId(request.file_id)) {
     auto existing = cache_jobs_.find(request.file_id);
     if (existing != cache_jobs_.end()) {
@@ -208,10 +231,10 @@ DownloadManager::DownloadId DownloadManager::StartDownload(
     }
   }
   if (request.cache) {
-    if (IsSafeFileId(request.file_id) && !options_.cache_dir.empty()) {
+    const base::FilePath cache_root = CacheRoot();
+    if (IsSafeFileId(request.file_id) && !cache_root.empty()) {
       request.destination_path =
-          options_.cache_dir.Append(base::FilePath::FromUTF8Unsafe(
-              request.file_id));
+          cache_root.Append(base::FilePath::FromUTF8Unsafe(request.file_id));
     }
     if (request.content_url.empty() && IsSafeFileId(request.file_id)) {
       request.content_url =
@@ -238,7 +261,7 @@ DownloadManager::DownloadId DownloadManager::StartDownload(
     return download_id;
   }
   if (stored->request.cache) {
-    if (options_.cache_dir.empty() || !IsSafeFileId(stored->request.file_id) ||
+    if (CacheRoot().empty() || !IsSafeFileId(stored->request.file_id) ||
         stored->request.content_url.empty()) {
       Fail(download_id, "invalid_download_request", "Invalid download request");
       return download_id;
@@ -267,7 +290,7 @@ DownloadManager::DownloadId DownloadManager::StartDownload(
   }
 
   if (stored->request.size_bytes <= 0) {
-    FetchMetadata(download_id);
+    LoadCacheMetadata(download_id);
     return download_id;
   }
   PersistJob(download_id, "queued");
@@ -775,7 +798,8 @@ void DownloadManager::Complete(DownloadId download_id) {
   payload.Set("file", std::move(file_value));
   dispatcher_->Dispatch("download.completed", WriteJson(payload));
 
-  if (job->request.cache && !options_.cache_dir.empty()) {
+  if (job->request.cache) {
+    WriteCacheMetadata(download_id);
     EvictCacheIfNeeded();
   }
   if (job->request.cache && IsSafeFileId(job->request.file_id)) {
@@ -806,7 +830,7 @@ void DownloadManager::RetryDownload(DownloadId download_id) {
   job->status = "queued";
   PersistJob(download_id, "queued");
   if (job->request.size_bytes <= 0) {
-    FetchMetadata(download_id);
+    LoadCacheMetadata(download_id);
     return;
   }
   PrepareDownload(download_id);
@@ -877,11 +901,10 @@ void DownloadManager::OnPendingLoaded(std::vector<DownloadJob> pending) {
     job->request.size_bytes = record.size_bytes;
     job->request.destination_path =
         base::FilePath::FromUTF8Unsafe(record.destination_path);
-    if (job->request.cache && job->request.destination_path.empty() &&
-        !options_.cache_dir.empty() && IsSafeFileId(record.file_id)) {
+    if (job->request.cache && IsSafeFileId(record.file_id) &&
+        !CacheRoot().empty()) {
       job->request.destination_path =
-          options_.cache_dir.Append(
-              base::FilePath::FromUTF8Unsafe(record.file_id));
+          CacheRoot().Append(base::FilePath::FromUTF8Unsafe(record.file_id));
     }
     job->partial_path =
         job->request.destination_path.AddExtension(FILE_PATH_LITERAL("part"));
@@ -907,7 +930,7 @@ void DownloadManager::OnPendingLoaded(std::vector<DownloadJob> pending) {
       continue;
     }
     if (stored->request.size_bytes <= 0) {
-      FetchMetadata(record.id);
+      LoadCacheMetadata(record.id);
       continue;
     }
     PrepareDownload(record.id);
@@ -982,8 +1005,10 @@ void DownloadManager::EmitRetrying(DownloadId download_id, int64_t delay_ms) {
 }
 
 void DownloadManager::EvictCacheIfNeeded() {
-  if (options_.cache_dir.empty() ||
-      (options_.max_cache_bytes <= 0 && options_.cache_ttl <= base::TimeDelta())) {
+  const base::FilePath cache_root = CacheRoot();
+  if (cache_root.empty() ||
+      (options_.max_cache_bytes <= 0 &&
+       options_.cache_ttl <= base::TimeDelta())) {
     return;
   }
   std::vector<base::FilePath> protected_paths;
@@ -992,15 +1017,151 @@ void DownloadManager::EvictCacheIfNeeded() {
       continue;
     }
     protected_paths.push_back(job->request.destination_path);
+    protected_paths.push_back(
+        CacheMetadataPath(job->request.destination_path));
     protected_paths.push_back(job->partial_path);
     protected_paths.push_back(
         job->partial_path.AddExtension(FILE_PATH_LITERAL("range")));
   }
   base::ThreadPool::PostTask(
       FROM_HERE, {base::MayBlock(), base::TaskPriority::BEST_EFFORT},
-      base::BindOnce(&EnforceDownloadCache, options_.cache_dir,
+      base::BindOnce(&EnforceDownloadCache, cache_root,
                      options_.max_cache_bytes, options_.cache_ttl,
                      std::move(protected_paths)));
+}
+
+void DownloadManager::OnCacheMaintenanceTimer() {
+  EvictCacheIfNeeded();
+}
+
+base::FilePath DownloadManager::CacheRoot() const {
+  if (account_id_.empty() || options_.cache_dir.empty() ||
+      !IsSafeFileId(account_id_)) {
+    return {};
+  }
+  return options_.cache_dir.Append(
+      base::FilePath::FromUTF8Unsafe(account_id_));
+}
+
+void DownloadManager::SetAccount(const std::string& account_id) {
+  if (account_id_ == account_id) {
+    return;
+  }
+  ResetAccountState();
+  account_id_ = account_id;
+  restore_started_ = false;
+  if (!account_id_.empty()) {
+    EvictCacheIfNeeded();
+  }
+}
+
+void DownloadManager::ResetAccountState() {
+  retry_timer_.Stop();
+  for (auto& [id, job] : jobs_) {
+    if (job->active_request_id != 0 && download_transport_) {
+      download_transport_->Cancel(job->active_request_id);
+      job->active_request_id = 0;
+    }
+    DeletePersistedJob(id);
+    base::FilePath partial = job->partial_path;
+    base::ThreadPool::PostTask(
+        FROM_HERE, {base::MayBlock(), base::TaskPriority::BEST_EFFORT},
+        base::BindOnce([](base::FilePath path) { base::DeleteFile(path); },
+                       std::move(partial)));
+  }
+  jobs_.clear();
+  cache_jobs_.clear();
+  active_downloads_ = 0;
+}
+
+void DownloadManager::LoadCacheMetadata(DownloadId download_id) {
+  Job* job = FindJob(download_id);
+  if (!job || job->canceled) {
+    return;
+  }
+  const base::FilePath metadata_path =
+      CacheMetadataPath(job->request.destination_path);
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+      base::BindOnce(&ReadCacheMetadata, metadata_path),
+      base::BindPostTask(
+          base::SequencedTaskRunner::GetCurrentDefault(),
+          base::BindOnce(&DownloadManager::OnCacheMetadataLoaded,
+                         weak_factory_.GetWeakPtr(), download_id)));
+}
+
+void DownloadManager::OnCacheMetadataLoaded(DownloadId download_id,
+                                            std::string json) {
+  Job* job = FindJob(download_id);
+  if (!job || job->canceled) {
+    return;
+  }
+  std::optional<base::Value::Dict> root =
+      json.empty() ? std::nullopt
+                   : base::JSONReader::ReadDict(json, base::JSON_PARSE_RFC);
+  if (!root) {
+    FetchMetadata(download_id);
+    return;
+  }
+  const std::optional<double> size = root->FindDouble("size_bytes");
+  const std::string* content_url = root->FindString("content_url");
+  if (!size || *size <= 0 || !content_url) {
+    FetchMetadata(download_id);
+    return;
+  }
+  job->request.size_bytes = static_cast<int64_t>(*size);
+  job->request.content_url = *content_url;
+  if (const std::string* sha = root->FindString("sha256")) {
+    job->request.sha256 = *sha;
+  }
+  if (const std::string* mime = root->FindString("mime")) {
+    job->request.mime = *mime;
+  }
+  if (const std::string* kind = root->FindString("kind")) {
+    job->request.kind = *kind;
+  }
+  if (const std::string* name = root->FindString("display_name")) {
+    job->request.display_name = *name;
+  }
+  if (const std::string* etag = root->FindString("etag")) {
+    job->etag = *etag;
+  }
+  if (const std::string* modified = root->FindString("last_modified")) {
+    job->last_modified = *modified;
+  }
+  PersistJob(download_id, "queued");
+  PrepareDownload(download_id);
+}
+
+void DownloadManager::WriteCacheMetadata(DownloadId download_id) {
+  Job* job = FindJob(download_id);
+  if (!job || !job->request.cache) {
+    return;
+  }
+  base::Value::Dict metadata;
+  metadata.Set("size_bytes", static_cast<double>(job->request.size_bytes));
+  metadata.Set("sha256", job->request.sha256);
+  metadata.Set("mime", job->request.mime);
+  metadata.Set("kind", job->request.kind);
+  metadata.Set("content_url", job->request.content_url);
+  metadata.Set("display_name", job->request.display_name);
+  metadata.Set("etag", job->etag);
+  metadata.Set("last_modified", job->last_modified);
+  std::optional<std::string> json = base::WriteJson(metadata);
+  if (!json) {
+    return;
+  }
+  const base::FilePath path =
+      CacheMetadataPath(job->request.destination_path);
+  base::ThreadPool::PostTask(
+      FROM_HERE, {base::MayBlock(), base::TaskPriority::BEST_EFFORT},
+      base::BindOnce(
+          [](base::FilePath path, std::string json) {
+            if (!base::WriteFile(path, json)) {
+              LOG(WARNING) << "[velo.download] cannot write cache metadata";
+            }
+          },
+          path, std::move(*json)));
 }
 
 void DownloadManager::EmitFailed(DownloadId download_id,

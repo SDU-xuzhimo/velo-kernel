@@ -50,7 +50,12 @@ std::string StripTrailingSlash(std::string value) {
   return value;
 }
 
-std::string ComputeFileSha256(const base::FilePath& path) {
+constexpr double kHashProgressWeight = 0.1;
+
+std::string ComputeFileSha256(
+    const base::FilePath& path,
+    int64_t total_bytes,
+    const UploadProgressCallback& progress) {
   base::File file(path, base::File::FLAG_OPEN | base::File::FLAG_READ);
   if (!file.IsValid()) {
     return {};
@@ -58,16 +63,38 @@ std::string ComputeFileSha256(const base::FilePath& path) {
   std::unique_ptr<crypto::SecureHash> hash =
       crypto::SecureHash::Create(crypto::SecureHash::SHA256);
   std::array<uint8_t, 64 * 1024> buffer;
+  int64_t processed = 0;
+  int64_t last_reported = 0;
   while (true) {
     std::optional<size_t> read = file.ReadAtCurrentPos(buffer);
     if (!read || *read == 0) {
       break;
     }
     hash->Update(base::span<const uint8_t>(buffer).first(*read));
+    processed += static_cast<int64_t>(*read);
+    if (progress &&
+        (processed - last_reported >= 1024 * 1024 ||
+         (total_bytes > 0 && processed >= total_bytes))) {
+      last_reported = processed;
+      progress.Run(processed, total_bytes);
+    }
+  }
+  if (progress) {
+    progress.Run(total_bytes > 0 ? total_bytes : processed,
+                 total_bytes > 0 ? total_bytes : processed);
   }
   std::array<uint8_t, 32> digest;
   hash->Finish(digest);
   return base::HexEncode(digest);
+}
+
+bool IsTransientUploadResponse(const HttpResponse& response) {
+  if (response.net_error != 0) {
+    return true;
+  }
+  return response.status_code == 408 || response.status_code == 425 ||
+         response.status_code == 429 ||
+         (response.status_code >= 500 && response.status_code <= 599);
 }
 
 std::string ErrorCodeFromResponse(const HttpResponse& response) {
@@ -94,9 +121,12 @@ UploadManager::UploadManager(HttpTransport* http,
       session_(session),
       dispatcher_(dispatcher),
       store_(store),
-      base_url_(StripTrailingSlash(std::move(base_url))) {}
+      base_url_(StripTrailingSlash(std::move(base_url))) {
+  retry_timer_.SetTaskRunner(base::SequencedTaskRunner::GetCurrentDefault());
+}
 
 UploadManager::~UploadManager() {
+  retry_timer_.Stop();
   for (auto& [id, job] : jobs_) {
     if (job->active_request_id != 0 && upload_transport_) {
       upload_transport_->Cancel(job->active_request_id);
@@ -133,6 +163,7 @@ UploadManager::UploadId UploadManager::StartUpload(UploadSource source) {
     stored->source.mime = "application/octet-stream";
   }
   stored->created_at_ms = base::Time::Now().InMillisecondsSinceUnixEpoch();
+  stored->hash_required = stored->source.sha256.empty();
   if (stored->source.sha256.empty()) {
     StartHash(upload_id);
     return upload_id;
@@ -152,13 +183,31 @@ void UploadManager::StartHash(UploadId upload_id) {
     return;
   }
   PersistJob(upload_id, "hashing");
+  UploadProgressCallback progress = base::BindPostTask(
+      base::SequencedTaskRunner::GetCurrentDefault(),
+      base::BindRepeating(&UploadManager::OnHashProgress,
+                          weak_factory_.GetWeakPtr(), upload_id));
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
-      base::BindOnce(&ComputeFileSha256, job->source.file_path),
+      base::BindOnce(&ComputeFileSha256, job->source.file_path,
+                     job->source.size_bytes, std::move(progress)),
       base::BindPostTask(
           base::SequencedTaskRunner::GetCurrentDefault(),
           base::BindOnce(&UploadManager::OnHashComputed,
                          weak_factory_.GetWeakPtr(), upload_id)));
+}
+
+void UploadManager::OnHashProgress(UploadId upload_id,
+                                   int64_t processed_bytes,
+                                   int64_t total_bytes) {
+  Job* job = FindJob(upload_id);
+  if (!job || job->canceled || total_bytes <= 0) {
+    return;
+  }
+  const double phase_progress =
+      std::clamp(static_cast<double>(processed_bytes) / total_bytes, 0.0, 1.0);
+  EmitProgress(upload_id, "hashing", processed_bytes, total_bytes,
+               phase_progress, phase_progress * kHashProgressWeight);
 }
 
 void UploadManager::OnHashComputed(UploadId upload_id, std::string sha256) {
@@ -180,7 +229,17 @@ void UploadManager::RetryUpload(UploadId upload_id) {
   if (!job || job->canceled) {
     return;
   }
+  job->retry_count = 0;
+  job->retry_at_ms = 0;
   job->failed = false;
+  ContinueUpload(upload_id);
+}
+
+void UploadManager::ContinueUpload(UploadId upload_id) {
+  Job* job = FindJob(upload_id);
+  if (!job || job->canceled) {
+    return;
+  }
   if (job->source.sha256.empty()) {
     StartHash(upload_id);
   } else if (job->server_upload_id.empty()) {
@@ -192,6 +251,73 @@ void UploadManager::RetryUpload(UploadId upload_id) {
   }
 }
 
+bool UploadManager::MaybeAutoRetry(UploadId upload_id,
+                                   const HttpResponse& response,
+                                   const std::string& code,
+                                   const std::string& message) {
+  Job* job = FindJob(upload_id);
+  if (!job || job->canceled || !IsTransientUploadResponse(response) ||
+      job->retry_count >= 3) {
+    return false;
+  }
+  job->retry_count++;
+  job->failed = false;
+  job->status = "queued";
+  base::TimeDelta delay = base::Seconds(2) *
+                          (int64_t{1} << (job->retry_count - 1));
+  if (delay > base::Seconds(30)) {
+    delay = base::Seconds(30);
+  }
+  job->retry_at_ms =
+      base::Time::Now().InMillisecondsSinceUnixEpoch() + delay.InMilliseconds();
+  PersistJob(upload_id, "queued");
+  EmitRetrying(upload_id, delay.InMilliseconds());
+  ScheduleRetryTimer();
+  return true;
+}
+
+void UploadManager::ScheduleRetryTimer() {
+  retry_timer_.Stop();
+  const int64_t now_ms = base::Time::Now().InMillisecondsSinceUnixEpoch();
+  int64_t next_retry = 0;
+  for (const auto& [id, job] : jobs_) {
+    if (job->canceled || job->failed || job->status != "queued" ||
+        job->retry_at_ms <= now_ms) {
+      continue;
+    }
+    if (next_retry == 0 || job->retry_at_ms < next_retry) {
+      next_retry = job->retry_at_ms;
+    }
+  }
+  if (next_retry == 0) {
+    return;
+  }
+  retry_timer_.Start(
+      FROM_HERE, base::Milliseconds(next_retry - now_ms),
+      base::BindOnce(&UploadManager::OnRetryTimer,
+                     weak_factory_.GetWeakPtr()));
+}
+
+void UploadManager::OnRetryTimer() {
+  const int64_t now_ms = base::Time::Now().InMillisecondsSinceUnixEpoch();
+  std::vector<UploadId> due;
+  for (const auto& [id, job] : jobs_) {
+    if (!job->canceled && !job->failed && job->status == "queued" &&
+        job->retry_at_ms != 0 && job->retry_at_ms <= now_ms) {
+      due.push_back(id);
+    }
+  }
+  for (UploadId id : due) {
+    Job* job = FindJob(id);
+    if (!job) {
+      continue;
+    }
+    job->retry_at_ms = 0;
+    ContinueUpload(id);
+  }
+  ScheduleRetryTimer();
+}
+
 void UploadManager::CancelUpload(UploadId upload_id) {
   Job* job = FindJob(upload_id);
   if (!job) {
@@ -201,8 +327,18 @@ void UploadManager::CancelUpload(UploadId upload_id) {
   if (job->active_request_id != 0 && upload_transport_) {
     upload_transport_->Cancel(job->active_request_id);
   }
+  if (http_ && session_ && session_->IsLoggedIn() &&
+      !job->server_upload_id.empty()) {
+    HttpRequest request;
+    request.method = "DELETE";
+    request.url = base_url_ + "/uploads/" + job->server_upload_id;
+    request.headers["Authorization"] =
+        "Bearer " + session_->session_token();
+    http_->Send(std::move(request), base::BindOnce([](HttpResponse) {}));
+  }
   DeletePersistedJob(upload_id);
   jobs_.erase(upload_id);
+  ScheduleRetryTimer();
   base::Value::Dict payload;
   payload.Set("upload_id", static_cast<double>(upload_id));
   dispatcher_->Dispatch("upload.canceled", WriteJson(payload));
@@ -241,6 +377,7 @@ void UploadManager::OnPendingLoaded(std::vector<UploadJob> pending) {
     job->offset = record.uploaded_bytes;
     job->status = record.status;
     job->attempts = record.attempts;
+    job->hash_required = record.sha256.empty();
     job->created_at_ms = record.created_at_ms;
     job->expires_at_ms = record.expires_at_ms;
     Job* stored = job.get();
@@ -321,9 +458,14 @@ void UploadManager::OnCreateResponse(UploadId upload_id,
     return;
   }
   if (response.net_error != 0 || response.status_code != 201) {
-    Fail(upload_id, response.net_error != 0 ? "network_error"
-                                            : ErrorCodeFromResponse(response),
-         "Failed to create upload");
+    const std::string code = response.net_error != 0
+                                 ? "network_error"
+                                 : ErrorCodeFromResponse(response);
+    if (MaybeAutoRetry(upload_id, response, code,
+                       "Failed to create upload")) {
+      return;
+    }
+    Fail(upload_id, code, "Failed to create upload");
     return;
   }
   std::optional<base::Value::Dict> root =
@@ -371,9 +513,14 @@ void UploadManager::OnResumeResponse(UploadId upload_id,
     return;
   }
   if (response.net_error != 0 || response.status_code != 200) {
-    Fail(upload_id, response.net_error != 0 ? "network_error"
-                                            : ErrorCodeFromResponse(response),
-         "Failed to resume upload");
+    const std::string code = response.net_error != 0
+                                 ? "network_error"
+                                 : ErrorCodeFromResponse(response);
+    if (MaybeAutoRetry(upload_id, response, code,
+                       "Failed to resume upload")) {
+      return;
+    }
+    Fail(upload_id, code, "Failed to resume upload");
     return;
   }
   auto it = response.headers.find("x-upload-offset");
@@ -465,11 +612,16 @@ void UploadManager::OnUploadProgress(UploadId upload_id,
   const int64_t current =
       std::min(job->source.size_bytes,
                job->chunk_start_offset + uploaded_bytes);
-  base::Value::Dict payload;
-  payload.Set("upload_id", static_cast<double>(upload_id));
-  payload.Set("uploaded_bytes", static_cast<double>(current));
-  payload.Set("total_bytes", static_cast<double>(job->source.size_bytes));
-  dispatcher_->Dispatch("upload.progress", WriteJson(payload));
+  const double phase_progress =
+      job->source.size_bytes > 0
+          ? std::clamp(static_cast<double>(current) / job->source.size_bytes,
+                       0.0, 1.0)
+          : 0.0;
+  const double hash_weight =
+      job->hash_required ? kHashProgressWeight : 0.0;
+  EmitProgress(upload_id, "uploading", current, job->source.size_bytes,
+               phase_progress,
+               hash_weight + (1.0 - hash_weight) * phase_progress);
 }
 
 void UploadManager::OnChunkResponse(UploadId upload_id,
@@ -487,9 +639,14 @@ void UploadManager::OnChunkResponse(UploadId upload_id,
       base::JSONReader::ReadDict(response.body, base::JSON_PARSE_RFC);
   if (response.net_error != 0 ||
       (response.status_code != 200 && response.status_code != 409)) {
-    Fail(upload_id, response.net_error != 0 ? "network_error"
-                                            : ErrorCodeFromResponse(response),
-         "Failed to upload chunk");
+    const std::string code = response.net_error != 0
+                                 ? "network_error"
+                                 : ErrorCodeFromResponse(response);
+    if (MaybeAutoRetry(upload_id, response, code,
+                       "Failed to upload chunk")) {
+      return;
+    }
+    Fail(upload_id, code, "Failed to upload chunk");
     return;
   }
   const std::optional<double> uploaded_bytes =
@@ -541,9 +698,14 @@ void UploadManager::OnCompleteResponse(UploadId upload_id,
     return;
   }
   if (response.net_error != 0 || response.status_code != 201) {
-    Fail(upload_id, response.net_error != 0 ? "network_error"
-                                            : ErrorCodeFromResponse(response),
-         "Failed to complete upload");
+    const std::string code = response.net_error != 0
+                                 ? "network_error"
+                                 : ErrorCodeFromResponse(response);
+    if (MaybeAutoRetry(upload_id, response, code,
+                       "Failed to complete upload")) {
+      return;
+    }
+    Fail(upload_id, code, "Failed to complete upload");
     return;
   }
   std::optional<base::Value::Dict> root =
@@ -600,6 +762,33 @@ void UploadManager::Fail(UploadId upload_id,
   job->status = "failed";
   PersistJob(upload_id, "failed");
   EmitFailed(upload_id, code, message);
+}
+
+void UploadManager::EmitProgress(UploadId upload_id,
+                                 const char* phase,
+                                 int64_t phase_done,
+                                 int64_t phase_total,
+                                 double phase_progress,
+                                 double overall_progress) {
+  Job* job = FindJob(upload_id);
+  if (!job) {
+    return;
+  }
+  base::Value::Dict payload;
+  payload.Set("upload_id", static_cast<double>(upload_id));
+  payload.Set("phase", phase);
+  payload.Set("uploaded_bytes", static_cast<double>(phase_done));
+  payload.Set("total_bytes", static_cast<double>(phase_total));
+  payload.Set("phase_progress", phase_progress);
+  payload.Set("overall_progress", overall_progress);
+  dispatcher_->Dispatch("upload.progress", WriteJson(payload));
+}
+
+void UploadManager::EmitRetrying(UploadId upload_id, int64_t delay_ms) {
+  base::Value::Dict payload;
+  payload.Set("upload_id", static_cast<double>(upload_id));
+  payload.Set("delay_ms", static_cast<double>(delay_ms));
+  dispatcher_->Dispatch("upload.retrying", WriteJson(payload));
 }
 
 void UploadManager::EmitFailed(UploadId upload_id,

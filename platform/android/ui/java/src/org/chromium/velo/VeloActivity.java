@@ -83,6 +83,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private static final String EXTRA_UPLOAD_MIME = "velo_upload_mime";
     private static final String EXTRA_UPLOAD_SHA256 = "velo_upload_sha256";
     private static final String EXTRA_UPLOAD_SIZE = "velo_upload_size";
+    private static final String EXTRA_UPLOAD_URI = "velo_upload_uri";
     private static final String EXTRA_DOWNLOAD_FILE_ID = "velo_download_file_id";
     private static final String EXTRA_DOWNLOAD_URL = "velo_download_url";
     private static final String EXTRA_DOWNLOAD_NAME = "velo_download_name";
@@ -93,6 +94,7 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private static final String EXTRA_DOWNLOAD_PATH = "velo_download_path";
     private static final String EXTRA_DOWNLOAD_CACHE = "velo_download_cache";
     private static final String EXTRA_DOWNLOAD_ID = "velo_download_id";
+    private static final String EXTRA_UPLOAD_ID = "velo_upload_id";
 
     private static final int TAB_ROOM = 0;
     private static final int TAB_PROFILE = 1;
@@ -1895,6 +1897,9 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             case "upload.recreating":
                 VeloLog.i(TAG, "[velo.upload] recreating " + payload);
                 break;
+            case "upload.retrying":
+                VeloLog.i(TAG, "[velo.upload] retrying " + payload);
+                break;
             case "upload.failed":
                 VeloLog.w(TAG, "[velo.upload] failed " + payload);
                 break;
@@ -2070,6 +2075,36 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                                 sha256 == null ? "" : sha256,
                                 size);
                 VeloLog.i(TAG, "[velo.upload] debug upload_file id=" + uploadId);
+                break;
+            }
+            case "upload_retry": {
+                long uploadId = getIntent().getLongExtra(EXTRA_UPLOAD_ID, 0);
+                if (uploadId <= 0) {
+                    VeloLog.w(TAG, "[velo.upload] debug retry: invalid id");
+                    return;
+                }
+                VeloLog.i(TAG, "[velo.upload] debug retry id=" + uploadId);
+                mRuntime.retryUpload(uploadId);
+                break;
+            }
+            case "upload_cancel": {
+                long uploadId = getIntent().getLongExtra(EXTRA_UPLOAD_ID, 0);
+                if (uploadId <= 0) {
+                    VeloLog.w(TAG, "[velo.upload] debug cancel: invalid id");
+                    return;
+                }
+                VeloLog.i(TAG, "[velo.upload] debug cancel id=" + uploadId);
+                mRuntime.cancelUpload(uploadId);
+                break;
+            }
+            case "upload_uri": {
+                String uri = getIntent().getStringExtra(EXTRA_UPLOAD_URI);
+                if (uri == null || uri.isEmpty()) {
+                    VeloLog.w(TAG, "[velo.upload] debug upload_uri: missing uri");
+                    return;
+                }
+                long uploadId = mRuntime.startUploadUri(uri);
+                VeloLog.i(TAG, "[velo.upload] debug upload_uri id=" + uploadId);
                 break;
             }
             case "download_file": {

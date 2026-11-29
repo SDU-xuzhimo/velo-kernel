@@ -352,6 +352,22 @@ static jlong JNI_VeloRuntime_StartUpload(JNIEnv* env,
       static_cast<int64_t>(size_bytes)));
 }
 
+static void JNI_VeloRuntime_RetryUpload(JNIEnv* env,
+                                        jlong handle,
+                                        jlong upload_id) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_RetryUpload");
+  FromHandle(handle)->runtime()->RetryUpload(
+      static_cast<uint64_t>(upload_id));
+}
+
+static void JNI_VeloRuntime_CancelUpload(JNIEnv* env,
+                                         jlong handle,
+                                         jlong upload_id) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_CancelUpload");
+  FromHandle(handle)->runtime()->CancelUpload(
+      static_cast<uint64_t>(upload_id));
+}
+
 static jlong JNI_VeloRuntime_StartDownload(
     JNIEnv* env,
     jlong handle,

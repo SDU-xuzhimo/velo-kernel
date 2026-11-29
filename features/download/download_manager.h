@@ -38,6 +38,7 @@ struct DownloadOptions {
   base::FilePath cache_dir;
   int64_t max_cache_bytes = 512 * 1024 * 1024;
   base::TimeDelta cache_ttl = base::Days(30);
+  base::TimeDelta cache_maintenance_interval = base::Minutes(30);
 };
 
 // 通用文件下载库：有界并发 + 自动退避重试 + Range/If-Range 续传 +
@@ -60,6 +61,7 @@ class DownloadManager {
   DownloadId StartDownload(DownloadRequest request);
   // 只需要 file_id：自动使用 cache_dir、请求服务端元数据并按 file_id 去重。
   DownloadId StartCachedDownload(const std::string& file_id);
+  void SetAccount(const std::string& account_id);
   void RetryDownload(DownloadId download_id);
   void CancelDownload(DownloadId download_id);
   // 登录后调用，恢复本地未完成的下载任务。
@@ -91,6 +93,11 @@ class DownloadManager {
   Job* FindJob(DownloadId download_id);
   void FetchMetadata(DownloadId download_id);
   void OnMetadataResponse(DownloadId download_id, HttpResponse response);
+  void LoadCacheMetadata(DownloadId download_id);
+  void OnCacheMetadataLoaded(DownloadId download_id, std::string json);
+  void WriteCacheMetadata(DownloadId download_id);
+  void ResetAccountState();
+  base::FilePath CacheRoot() const;
   void PrepareDownload(DownloadId download_id);
   void OnPrepared(DownloadId download_id,
                   bool ok,
@@ -139,6 +146,7 @@ class DownloadManager {
                   const std::string& message);
   void EmitRetrying(DownloadId download_id, int64_t delay_ms);
   void EvictCacheIfNeeded();
+  void OnCacheMaintenanceTimer();
 
   DownloadOptions options_;
   raw_ptr<HttpTransport> http_;
@@ -149,11 +157,13 @@ class DownloadManager {
   std::string base_url_;
   std::map<DownloadId, std::unique_ptr<Job>> jobs_;
   std::map<std::string, DownloadId> cache_jobs_;
+  std::string account_id_;
   DownloadId next_download_id_ = 1;
   size_t active_downloads_ = 0;
   bool scheduling_ = false;
   bool restore_started_ = false;
   base::OneShotTimer retry_timer_;
+  base::RepeatingTimer cache_timer_;
   // 必须是最后一个成员。
   base::WeakPtrFactory<DownloadManager> weak_factory_{this};
 };

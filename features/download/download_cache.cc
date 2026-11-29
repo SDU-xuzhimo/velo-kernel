@@ -50,6 +50,10 @@ void EnforceDownloadCache(const base::FilePath& cache_dir,
                                   base::FileEnumerator::FILES);
   for (base::FilePath path = enumerator.Next(); !path.empty();
        path = enumerator.Next()) {
+    if (path.MatchesExtension(FILE_PATH_LITERAL(".meta"))) {
+      // Metadata sidecars follow their cached file; never evict them alone.
+      continue;
+    }
     base::File::Info info;
     if (!base::GetFileInfo(path, &info) || info.is_directory) {
       continue;
@@ -90,6 +94,7 @@ void EnforceDownloadCache(const base::FilePath& cache_dir,
       continue;
     }
     if (base::DeleteFile(it->path)) {
+      base::DeleteFile(it->path.AddExtension(FILE_PATH_LITERAL("meta")));
       remaining -= it->size;
       deleted++;
       it = entries.erase(it);

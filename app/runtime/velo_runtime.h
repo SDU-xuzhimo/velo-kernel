@@ -86,6 +86,8 @@ class VeloRuntime : public SessionManager::Observer {
                        const std::string& mime,
                        const std::string& sha256,
                        int64_t size_bytes);
+  void RetryUpload(uint64_t upload_id);
+  void CancelUpload(uint64_t upload_id);
   uint64_t StartDownload(const std::string& file_id,
                          const std::string& content_url,
                          const std::string& display_name,

@@ -180,6 +180,9 @@ void VeloRuntime::OnAuthStateChanged(AuthState state) {
   }
   switch (state) {
     case AuthState::kPasswordChangeRequired:
+      if (download_manager_) {
+        download_manager_->SetAccount("");
+      }
       if (room_manager_) {
         room_manager_->Leave();
       }
@@ -191,6 +194,7 @@ void VeloRuntime::OnAuthStateChanged(AuthState state) {
         upload_manager_->RestorePending();
       }
       if (download_manager_) {
+        download_manager_->SetAccount(session_manager_->user().id);
         download_manager_->RestorePending();
       }
       signaling_client_->Connect();
@@ -206,6 +210,9 @@ void VeloRuntime::OnAuthStateChanged(AuthState state) {
       }
       if (message_store_) {
         message_store_->ClearAll();
+      }
+      if (download_manager_) {
+        download_manager_->SetAccount("");
       }
       if (room_manager_) {
         room_manager_->Leave();
@@ -307,6 +314,18 @@ void VeloRuntime::RetryDownload(uint64_t download_id) {
 void VeloRuntime::CancelDownload(uint64_t download_id) {
   if (download_manager_) {
     download_manager_->CancelDownload(download_id);
+  }
+}
+
+void VeloRuntime::RetryUpload(uint64_t upload_id) {
+  if (upload_manager_) {
+    upload_manager_->RetryUpload(upload_id);
+  }
+}
+
+void VeloRuntime::CancelUpload(uint64_t upload_id) {
+  if (upload_manager_) {
+    upload_manager_->CancelUpload(upload_id);
   }
 }
 
