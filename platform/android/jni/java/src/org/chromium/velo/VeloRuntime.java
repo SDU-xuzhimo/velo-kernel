@@ -34,8 +34,8 @@ public class VeloRuntime {
                 VeloRuntimeJni.get()
                         .create(
                                 this,
-                                VeloConfig.getAuthBaseUrl(),
-                                VeloConfig.getSignalingUrl(),
+                                VeloConfigDebug.getAuthBaseUrl(),
+                                VeloConfigDebug.getSignalingUrl(),
                                 storageDir);
     }
 
@@ -167,6 +167,83 @@ public class VeloRuntime {
         VeloRuntimeJni.get().createChannel(mNativeVeloRuntime, name, kind);
     }
 
+    /** 启动通用文件上传，返回本地 upload id。 */
+    public long startUpload(
+            String filePath,
+            String displayName,
+            String mime,
+            String sha256,
+            long sizeBytes) {
+        return VeloRuntimeJni.get()
+                .startUpload(
+                        mNativeVeloRuntime,
+                        filePath,
+                        displayName,
+                        mime,
+                        sha256,
+                        sizeBytes);
+    }
+
+    /** 启动通用文件下载，返回本地 download id。 */
+    public long startDownload(
+            String fileId,
+            String contentUrl,
+            String displayName,
+            String mime,
+            String kind,
+            String sha256,
+            long sizeBytes,
+            String destinationPath) {
+        return startDownload(
+                fileId,
+                contentUrl,
+                displayName,
+                mime,
+                kind,
+                sha256,
+                sizeBytes,
+                destinationPath,
+                /* cache= */ false);
+    }
+
+    public long startDownload(
+            String fileId,
+            String contentUrl,
+            String displayName,
+            String mime,
+            String kind,
+            String sha256,
+            long sizeBytes,
+            String destinationPath,
+            boolean cache) {
+        return VeloRuntimeJni.get()
+                .startDownload(
+                        mNativeVeloRuntime,
+                        fileId,
+                        contentUrl,
+                        displayName,
+                        mime,
+                        kind,
+                        sha256,
+                        sizeBytes,
+                        destinationPath,
+                        cache);
+    }
+
+    /** 只提供 file_id，由下载库解析元数据并写入默认缓存目录。 */
+    public long startCachedDownload(String fileId) {
+        return VeloRuntimeJni.get()
+                .startCachedDownload(mNativeVeloRuntime, fileId);
+    }
+
+    public void retryDownload(long downloadId) {
+        VeloRuntimeJni.get().retryDownload(mNativeVeloRuntime, downloadId);
+    }
+
+    public void cancelDownload(long downloadId) {
+        VeloRuntimeJni.get().cancelDownload(mNativeVeloRuntime, downloadId);
+    }
+
     /** 删除当前频道中的一条消息。 */
     public void deleteMessage(String messageId) {
         VeloRuntimeJni.get().deleteMessage(mNativeVeloRuntime, messageId);
@@ -257,6 +334,32 @@ public class VeloRuntime {
         void sendChatMessage(long handle, String body);
 
         void deleteMessage(long handle, String messageId);
+
+        long startUpload(
+                long handle,
+                String filePath,
+                String displayName,
+                String mime,
+                String sha256,
+                long sizeBytes);
+
+        long startDownload(
+                long handle,
+                String fileId,
+                String contentUrl,
+                String displayName,
+                String mime,
+                String kind,
+                String sha256,
+                long sizeBytes,
+                String destinationPath,
+                boolean cache);
+
+        long startCachedDownload(long handle, String fileId);
+
+        void retryDownload(long handle, long downloadId);
+
+        void cancelDownload(long handle, long downloadId);
 
         String getAuthState(long handle);
 

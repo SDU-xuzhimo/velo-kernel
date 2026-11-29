@@ -5,8 +5,12 @@
 # 应用级网络：HTTP（SimpleURLLoader）与 WebSocket transport。
 source_set("network") {
   sources = [
+    "chromium_download_transport.cc",
+    "chromium_download_transport.h",
     "chromium_http_transport.cc",
     "chromium_http_transport.h",
+    "chromium_upload_transport.cc",
+    "chromium_upload_transport.h",
     "network_service.cc",
     "network_service.h",
     "web_socket_client.cc",
@@ -30,7 +34,9 @@ source_set("network") {
   ]
 
   public_deps = [
+    "//velo/core/services/net:download_transport",
     "//velo/core/services/net:http_transport",
+    "//velo/core/services/net:upload_transport",
     "//velo/core/services/net:websocket_transport",
   ]
 }

@@ -8,6 +8,7 @@
 
 #include "base/functional/bind.h"
 #include "base/logging.h"
+#include "base/strings/string_util.h"
 #include "base/location.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
@@ -79,9 +80,11 @@ void ChromiumHttpTransport::Send(HttpRequest request, HttpCallback callback) {
     return;
   }
 
+  const std::string method =
+      request.method.empty() ? "GET" : request.method;
   auto resource_request = std::make_unique<network::ResourceRequest>();
   resource_request->url = url;
-  resource_request->method = request.method.empty() ? "GET" : request.method;
+  resource_request->method = method;
   // 认证请求不携带页面 Cookie。
   resource_request->credentials_mode = network::mojom::CredentialsMode::kOmit;
   if (!request.follow_redirects) {
@@ -110,19 +113,63 @@ void ChromiumHttpTransport::Send(HttpRequest request, HttpCallback callback) {
   }
 
 
-  LOG(INFO) << "[velo.auth.http] "
-            << (request.method.empty() ? "GET" : request.method) << " "
-            << request.url;
+  LOG(INFO) << "[velo.auth.http] " << method << " " << request.url;
   const uint64_t request_id = next_request_id_++;
   network::SimpleURLLoader* loader_ptr = loader.get();
   pending_[request_id] = std::move(loader);
 
+  if (method == "HEAD") {
+    loader_ptr->DownloadHeadersOnly(
+        url_loader_factory_.get(),
+        base::BindOnce(&ChromiumHttpTransport::OnHeadersComplete,
+                       weak_factory_.GetWeakPtr(), request_id,
+                       std::move(callback)));
+    return;
+  }
   loader_ptr->DownloadToString(
       url_loader_factory_.get(),
       base::BindOnce(&ChromiumHttpTransport::OnComplete,
                      weak_factory_.GetWeakPtr(), request_id,
                      std::move(callback)),
       kMaxResponseBodySize);
+}
+
+void ChromiumHttpTransport::OnHeadersComplete(
+    uint64_t request_id,
+    HttpCallback callback,
+    scoped_refptr<net::HttpResponseHeaders> headers) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+
+  auto it = pending_.find(request_id);
+  if (it == pending_.end()) {
+    return;
+  }
+
+  HttpResponse response;
+  response.net_error = it->second->NetError();
+  const network::mojom::URLResponseHead* info = it->second->ResponseInfo();
+  if (headers) {
+    response.status_code = headers->response_code();
+    size_t iter = 0;
+    std::string name;
+    std::string value;
+    while (headers->EnumerateHeaderLines(&iter, &name, &value)) {
+      response.headers[base::ToLowerASCII(name)] = value;
+    }
+  } else if (info && info->headers) {
+    response.status_code = info->headers->response_code();
+    size_t iter = 0;
+    std::string name;
+    std::string value;
+    while (info->headers->EnumerateHeaderLines(&iter, &name, &value)) {
+      response.headers[base::ToLowerASCII(name)] = value;
+    }
+  }
+  pending_.erase(it);
+
+  LOG(INFO) << "[velo.auth.http] HEAD done net_error="
+            << response.net_error << " status=" << response.status_code;
+  std::move(callback).Run(std::move(response));
 }
 
 void ChromiumHttpTransport::OnComplete(
@@ -141,6 +188,12 @@ void ChromiumHttpTransport::OnComplete(
   const network::mojom::URLResponseHead* info = it->second->ResponseInfo();
   if (info && info->headers) {
     response.status_code = info->headers->response_code();
+    size_t iter = 0;
+    std::string name;
+    std::string value;
+    while (info->headers->EnumerateHeaderLines(&iter, &name, &value)) {
+      response.headers[base::ToLowerASCII(name)] = value;
+    }
   }
   if (body) {
     response.body = std::move(*body);

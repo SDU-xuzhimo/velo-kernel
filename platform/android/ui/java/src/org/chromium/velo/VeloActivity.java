@@ -78,6 +78,21 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
     private static final String EXTRA_CHANNEL_NAME = "velo_channel_name";
     private static final String EXTRA_CHANNEL_KIND = "velo_channel_kind";
     private static final String EXTRA_MESSAGE_ID = "velo_message_id";
+    private static final String EXTRA_UPLOAD_PATH = "velo_upload_path";
+    private static final String EXTRA_UPLOAD_NAME = "velo_upload_name";
+    private static final String EXTRA_UPLOAD_MIME = "velo_upload_mime";
+    private static final String EXTRA_UPLOAD_SHA256 = "velo_upload_sha256";
+    private static final String EXTRA_UPLOAD_SIZE = "velo_upload_size";
+    private static final String EXTRA_DOWNLOAD_FILE_ID = "velo_download_file_id";
+    private static final String EXTRA_DOWNLOAD_URL = "velo_download_url";
+    private static final String EXTRA_DOWNLOAD_NAME = "velo_download_name";
+    private static final String EXTRA_DOWNLOAD_MIME = "velo_download_mime";
+    private static final String EXTRA_DOWNLOAD_KIND = "velo_download_kind";
+    private static final String EXTRA_DOWNLOAD_SHA256 = "velo_download_sha256";
+    private static final String EXTRA_DOWNLOAD_SIZE = "velo_download_size";
+    private static final String EXTRA_DOWNLOAD_PATH = "velo_download_path";
+    private static final String EXTRA_DOWNLOAD_CACHE = "velo_download_cache";
+    private static final String EXTRA_DOWNLOAD_ID = "velo_download_id";
 
     private static final int TAB_ROOM = 0;
     private static final int TAB_PROFILE = 1;
@@ -1871,6 +1886,36 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
             case "chat.error":
                 toast(chatErrorMessage(payload));
                 break;
+            case "upload.progress":
+                VeloLog.i(TAG, "[velo.upload] progress " + payload);
+                break;
+            case "upload.completed":
+                VeloLog.i(TAG, "[velo.upload] completed " + payload);
+                break;
+            case "upload.recreating":
+                VeloLog.i(TAG, "[velo.upload] recreating " + payload);
+                break;
+            case "upload.failed":
+                VeloLog.w(TAG, "[velo.upload] failed " + payload);
+                break;
+            case "upload.canceled":
+                VeloLog.i(TAG, "[velo.upload] canceled " + payload);
+                break;
+            case "download.progress":
+                VeloLog.i(TAG, "[velo.download] progress " + payload);
+                break;
+            case "download.completed":
+                VeloLog.i(TAG, "[velo.download] completed " + payload);
+                break;
+            case "download.retrying":
+                VeloLog.i(TAG, "[velo.download] retrying " + payload);
+                break;
+            case "download.failed":
+                VeloLog.w(TAG, "[velo.download] failed " + payload);
+                break;
+            case "download.canceled":
+                VeloLog.i(TAG, "[velo.download] canceled " + payload);
+                break;
             default:
                 break;
         }
@@ -2005,6 +2050,86 @@ public class VeloActivity extends Activity implements VeloRuntime.EventListener 
                 }
                 VeloLog.i(TAG, "[velo.chat] debug create_channel " + name + " " + kind);
                 mRuntime.createChannel(name, kind);
+                break;
+            }
+            case "upload_file": {
+                String path = getIntent().getStringExtra(EXTRA_UPLOAD_PATH);
+                String name = getIntent().getStringExtra(EXTRA_UPLOAD_NAME);
+                String mime = getIntent().getStringExtra(EXTRA_UPLOAD_MIME);
+                String sha256 = getIntent().getStringExtra(EXTRA_UPLOAD_SHA256);
+                long size = getIntent().getLongExtra(EXTRA_UPLOAD_SIZE, 0);
+                if (path == null || path.isEmpty() || size <= 0) {
+                    VeloLog.w(TAG, "[velo.upload] debug upload_file: invalid source");
+                    return;
+                }
+                long uploadId =
+                        mRuntime.startUpload(
+                                path,
+                                name == null ? "" : name,
+                                mime == null ? "application/octet-stream" : mime,
+                                sha256 == null ? "" : sha256,
+                                size);
+                VeloLog.i(TAG, "[velo.upload] debug upload_file id=" + uploadId);
+                break;
+            }
+            case "download_file": {
+                String fileId = getIntent().getStringExtra(EXTRA_DOWNLOAD_FILE_ID);
+                String url = getIntent().getStringExtra(EXTRA_DOWNLOAD_URL);
+                String name = getIntent().getStringExtra(EXTRA_DOWNLOAD_NAME);
+                String mime = getIntent().getStringExtra(EXTRA_DOWNLOAD_MIME);
+                String kind = getIntent().getStringExtra(EXTRA_DOWNLOAD_KIND);
+                String sha256 = getIntent().getStringExtra(EXTRA_DOWNLOAD_SHA256);
+                long size = getIntent().getLongExtra(EXTRA_DOWNLOAD_SIZE, 0);
+                String path = getIntent().getStringExtra(EXTRA_DOWNLOAD_PATH);
+                boolean cache = getIntent().getBooleanExtra(EXTRA_DOWNLOAD_CACHE, false);
+                if (fileId == null || fileId.isEmpty() || url == null
+                        || url.isEmpty() || path == null || path.isEmpty()
+                        || size <= 0) {
+                    VeloLog.w(TAG, "[velo.download] debug download_file: invalid request");
+                    return;
+                }
+                long downloadId =
+                        mRuntime.startDownload(
+                                fileId,
+                                url,
+                                name == null ? "" : name,
+                                mime == null ? "application/octet-stream" : mime,
+                                kind == null ? "file" : kind,
+                                sha256 == null ? "" : sha256,
+                                size,
+                                path,
+                                cache);
+                VeloLog.i(TAG, "[velo.download] debug download_file id=" + downloadId);
+                break;
+            }
+            case "download_cached_file": {
+                String fileId = getIntent().getStringExtra(EXTRA_DOWNLOAD_FILE_ID);
+                if (fileId == null || fileId.isEmpty()) {
+                    VeloLog.w(TAG, "[velo.download] debug cached_file: missing id");
+                    return;
+                }
+                long downloadId = mRuntime.startCachedDownload(fileId);
+                VeloLog.i(TAG, "[velo.download] debug cached_file id=" + downloadId);
+                break;
+            }
+            case "download_retry": {
+                long downloadId = getIntent().getLongExtra(EXTRA_DOWNLOAD_ID, 0);
+                if (downloadId <= 0) {
+                    VeloLog.w(TAG, "[velo.download] debug retry: invalid id");
+                    return;
+                }
+                VeloLog.i(TAG, "[velo.download] debug retry id=" + downloadId);
+                mRuntime.retryDownload(downloadId);
+                break;
+            }
+            case "download_cancel": {
+                long downloadId = getIntent().getLongExtra(EXTRA_DOWNLOAD_ID, 0);
+                if (downloadId <= 0) {
+                    VeloLog.w(TAG, "[velo.download] debug cancel: invalid id");
+                    return;
+                }
+                VeloLog.i(TAG, "[velo.download] debug cancel id=" + downloadId);
+                mRuntime.cancelDownload(downloadId);
                 break;
             }
             case "delete_message": {

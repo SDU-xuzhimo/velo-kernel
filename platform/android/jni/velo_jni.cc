@@ -25,11 +25,15 @@
 
 #include "velo/app/runtime/velo_runtime.h"
 #include "velo/app/session/session_manager.h"
+#include "velo/core/chromium/network/chromium_download_transport.h"
 #include "velo/core/chromium/network/chromium_http_transport.h"
 #include "velo/core/chromium/network/network_service.h"
+#include "velo/core/chromium/network/chromium_upload_transport.h"
 #include "velo/core/chromium/network/chromium_websocket_transport.h"
 #include "velo/platform/android/secure_storage/android_secure_token_store.h"
+#include "velo/platform/android/storage/sqlite_download_store.h"
 #include "velo/platform/android/storage/sqlite_message_store.h"
+#include "velo/platform/android/storage/sqlite_upload_store.h"
 #include "velo/core/services/identity/device.h"
 
 using base::android::AttachCurrentThread;
@@ -68,7 +72,7 @@ class VeloBridge : public EventSink {
     auto factory = network_service_->GetURLLoaderFactory();
     LOG(INFO) << "[velo.auth] URLLoaderFactory "
               << (factory ? "ready" : "null");
-    auto transport = std::make_unique<ChromiumHttpTransport>(std::move(factory));
+    auto transport = std::make_unique<ChromiumHttpTransport>(factory);
     auto token_store = std::make_unique<AndroidSecureTokenStore>();
     const std::string auth_base =
         auth_base_url_.empty() ? "http://127.0.0.1:8787" : auth_base_url_;
@@ -79,6 +83,21 @@ class VeloBridge : public EventSink {
     runtime_->InitializeMessageStore(std::make_unique<SQLiteMessageStore>(
         base::FilePath::FromUTF8Unsafe(storage_dir_)
             .Append(FILE_PATH_LITERAL("velo_messages.sqlite"))));
+    runtime_->InitializeUpload(
+        std::make_unique<ChromiumUploadTransport>(factory),
+        std::make_unique<SQLiteUploadStore>(
+            base::FilePath::FromUTF8Unsafe(storage_dir_)
+                .Append(FILE_PATH_LITERAL("velo_uploads.sqlite"))),
+        auth_base);
+    runtime_->InitializeDownload(
+        std::make_unique<ChromiumDownloadTransport>(factory),
+        std::make_unique<SQLiteDownloadStore>(
+            base::FilePath::FromUTF8Unsafe(storage_dir_)
+                .Append(FILE_PATH_LITERAL("velo_downloads.sqlite"))),
+        auth_base,
+        base::FilePath::FromUTF8Unsafe(storage_dir_)
+            .Append(FILE_PATH_LITERAL("download_cache"))
+            .AsUTF8Unsafe());
 
     auto ws_transport =
         std::make_unique<ChromiumWebSocketTransport>(network_service_);
@@ -315,6 +334,73 @@ static void JNI_VeloRuntime_CreateChannel(JNIEnv* env,
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_CreateChannel");
   FromHandle(handle)->runtime()->CreateChannel(
       ConvertJavaStringToUTF8(env, name), ConvertJavaStringToUTF8(env, kind));
+}
+
+static jlong JNI_VeloRuntime_StartUpload(JNIEnv* env,
+                                        jlong handle,
+                                        const JavaRef<jstring>& file_path,
+                                        const JavaRef<jstring>& display_name,
+                                        const JavaRef<jstring>& mime,
+                                        const JavaRef<jstring>& sha256,
+                                        jlong size_bytes) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_StartUpload");
+  return static_cast<jlong>(FromHandle(handle)->runtime()->StartUpload(
+      ConvertJavaStringToUTF8(env, file_path),
+      ConvertJavaStringToUTF8(env, display_name),
+      ConvertJavaStringToUTF8(env, mime),
+      ConvertJavaStringToUTF8(env, sha256),
+      static_cast<int64_t>(size_bytes)));
+}
+
+static jlong JNI_VeloRuntime_StartDownload(
+    JNIEnv* env,
+    jlong handle,
+    const JavaRef<jstring>& file_id,
+    const JavaRef<jstring>& content_url,
+    const JavaRef<jstring>& display_name,
+    const JavaRef<jstring>& mime,
+    const JavaRef<jstring>& kind,
+    const JavaRef<jstring>& sha256,
+    jlong size_bytes,
+    const JavaRef<jstring>& destination_path,
+    jboolean cache) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_StartDownload");
+  return static_cast<jlong>(FromHandle(handle)->runtime()->StartDownload(
+      ConvertJavaStringToUTF8(env, file_id),
+      ConvertJavaStringToUTF8(env, content_url),
+      ConvertJavaStringToUTF8(env, display_name),
+      ConvertJavaStringToUTF8(env, mime),
+      ConvertJavaStringToUTF8(env, kind),
+      ConvertJavaStringToUTF8(env, sha256),
+      static_cast<int64_t>(size_bytes),
+      ConvertJavaStringToUTF8(env, destination_path),
+      static_cast<bool>(cache)));
+}
+
+static jlong JNI_VeloRuntime_StartCachedDownload(
+    JNIEnv* env,
+    jlong handle,
+    const JavaRef<jstring>& file_id) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_StartCachedDownload");
+  return static_cast<jlong>(
+      FromHandle(handle)->runtime()->StartCachedDownload(
+          ConvertJavaStringToUTF8(env, file_id)));
+}
+
+static void JNI_VeloRuntime_RetryDownload(JNIEnv* env,
+                                          jlong handle,
+                                          jlong download_id) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_RetryDownload");
+  FromHandle(handle)->runtime()->RetryDownload(
+      static_cast<uint64_t>(download_id));
+}
+
+static void JNI_VeloRuntime_CancelDownload(JNIEnv* env,
+                                           jlong handle,
+                                           jlong download_id) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_CancelDownload");
+  FromHandle(handle)->runtime()->CancelDownload(
+      static_cast<uint64_t>(download_id));
 }
 
 static void JNI_VeloRuntime_DeleteMessage(

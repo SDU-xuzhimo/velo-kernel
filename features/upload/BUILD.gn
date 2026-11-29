@@ -1,0 +1,23 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# 通用文件上传库：不感知头像/消息附件，只返回 file_id。
+source_set("upload") {
+  sources = [
+    "upload.cc",
+    "upload.h",
+    "upload_manager.cc",
+    "upload_manager.h",
+    "upload_store.h",
+  ]
+
+  deps = [
+    "//base",
+    "//crypto",
+    "//velo/core/services/event",
+    "//velo/core/services/net:http_transport",
+    "//velo/core/services/net:upload_transport",
+    "//velo/core/services/signaling",
+  ]
+}

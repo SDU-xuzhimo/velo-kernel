@@ -1,0 +1,24 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# 通用文件下载库：不感知头像/消息附件，只返回本地文件路径。
+source_set("download") {
+  sources = [
+    "download.cc",
+    "download.h",
+    "download_cache.cc",
+    "download_cache.h",
+    "download_manager.cc",
+    "download_manager.h",
+    "download_store.h",
+  ]
+
+  deps = [
+    "//base",
+    "//crypto",
+    "//velo/core/services/event",
+    "//velo/core/services/net:download_transport",
+    "//velo/core/services/signaling",
+  ]
+}

@@ -17,12 +17,18 @@
 namespace velo {
 
 class AuthClient;
+class DownloadManager;
+class DownloadStore;
+class DownloadTransport;
 class HttpTransport;
 class MessageChannelManager;
 class MessageStore;
 class RoomManager;
 class SignalingClient;
 class SignalingMessageRouter;
+class UploadManager;
+class UploadStore;
+class UploadTransport;
 class WebSocketTransport;
 class TokenStore;
 
@@ -50,6 +56,13 @@ class VeloRuntime : public SessionManager::Observer {
   void InitializeSignaling(std::unique_ptr<WebSocketTransport> transport,
                            std::string url);
   void InitializeMessageStore(std::unique_ptr<MessageStore> store);
+  void InitializeUpload(std::unique_ptr<UploadTransport> transport,
+                        std::unique_ptr<UploadStore> store,
+                        std::string base_url);
+  void InitializeDownload(std::unique_ptr<DownloadTransport> transport,
+                          std::unique_ptr<DownloadStore> store,
+                          std::string base_url,
+                          std::string cache_dir);
   SessionManager* session_manager() { return session_manager_.get(); }
   SignalingClient* signaling_client() { return signaling_client_.get(); }
   RoomManager* room_manager() { return room_manager_.get(); }
@@ -68,6 +81,23 @@ class VeloRuntime : public SessionManager::Observer {
   // 调试/早期联调用：向当前文字频道发送文本。
   void SendChatMessage(const std::string& body);
   void DeleteMessage(const std::string& message_id);
+  uint64_t StartUpload(const std::string& file_path,
+                       const std::string& display_name,
+                       const std::string& mime,
+                       const std::string& sha256,
+                       int64_t size_bytes);
+  uint64_t StartDownload(const std::string& file_id,
+                         const std::string& content_url,
+                         const std::string& display_name,
+                         const std::string& mime,
+                         const std::string& kind,
+                         const std::string& sha256,
+                         int64_t size_bytes,
+                         const std::string& destination_path,
+                         bool cache);
+  uint64_t StartCachedDownload(const std::string& file_id);
+  void RetryDownload(uint64_t download_id);
+  void CancelDownload(uint64_t download_id);
 
   // SessionManager::Observer:
   void OnAuthStateChanged(AuthState state) override;
@@ -91,6 +121,12 @@ class VeloRuntime : public SessionManager::Observer {
   std::unique_ptr<AuthClient> auth_client_;
   std::unique_ptr<SessionManager> session_manager_;
   std::unique_ptr<MessageStore> message_store_;
+  std::unique_ptr<UploadStore> upload_store_;
+  std::unique_ptr<UploadTransport> upload_transport_;
+  std::unique_ptr<UploadManager> upload_manager_;
+  std::unique_ptr<DownloadStore> download_store_;
+  std::unique_ptr<DownloadTransport> download_transport_;
+  std::unique_ptr<DownloadManager> download_manager_;
   std::unique_ptr<WebSocketTransport> signaling_transport_;
   std::unique_ptr<SignalingClient> signaling_client_;
   std::unique_ptr<RoomManager> room_manager_;

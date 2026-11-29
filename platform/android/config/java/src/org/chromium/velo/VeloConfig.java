@@ -7,8 +7,8 @@ package org.chromium.velo;
 /**
  * 服务端地址集中配置。
  *
- * <p>生产默认指向 Tailscale MagicDNS；本地调试可显式传入
- * {@code http://127.0.0.1:8787}，配合 {@code adb reverse tcp:8787 tcp:8787}。
+ * <p>生产默认指向 Tailscale MagicDNS；本地开发使用
+ * {@link VeloConfigDebug}，配合 {@code adb reverse tcp:8787 tcp:8787}。
  */
 public final class VeloConfig {
     private static final String DEFAULT_SERVER = "https://velo-server.tailed766f.ts.net";

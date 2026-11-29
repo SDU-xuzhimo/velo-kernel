@@ -13,8 +13,15 @@
 #include "velo/core/services/signaling/signaling_message_router.h"
 #include "velo/features/messaging/message_channel_manager.h"
 #include "velo/features/messaging/message_store.h"
+#include "velo/features/download/download_manager.h"
+#include "velo/features/download/download_store.h"
+#include "velo/features/upload/upload_manager.h"
+#include "velo/features/upload/upload_store.h"
 #include "velo/features/room/channel.h"
+#include "velo/core/services/net/download_transport.h"
+#include "velo/core/services/net/upload_transport.h"
 #include "velo/features/room/room_manager.h"
+#include "base/files/file_path.h"
 
 namespace velo {
 
@@ -45,6 +52,12 @@ void VeloRuntime::InitializeAuth(
   message_channels_.reset();
   room_manager_.reset();
   message_store_.reset();
+  upload_manager_.reset();
+  upload_transport_.reset();
+  upload_store_.reset();
+  download_manager_.reset();
+  download_transport_.reset();
+  download_store_.reset();
   signaling_client_.reset();
   signaling_transport_.reset();
   session_manager_.reset();
@@ -107,6 +120,48 @@ void VeloRuntime::InitializeSignaling(
 
 }
 
+void VeloRuntime::InitializeUpload(
+    std::unique_ptr<UploadTransport> transport,
+    std::unique_ptr<UploadStore> store,
+    std::string base_url) {
+  upload_manager_.reset();
+  upload_transport_.reset();
+  upload_store_ = std::move(store);
+  upload_transport_ = std::move(transport);
+  if (upload_store_) {
+    upload_store_->Initialize(base::BindOnce([](bool) {}));
+  }
+  if (!session_manager_ || !http_transport_ || !upload_transport_) {
+    return;
+  }
+  upload_manager_ = std::make_unique<UploadManager>(
+      http_transport_.get(), upload_transport_.get(), session_manager_.get(),
+      &event_dispatcher_, upload_store_.get(), std::move(base_url));
+}
+
+void VeloRuntime::InitializeDownload(
+    std::unique_ptr<DownloadTransport> transport,
+    std::unique_ptr<DownloadStore> store,
+    std::string base_url,
+    std::string cache_dir) {
+  download_manager_.reset();
+  download_transport_.reset();
+  download_store_ = std::move(store);
+  download_transport_ = std::move(transport);
+  if (download_store_) {
+    download_store_->Initialize(base::BindOnce([](bool) {}));
+  }
+  if (!session_manager_ || !download_transport_) {
+    return;
+  }
+  DownloadOptions options;
+  options.cache_dir = base::FilePath::FromUTF8Unsafe(cache_dir);
+  download_manager_ = std::make_unique<DownloadManager>(
+      http_transport_.get(), download_transport_.get(), session_manager_.get(),
+      &event_dispatcher_, download_store_.get(), std::move(base_url),
+      std::move(options));
+}
+
 void VeloRuntime::InitializeMessageStore(std::unique_ptr<MessageStore> store) {
   message_store_ = std::move(store);
   if (!message_store_) {
@@ -132,6 +187,12 @@ void VeloRuntime::OnAuthStateChanged(AuthState state) {
       break;
     case AuthState::kLoggedIn:
       auth_cleanup_done_ = false;
+      if (upload_manager_) {
+        upload_manager_->RestorePending();
+      }
+      if (download_manager_) {
+        download_manager_->RestorePending();
+      }
       signaling_client_->Connect();
       break;
     case AuthState::kLoggedOut:
@@ -185,6 +246,67 @@ void VeloRuntime::CreateChannel(const std::string& name,
                                 const std::string& kind) {
   if (room_manager_) {
     room_manager_->CreateChannel(name, ChannelKindFromString(kind));
+  }
+}
+
+uint64_t VeloRuntime::StartUpload(const std::string& file_path,
+                                  const std::string& display_name,
+                                  const std::string& mime,
+                                  const std::string& sha256,
+                                  int64_t size_bytes) {
+  if (!upload_manager_) {
+    return 0;
+  }
+  UploadSource source;
+  source.file_path = base::FilePath::FromUTF8Unsafe(file_path);
+  source.display_name = display_name;
+  source.mime = mime;
+  source.sha256 = sha256;
+  source.size_bytes = size_bytes;
+  return upload_manager_->StartUpload(std::move(source));
+}
+
+uint64_t VeloRuntime::StartDownload(const std::string& file_id,
+                                    const std::string& content_url,
+                                    const std::string& display_name,
+                                    const std::string& mime,
+                                    const std::string& kind,
+                                    const std::string& sha256,
+                                    int64_t size_bytes,
+                                    const std::string& destination_path,
+                                    bool cache) {
+  if (!download_manager_) {
+    return 0;
+  }
+  DownloadRequest request;
+  request.file_id = file_id;
+  request.content_url = content_url;
+  request.display_name = display_name;
+  request.mime = mime;
+  request.kind = kind;
+  request.sha256 = sha256;
+  request.size_bytes = size_bytes;
+  request.destination_path = base::FilePath::FromUTF8Unsafe(destination_path);
+  request.cache = cache;
+  return download_manager_->StartDownload(std::move(request));
+}
+
+uint64_t VeloRuntime::StartCachedDownload(const std::string& file_id) {
+  if (!download_manager_) {
+    return 0;
+  }
+  return download_manager_->StartCachedDownload(file_id);
+}
+
+void VeloRuntime::RetryDownload(uint64_t download_id) {
+  if (download_manager_) {
+    download_manager_->RetryDownload(download_id);
+  }
+}
+
+void VeloRuntime::CancelDownload(uint64_t download_id) {
+  if (download_manager_) {
+    download_manager_->CancelDownload(download_id);
   }
 }
 

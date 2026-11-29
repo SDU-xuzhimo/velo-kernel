@@ -5,14 +5,20 @@
 # 客户端本地消息存储（SQLite）：频道目录、消息与同步水位。
 source_set("storage") {
   sources = [
+    "sqlite_download_store.cc",
+    "sqlite_download_store.h",
     "sqlite_message_store.cc",
     "sqlite_message_store.h",
+    "sqlite_upload_store.cc",
+    "sqlite_upload_store.h",
   ]
 
   deps = [
     "//base",
     "//sql",
+    "//velo/features/download",
     "//velo/features/messaging",
+    "//velo/features/upload",
     "//velo/features/room",
   ]
 }

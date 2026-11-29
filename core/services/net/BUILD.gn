@@ -16,3 +16,27 @@ source_set("http_transport") {
 source_set("websocket_transport") {
   sources = [ "websocket_transport.h" ]
 }
+
+# 文件分块上传传输接口。
+source_set("upload_transport") {
+  sources = [
+    "upload_transport.cc",
+    "upload_transport.h",
+  ]
+
+  deps = [ "//base" ]
+
+  public_deps = [ ":http_transport" ]
+}
+
+# 文件下载传输接口（支持 Range 续传）。
+source_set("download_transport") {
+  sources = [
+    "download_transport.cc",
+    "download_transport.h",
+  ]
+
+  deps = [ "//base" ]
+
+  public_deps = [ ":http_transport" ]
+}

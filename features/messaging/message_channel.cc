@@ -211,14 +211,6 @@ void MessageChannel::FlushPending() {
     if (message.status != MessageStatus::kPending) {
       continue;
     }
-    if (!message.attachments.empty()) {
-      message.status = MessageStatus::kFailed;
-      if (store_) {
-        store_->UpsertMessage(message);
-      }
-      EmitUpdated(message);
-      continue;
-    }
     // 服务端按 client_msg_id 幂等；重发安全，ACK 后再改为 sent。
     SendStoredMessage(message);
   }
@@ -265,17 +257,6 @@ void MessageChannel::SendMessage(const MessageDraft& draft) {
     dispatcher_->Dispatch("chat.error", WriteJson(payload));
     return;
   }
-  if (!draft.attachments.empty()) {
-    // 附件上传尚未接入；避免发送不完整的附件消息。
-    base::Value::Dict payload;
-    payload.Set("code", "attachments_not_supported");
-    payload.Set("message", "Attachment upload is not implemented yet");
-    payload.Set("channel_id", channel_id_);
-    payload.Set("request_type", "msg.send");
-    dispatcher_->Dispatch("chat.error", WriteJson(payload));
-    return;
-  }
-
   Message message;
   message.id = base::Uuid::GenerateRandomV4().AsLowercaseString();
   message.domain_id = domain_id_;
@@ -287,6 +268,9 @@ void MessageChannel::SendMessage(const MessageDraft& draft) {
                             : session_->user().display_name;
   message.body = draft.body;
   message.kind = draft.kind;
+  if (message.kind == MessageKind::kText && !draft.attachments.empty()) {
+    message.kind = draft.attachments.front().kind;
+  }
   message.attachments = draft.attachments;
   message.created_at_ms = base::Time::Now().InMillisecondsSinceUnixEpoch();
   message.status = MessageStatus::kPending;

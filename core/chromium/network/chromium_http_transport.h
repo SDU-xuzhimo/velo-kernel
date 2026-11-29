@@ -16,6 +16,10 @@
 #include "base/sequence_checker.h"
 #include "velo/core/services/net/http_transport.h"
 
+namespace net {
+class HttpResponseHeaders;
+}  // namespace net
+
 namespace network {
 class SharedURLLoaderFactory;
 class SimpleURLLoader;
@@ -40,6 +44,10 @@ class ChromiumHttpTransport : public HttpTransport {
   void OnComplete(uint64_t request_id,
                   HttpCallback callback,
                   std::optional<std::string> body);
+  void OnHeadersComplete(
+      uint64_t request_id,
+      HttpCallback callback,
+      scoped_refptr<net::HttpResponseHeaders> headers);
 
   scoped_refptr<network::SharedURLLoaderFactory> url_loader_factory_;
   std::map<uint64_t, std::unique_ptr<network::SimpleURLLoader>> pending_;
