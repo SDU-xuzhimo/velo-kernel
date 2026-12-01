@@ -41,6 +41,7 @@ android_library("velo_java") {
     "platform/android/ui/java/src/org/chromium/velo/ui/home/ProfileFragment.java",
     "platform/android/ui/java/src/org/chromium/velo/ui/home/TextChannelFragment.java",
     "platform/android/ui/java/src/org/chromium/velo/ui/login/LoginFragment.java",
+    "platform/android/ui/java/src/org/chromium/velo/ui/profile/ProfileEditFragment.java",
   ]
   deps = [
     ":velo_resources",
@@ -221,6 +222,7 @@ android_resources("velo_resources") {
     "platform/android/res/drawable/bg_warning_card.xml",
     "platform/android/res/drawable/ic_back.xml",
     "platform/android/res/drawable/ic_bell.xml",
+    "platform/android/res/drawable/ic_camera.xml",
     "platform/android/res/drawable/ic_chevron.xml",
     "platform/android/res/drawable/ic_close.xml",
     "platform/android/res/drawable/ic_delete.xml",
@@ -258,6 +260,7 @@ android_resources("velo_resources") {
     "platform/android/res/layout/fragment_home.xml",
     "platform/android/res/layout/fragment_login.xml",
     "platform/android/res/layout/fragment_profile.xml",
+    "platform/android/res/layout/fragment_profile_edit.xml",
     "platform/android/res/layout/fragment_splash.xml",
     "platform/android/res/layout/fragment_storage.xml",
     "platform/android/res/layout/fragment_text_channel.xml",

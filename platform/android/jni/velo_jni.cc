@@ -460,6 +460,16 @@ static void JNI_VeloRuntime_SendChatAttachment(
       static_cast<int64_t>(size_bytes));
 }
 
+static void JNI_VeloRuntime_UpdateProfile(JNIEnv* env,
+                                         jlong handle,
+                                         const JavaRef<jstring>& display_name,
+                                         const JavaRef<jstring>& avatar_file_id) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_UpdateProfile");
+  FromHandle(handle)->runtime()->UpdateProfile(
+      ConvertJavaStringToUTF8(env, display_name),
+      ConvertJavaStringToUTF8(env, avatar_file_id));
+}
+
 static void JNI_VeloRuntime_ChangePassword(JNIEnv* env,
                                            jlong handle,
                                            const JavaRef<jstring>& old_password,

@@ -61,6 +61,8 @@ class SessionManager : public SessionProvider {
   void LogoutAll();
   void ChangePassword(const std::string& old_password,
                       const std::string& new_password);
+  void UpdateProfile(const std::string& display_name,
+                     const std::string& avatar_file_id);
   // HTTP 401 / WS 4001 统一入口；重复调用会合并为一次。
   void OnUnauthorized() override;
 
@@ -97,6 +99,7 @@ class SessionManager : public SessionProvider {
                         std::string session_id,
                         AuthResult result);
   void OnPasswordChanged(uint64_t attempt, AuthResult result);
+  void OnProfileUpdated(uint64_t attempt, AuthResult result);
   void OnLogoutBestEffort(AuthResult result);
 
   raw_ptr<AuthClient> auth_client_;

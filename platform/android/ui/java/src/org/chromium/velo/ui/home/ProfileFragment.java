@@ -5,6 +5,8 @@
 package org.chromium.velo.ui.home;
 
 import android.app.AlertDialog;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.ImageView;
@@ -13,6 +15,8 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.graphics.drawable.RoundedBitmapDrawable;
+import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory;
 
 import org.chromium.velo.R;
 import org.chromium.velo.VeloLog;
@@ -23,6 +27,7 @@ import org.chromium.velo.ui.SessionExitState;
 import org.chromium.velo.ui.account.AccountSecurityFragment;
 import org.chromium.velo.ui.account.DeviceListFragment;
 import org.chromium.velo.ui.account.StorageFragment;
+import org.chromium.velo.ui.profile.ProfileEditFragment;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -39,6 +44,9 @@ public class ProfileFragment extends BaseFragment {
     private TextView mGameHint;
     private LinearLayout mMenuContainer;
 
+    private String mAvatarFileId = "";
+    private String mLoadedAvatarFileId = "";
+
     @Override
     protected int getLayoutId() {
         return R.layout.fragment_profile;
@@ -53,7 +61,10 @@ public class ProfileFragment extends BaseFragment {
         mMenuContainer = root.findViewById(R.id.profile_menu_container);
 
         root.findViewById(R.id.profile_header)
-                .setOnClickListener(v -> toast("资料编辑即将上线"));
+                .setOnClickListener(
+                        v ->
+                                NewPageActivity.start(
+                                        requireActivity(), ProfileEditFragment.class));
         root.findViewById(R.id.profile_bind_steam)
                 .setOnClickListener(v -> toast("Steam 绑定即将上线"));
         root.findViewById(R.id.profile_logout).setOnClickListener(v -> confirmLogout());
@@ -85,8 +96,15 @@ public class ProfileFragment extends BaseFragment {
 
     @Override
     protected void onAppEvent(String type, String payload) {
-        if ("auth.user".equals(type)) {
-            applyUser(payload);
+        switch (type) {
+            case "auth.user":
+                applyUser(payload);
+                break;
+            case "download.completed":
+                handleAvatarDownload(payload);
+                break;
+            default:
+                break;
         }
     }
 
@@ -116,13 +134,69 @@ public class ProfileFragment extends BaseFragment {
             if (displayName.isEmpty()) {
                 displayName = "未登录";
             }
+            String avatarFileId = user.optString("avatar_file_id", "");
+            boolean avatarChanged = !avatarFileId.equals(mAvatarFileId);
+            mAvatarFileId = avatarFileId;
             mName.setText(displayName);
             mHandle.setText(username.isEmpty() ? "" : "@" + username);
-            mAvatar.setText(initialOf(displayName));
             mGameHint.setText("绑定 Steam，展示最近游玩和成就");
+            if (avatarFileId.isEmpty()) {
+                showInitialAvatar(displayName);
+            } else if (avatarChanged) {
+                loadAvatar(avatarFileId);
+            }
         } catch (JSONException e) {
             VeloLog.w(TAG, "[velo.ui] bad auth.user payload");
         }
+    }
+
+    private void loadAvatar(String fileId) {
+        if (fileId.isEmpty() || fileId.equals(mLoadedAvatarFileId)) {
+            return;
+        }
+        VeloRuntime runtime = runtime();
+        if (runtime == null) {
+            runWhenRuntimeReady(() -> loadAvatar(fileId));
+            return;
+        }
+        mLoadedAvatarFileId = fileId;
+        runtime.startCachedDownload(fileId, "avatar");
+    }
+
+    private void handleAvatarDownload(@Nullable String payload) {
+        if (payload == null) {
+            return;
+        }
+        try {
+            JSONObject root = new JSONObject(payload);
+            JSONObject file = root.optJSONObject("file");
+            if (file == null || !"avatar".equals(file.optString("variant", ""))) {
+                return;
+            }
+            if (!mAvatarFileId.equals(file.optString("id", ""))) {
+                return;
+            }
+            String path = file.optString("local_path", "");
+            if (path.isEmpty()) {
+                return;
+            }
+            Bitmap bitmap = BitmapFactory.decodeFile(path);
+            if (bitmap == null) {
+                return;
+            }
+            RoundedBitmapDrawable drawable =
+                    RoundedBitmapDrawableFactory.create(getResources(), bitmap);
+            drawable.setCircular(true);
+            mAvatar.setText("");
+            mAvatar.setBackground(drawable);
+        } catch (JSONException e) {
+            VeloLog.w(TAG, "[velo.ui] bad download.completed payload");
+        }
+    }
+
+    private void showInitialAvatar(String displayName) {
+        mAvatar.setBackgroundResource(R.drawable.bg_avatar);
+        mAvatar.setText(initialOf(displayName));
     }
 
     private static String initialOf(String name) {
@@ -130,6 +204,14 @@ public class ProfileFragment extends BaseFragment {
             return "K";
         }
         return name.trim().substring(0, 1).toUpperCase(Locale.ROOT);
+    }
+
+    private void showAboutDialog() {
+        new AlertDialog.Builder(requireContext())
+                .setTitle("关于 SKTalk")
+                .setMessage("SKTalk v1.0.0\n\n频道 · 文字 · 语音 · 游戏库")
+                .setPositiveButton("知道了", null)
+                .show();
     }
 
     private void confirmLogout() {
@@ -150,11 +232,4 @@ public class ProfileFragment extends BaseFragment {
                 .show();
     }
 
-    private void showAboutDialog() {
-        new AlertDialog.Builder(requireContext())
-                .setTitle("关于 SKTalk")
-                .setMessage("SKTalk v1.0.0\n\n频道 · 文字 · 语音 · 游戏库")
-                .setPositiveButton("知道了", null)
-                .show();
-    }
 }

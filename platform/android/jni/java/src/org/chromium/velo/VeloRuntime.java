@@ -174,6 +174,15 @@ public class VeloRuntime {
         VeloRuntimeJni.get().logoutAll(mNativeVeloRuntime);
     }
 
+    /** 更新昵称 / 头像；空字符串表示保持不变。 */
+    public void updateProfile(String displayName, String avatarFileId) {
+        VeloRuntimeJni.get()
+                .updateProfile(
+                        mNativeVeloRuntime,
+                        displayName == null ? "" : displayName,
+                        avatarFileId == null ? "" : avatarFileId);
+    }
+
     public void changePassword(String oldPassword, String newPassword) {
         VeloRuntimeJni.get()
                 .changePassword(mNativeVeloRuntime, oldPassword, newPassword);
@@ -563,6 +572,8 @@ public class VeloRuntime {
         void logoutAll(long handle);
 
         void changePassword(long handle, String oldPassword, String newPassword);
+
+        void updateProfile(long handle, String displayName, String avatarFileId);
 
         void openChannel(long handle, String channelId);
 

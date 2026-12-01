@@ -178,6 +178,22 @@ void SessionManager::LogoutAll() {
   }
 }
 
+void SessionManager::UpdateProfile(const std::string& display_name,
+                                   const std::string& avatar_file_id) {
+  if (state_ != AuthState::kLoggedIn || session_.token.empty()) {
+    base::Value::Dict payload;
+    payload.Set("code", "not_logged_in");
+    payload.Set("message", "Not logged in");
+    dispatcher_->Dispatch("auth.profile.error", WriteJson(payload));
+    return;
+  }
+  const uint64_t attempt = ++attempt_;
+  auth_client_->UpdateProfile(
+      session_.token, display_name, avatar_file_id,
+      base::BindOnce(&SessionManager::OnProfileUpdated,
+                     weak_factory_.GetWeakPtr(), attempt));
+}
+
 void SessionManager::ChangePassword(const std::string& old_password,
                                     const std::string& new_password) {
   if ((state_ != AuthState::kLoggedIn &&
@@ -410,6 +426,24 @@ void SessionManager::OnSessionRevoked(uint64_t attempt,
   }
 }
 
+void SessionManager::OnProfileUpdated(uint64_t attempt, AuthResult result) {
+  if (attempt != attempt_) {
+    return;
+  }
+  if (!result.ok) {
+    base::Value::Dict payload;
+    payload.Set("code", result.error_code);
+    payload.Set("message", result.error_message);
+    dispatcher_->Dispatch("auth.profile.error", WriteJson(payload));
+    return;
+  }
+  user_ = result.user;
+  session_.user = user_;
+  token_store_->Save(session_, base::BindOnce([](bool) {}));
+  EmitUser();
+  dispatcher_->Dispatch("auth.profile.updated", "{}");
+}
+
 void SessionManager::OnPasswordChanged(uint64_t attempt, AuthResult result) {
   if (attempt != attempt_) {
     return;
@@ -450,6 +484,7 @@ void SessionManager::EmitUser() {
   payload.Set("id", user_.id);
   payload.Set("username", user_.username);
   payload.Set("display_name", user_.display_name);
+  payload.Set("avatar_file_id", user_.avatar_file_id);
   payload.Set("password_change_required", user_.password_change_required);
   dispatcher_->Dispatch("auth.user", WriteJson(payload));
 }

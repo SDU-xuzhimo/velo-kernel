@@ -6,6 +6,8 @@ package org.chromium.velo.ui.account;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.text.InputType;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -16,6 +18,8 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.graphics.drawable.RoundedBitmapDrawable;
+import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory;
 
 import org.chromium.velo.R;
 import org.chromium.velo.VeloLog;
@@ -39,6 +43,8 @@ public class AccountSecurityFragment extends BaseFragment {
     private TextView mAccount;
     private LinearLayout mActions;
 
+    private String mAvatarFileId = "";
+    private String mLoadedAvatarFileId = "";
     private boolean mRedirecting;
 
     @Override
@@ -154,13 +160,69 @@ public class AccountSecurityFragment extends BaseFragment {
             if (displayName.isEmpty()) {
                 displayName = "未登录";
             }
+            String avatarFileId = user.optString("avatar_file_id", "");
+            boolean avatarChanged = !avatarFileId.equals(mAvatarFileId);
+            mAvatarFileId = avatarFileId;
             mName.setText(displayName);
             mHandle.setText(username.isEmpty() ? "" : "@" + username);
-            mAvatar.setText(initialOf(displayName));
             mAccount.setText(username.isEmpty() ? "" : "当前账号：@" + username);
+            if (avatarFileId.isEmpty()) {
+                showInitialAvatar(displayName);
+            } else if (avatarChanged) {
+                loadAvatar(avatarFileId);
+            }
         } catch (JSONException e) {
             VeloLog.w(TAG, "[velo.ui] bad auth.user payload");
         }
+    }
+
+    private void loadAvatar(String fileId) {
+        if (fileId.isEmpty() || fileId.equals(mLoadedAvatarFileId)) {
+            return;
+        }
+        VeloRuntime runtime = runtime();
+        if (runtime == null) {
+            runWhenRuntimeReady(() -> loadAvatar(fileId));
+            return;
+        }
+        mLoadedAvatarFileId = fileId;
+        runtime.startCachedDownload(fileId, "avatar");
+    }
+
+    private void handleAvatarDownload(@Nullable String payload) {
+        if (payload == null) {
+            return;
+        }
+        try {
+            JSONObject root = new JSONObject(payload);
+            JSONObject file = root.optJSONObject("file");
+            if (file == null || !"avatar".equals(file.optString("variant", ""))) {
+                return;
+            }
+            if (!mAvatarFileId.equals(file.optString("id", ""))) {
+                return;
+            }
+            String path = file.optString("local_path", "");
+            if (path.isEmpty()) {
+                return;
+            }
+            Bitmap bitmap = BitmapFactory.decodeFile(path);
+            if (bitmap == null) {
+                return;
+            }
+            RoundedBitmapDrawable drawable =
+                    RoundedBitmapDrawableFactory.create(getResources(), bitmap);
+            drawable.setCircular(true);
+            mAvatar.setText("");
+            mAvatar.setBackground(drawable);
+        } catch (JSONException e) {
+            VeloLog.w(TAG, "[velo.ui] bad download.completed payload");
+        }
+    }
+
+    private void showInitialAvatar(String displayName) {
+        mAvatar.setBackgroundResource(R.drawable.bg_avatar);
+        mAvatar.setText(initialOf(displayName));
     }
 
     private void showChangePasswordDialog() {
@@ -238,6 +300,9 @@ public class AccountSecurityFragment extends BaseFragment {
         switch (type) {
             case "auth.user":
                 applyUser(payload);
+                break;
+            case "download.completed":
+                handleAvatarDownload(payload);
                 break;
             case "auth.password.changed":
                 toast("密码已修改");
