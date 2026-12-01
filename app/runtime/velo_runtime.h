@@ -106,6 +106,7 @@ class VeloRuntime : public SessionManager::Observer {
   uint64_t StartCachedDownload(const std::string& file_id,
                                const std::string& variant);
   void RetryDownload(uint64_t download_id);
+  void ClearDownloadCache();
   void CancelDownload(uint64_t download_id);
 
   // SessionManager::Observer:

@@ -413,6 +413,11 @@ static void JNI_VeloRuntime_RetryDownload(JNIEnv* env,
       static_cast<uint64_t>(download_id));
 }
 
+static void JNI_VeloRuntime_ClearDownloadCache(JNIEnv* env, jlong handle) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_ClearDownloadCache");
+  FromHandle(handle)->runtime()->ClearDownloadCache();
+}
+
 static void JNI_VeloRuntime_CancelDownload(JNIEnv* env,
                                            jlong handle,
                                            jlong download_id) {

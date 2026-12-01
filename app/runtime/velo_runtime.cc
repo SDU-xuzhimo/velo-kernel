@@ -310,6 +310,12 @@ uint64_t VeloRuntime::StartCachedDownload(const std::string& file_id,
   return download_manager_->StartCachedDownload(file_id, variant);
 }
 
+void VeloRuntime::ClearDownloadCache() {
+  if (download_manager_) {
+    download_manager_->ClearCache();
+  }
+}
+
 void VeloRuntime::RetryDownload(uint64_t download_id) {
   if (download_manager_) {
     download_manager_->RetryDownload(download_id);

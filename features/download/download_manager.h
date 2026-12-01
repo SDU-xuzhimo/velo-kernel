@@ -66,6 +66,8 @@ class DownloadManager {
   void SetAccount(const std::string& account_id);
   void RetryDownload(DownloadId download_id);
   void CancelDownload(DownloadId download_id);
+  // 取消所有缓存任务并删除本地缓存目录。
+  void ClearCache();
   // 登录后调用，恢复本地未完成的下载任务。
   void RestorePending();
 
@@ -99,6 +101,7 @@ class DownloadManager {
   void OnCacheMetadataLoaded(DownloadId download_id, std::string json);
   void WriteCacheMetadata(DownloadId download_id);
   void ResetAccountState();
+  void OnCacheCleared(bool deleted);
   base::FilePath CacheRoot() const;
   void PrepareDownload(DownloadId download_id);
   void OnPrepared(DownloadId download_id,

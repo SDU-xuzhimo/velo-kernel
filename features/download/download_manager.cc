@@ -908,6 +908,46 @@ void DownloadManager::RetryDownload(DownloadId download_id) {
   ScheduleNext();
 }
 
+void DownloadManager::ClearCache() {
+  // CacheRoot() is account-scoped; make sure the current account is known even
+  // when no download has happened in this process yet.
+  if (session_ && session_->IsLoggedIn()) {
+    SetAccount(session_->user().id);
+  }
+  std::vector<DownloadId> cache_ids;
+  cache_ids.reserve(jobs_.size());
+  for (const auto& [id, job] : jobs_) {
+    if (job->request.cache) {
+      cache_ids.push_back(id);
+    }
+  }
+  for (DownloadId id : cache_ids) {
+    CancelDownload(id);
+  }
+  // Clear every account's cache under the cache directory, not only the
+  // currently active account. The UI action means "free local media cache".
+  const base::FilePath cache_root = options_.cache_dir;
+  if (cache_root.empty()) {
+    OnCacheCleared(false);
+    return;
+  }
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
+      base::BindOnce(
+          [](base::FilePath path) { return base::DeletePathRecursively(path); },
+          cache_root),
+      base::BindPostTask(
+          base::SequencedTaskRunner::GetCurrentDefault(),
+          base::BindOnce(&DownloadManager::OnCacheCleared,
+                         weak_factory_.GetWeakPtr())));
+}
+
+void DownloadManager::OnCacheCleared(bool deleted) {
+  base::Value::Dict payload;
+  payload.Set("deleted", deleted);
+  dispatcher_->Dispatch("download.cache.cleared", WriteJson(payload));
+}
+
 void DownloadManager::CancelDownload(DownloadId download_id) {
   Job* job = FindJob(download_id);
   if (!job) {
