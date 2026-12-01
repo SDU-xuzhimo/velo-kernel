@@ -31,9 +31,9 @@
 #include "velo/core/chromium/network/chromium_upload_transport.h"
 #include "velo/core/chromium/network/chromium_websocket_transport.h"
 #include "velo/platform/android/secure_storage/android_secure_token_store.h"
-#include "velo/platform/android/storage/sqlite_download_store.h"
-#include "velo/platform/android/storage/sqlite_message_store.h"
-#include "velo/platform/android/storage/sqlite_upload_store.h"
+#include "velo/features/download/sqlite_download_store.h"
+#include "velo/features/messaging/sqlite_message_store.h"
+#include "velo/features/upload/sqlite_upload_store.h"
 #include "velo/core/services/identity/device.h"
 
 using base::android::AttachCurrentThread;

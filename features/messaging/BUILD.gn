@@ -22,3 +22,17 @@ source_set("messaging") {
     "//velo/features/room",
   ]
 }
+
+# 跨平台 SQLite 持久化实现。仅由 embedding 层按需链接。
+source_set("sqlite_store") {
+  sources = [
+    "sqlite_message_store.cc",
+    "sqlite_message_store.h",
+  ]
+
+  deps = [
+    ":messaging",
+    "//base",
+    "//sql",
+  ]
+}

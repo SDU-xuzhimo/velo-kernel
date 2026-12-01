@@ -21,3 +21,17 @@ source_set("upload") {
     "//velo/core/services/signaling",
   ]
 }
+
+# 跨平台 SQLite 持久化实现。仅由 embedding 层按需链接。
+source_set("sqlite_store") {
+  sources = [
+    "sqlite_upload_store.cc",
+    "sqlite_upload_store.h",
+  ]
+
+  deps = [
+    ":upload",
+    "//base",
+    "//sql",
+  ]
+}
