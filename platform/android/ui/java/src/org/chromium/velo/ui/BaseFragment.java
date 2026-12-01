@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.LayoutRes;
@@ -15,6 +16,7 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
+import org.chromium.velo.R;
 import org.chromium.velo.VeloApplication;
 import org.chromium.velo.VeloRuntime;
 
@@ -26,6 +28,7 @@ import org.chromium.velo.VeloRuntime;
  */
 public abstract class BaseFragment extends Fragment implements VeloRuntime.EventListener {
     private VeloApplication mApplication;
+    private boolean mRedirectingToLogin;
 
     @LayoutRes
     protected abstract int getLayoutId();
@@ -113,6 +116,61 @@ public abstract class BaseFragment extends Fragment implements VeloRuntime.Event
         } catch (org.json.JSONException e) {
             return "";
         }
+    }
+
+    /**
+     * 处理所有二级页共用的会话失效事件。
+     *
+     * @return true 表示该事件属于会话生命周期，调用方无需继续处理。
+     */
+    protected final boolean handleSessionEndEvent(String type, String payload) {
+        switch (type) {
+            case "signaling.state":
+                if (payload != null && payload.contains("\"code\":4001")) {
+                    SessionExitState.markKicked();
+                    return true;
+                }
+                return false;
+            case "auth.error":
+                if (payload != null && payload.contains("\"code\":\"session_invalid\"")) {
+                    SessionExitState.markExpired();
+                    return true;
+                }
+                return false;
+            case "auth.state":
+                if ("logged_out".equals(stateFromPayload(payload))) {
+                    if (!mRedirectingToLogin && getView() != null) {
+                        mRedirectingToLogin = true;
+                        getView().post(this::redirectToLogin);
+                    }
+                    return true;
+                }
+                return false;
+            default:
+                return false;
+        }
+    }
+
+    private void redirectToLogin() {
+        if (!isAdded() || getActivity() == null || getActivity().isFinishing()) {
+            return;
+        }
+        NewPageActivity.startLogin(requireActivity(), SessionExitState.consumeNotice());
+    }
+
+    protected final void setupPageHeader(
+            @NonNull View root, @NonNull CharSequence title, @Nullable CharSequence subtitle) {
+        TextView titleView = root.findViewById(R.id.page_header_title);
+        TextView subtitleView = root.findViewById(R.id.page_header_subtitle);
+        titleView.setText(title);
+        if (subtitle == null || subtitle.length() == 0) {
+            subtitleView.setVisibility(View.GONE);
+        } else {
+            subtitleView.setText(subtitle);
+            subtitleView.setVisibility(View.VISIBLE);
+        }
+        root.findViewById(R.id.page_header_back)
+                .setOnClickListener(v -> requireActivity().finish());
     }
 
     protected final void toast(CharSequence message) {

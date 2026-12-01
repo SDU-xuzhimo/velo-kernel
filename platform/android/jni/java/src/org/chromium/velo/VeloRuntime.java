@@ -464,6 +464,11 @@ public class VeloRuntime {
         VeloRuntimeJni.get().cancelDownload(mNativeVeloRuntime, downloadId);
     }
 
+    /** 取消缓存任务并删除本地下载缓存。 */
+    public void clearDownloadCache() {
+        VeloRuntimeJni.get().clearDownloadCache(mNativeVeloRuntime);
+    }
+
     /** 删除当前频道中的一条消息。 */
     public void deleteMessage(String messageId) {
         VeloRuntimeJni.get().deleteMessage(mNativeVeloRuntime, messageId);
@@ -606,6 +611,8 @@ public class VeloRuntime {
         void retryDownload(long handle, long downloadId);
 
         void cancelDownload(long handle, long downloadId);
+
+        void clearDownloadCache(long handle);
 
         String getAuthState(long handle);
 
