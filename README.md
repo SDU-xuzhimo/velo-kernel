@@ -74,12 +74,12 @@ git clone git@github.com:SDU-xuzhimo/velo-kernel.git <chromium>/src/velo
 - 设备联调：`adb reverse tcp:8787 tcp:8787`
 - 通过 Intent extras 触发认证（无需正式 UI）：
   ```bash
-  adb shell am start -n org.chromium.velo/.VeloActivity \
-    --es velo_auth_mode register \
+  adb shell am start -n org.chromium.velo/.ui.NewPageActivity \
+    --es velo_auth_mode login \
     --es velo_auth_username demo_user \
     --es velo_auth_password password123
   ```
-  `velo_auth_mode` 支持 `login / register / logout / restore / fetch`。
+  当前 UI 仅保留 `velo_auth_mode=login` 调试入口。
 - 事件：`auth.state` / `auth.user` / `auth.error`；Token 不会出现在事件或日志中。
 - 凭证加密存储在 app 私有目录 `files/session.bin`（Android Keystore AES/GCM）。
 - A3 起：启动先进入登录/注册页；`logged_in` 后才显示主 Tab；「我的」可退出登录；
@@ -96,6 +96,38 @@ cd <chromium>/src
 gn gen out/velo-release --args='target_os="android" target_cpu="arm64" is_debug=false dcheck_always_on=true'
 autoninja -C out/velo-release velo_apk
 ```
+
+## 在 Android Studio 中查看代码
+
+本工程使用 GN/Ninja 构建，不是 Gradle 工程；Android Studio 的 Gradle Sync 只用于索引、
+跳转和布局预览，不能用 Gradle 编译 APK。
+
+生成 IDE 工程：
+
+```bash
+velo/scripts/android-studio.sh
+```
+
+然后用 Android Studio 打开：
+
+```text
+out/velo-release/gradle
+```
+
+首次 Sync 前确认 `Settings > Build, Execution, Deployment > Build Tools > Gradle`
+中的 Gradle JDK 选择 Android Studio 自带的 JBR 17。生成脚本也会尝试写入
+`org.gradle.java.home`。
+
+编译、安装和启动仍然使用：
+
+```bash
+autoninja -C out/velo-release velo_apk
+adb install -r out/velo-release/apks/Velo.apk
+adb shell am start -n org.chromium.velo/.ui.NewPageActivity
+```
+
+新增 Java / 资源文件会出现在生成工程已有的源码目录中；如果新增了 GN target、
+依赖或新的源码根目录，需要重新运行 `velo/scripts/android-studio.sh`。
 
 ## 安装到模拟器/真机
 

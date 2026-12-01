@@ -242,6 +242,16 @@ void MessageChannel::SendText(const std::string& body) {
   SendMessage(draft);
 }
 
+void MessageChannel::SendAttachment(const Attachment& attachment) {
+  if (attachment.file_id.empty()) {
+    return;
+  }
+  MessageDraft draft;
+  draft.kind = attachment.kind;
+  draft.attachments.push_back(attachment);
+  SendMessage(draft);
+}
+
 void MessageChannel::SendMessage(const MessageDraft& draft) {
   if (!signaling_ || !session_ || !session_->IsLoggedIn() ||
       channel_id_.empty() || room_id_.empty() ||

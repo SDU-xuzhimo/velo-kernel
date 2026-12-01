@@ -80,6 +80,11 @@ class VeloRuntime : public SessionManager::Observer {
 
   // 调试/早期联调用：向当前文字频道发送文本。
   void SendChatMessage(const std::string& body);
+  void SendChatAttachment(const std::string& file_id,
+                          const std::string& kind,
+                          const std::string& name,
+                          const std::string& mime,
+                          int64_t size_bytes);
   void DeleteMessage(const std::string& message_id);
   uint64_t StartUpload(const std::string& file_path,
                        const std::string& display_name,

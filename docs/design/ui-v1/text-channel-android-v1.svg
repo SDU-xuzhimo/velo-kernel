@@ -1,0 +1,129 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F5F6FB"/>
+      <stop offset="1" stop-color="#F8F6FF"/>
+    </linearGradient>
+    <linearGradient id="avatar" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6F6BFF"/>
+      <stop offset="0.55" stop-color="#4F5BD5"/>
+      <stop offset="1" stop-color="#9A5CFF"/>
+    </linearGradient>
+    <linearGradient id="image" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#DCD8FF"/>
+      <stop offset="0.55" stop-color="#C7D8FF"/>
+      <stop offset="1" stop-color="#E5F9F5"/>
+    </linearGradient>
+    <linearGradient id="file" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#EEF0FF"/>
+      <stop offset="1" stop-color="#FFFFFF"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#2C367A" flood-opacity="0.10"/>
+    </filter>
+    <style>
+      .ink { fill: #161B2E; }
+      .muted { fill: #7D8499; }
+      .white { fill: #FFFFFF; }
+      .primary { fill: #4F5BD5; }
+      .green { fill: #1FAE84; }
+      .h2 { font: 700 15px 'Droid Sans Fallback', Arial, sans-serif; }
+      .body { font: 500 12px 'Droid Sans Fallback', Arial, sans-serif; }
+      .small { font: 500 10px 'Droid Sans Fallback', Arial, sans-serif; }
+      .tiny { font: 500 9px 'Droid Sans Fallback', Arial, sans-serif; }
+      .pill { font: 700 10px 'Droid Sans Fallback', Arial, sans-serif; }
+      .status { font: 600 10px 'Droid Sans Fallback', Arial, sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="390" height="844" fill="url(#bg)"/>
+  <text x="22" y="25" class="status ink">9:41</text>
+  <g fill="#161B2E">
+    <rect x="302" y="17" width="3" height="7" rx="1.5"/>
+    <rect x="308" y="14" width="3" height="10" rx="1.5"/>
+    <rect x="314" y="11" width="3" height="13" rx="1.5"/>
+    <path d="M334 17c4-3 9-3 13 0l-2 2c-3-2-6-2-9 0z"/>
+    <path d="M338 22c2-2 5-2 7 0l-2 2c-1-1-2-1-3 0z"/>
+    <rect x="355" y="13" width="17" height="10" rx="3" fill="none" stroke="#161B2E" stroke-width="1.2"/>
+    <rect x="357" y="15" width="10" height="6" rx="1.5"/>
+  </g>
+
+  <!-- chat header -->
+  <g>
+    <path d="M24 69l9-9M24 69l9 9" stroke="#4F5BD5" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="46" y="45" width="36" height="36" rx="12" fill="#EEF0FB"/>
+    <text x="64" y="69" text-anchor="middle" font="700 17px 'Droid Sans Fallback', Arial" fill="#4F5BD5">#</text>
+    <text x="94" y="61" class="h2 ink">闲聊茶馆</text>
+    <text x="94" y="81" class="tiny muted">文字频道</text>
+    <circle cx="316" cy="63" r="16" fill="#FFFFFF"/>
+    <circle cx="316" cy="61" r="5" fill="none" stroke="#7D8499" stroke-width="1.5"/>
+    <path d="M320 65l4 4" stroke="#7D8499" stroke-width="1.5" stroke-linecap="round"/>
+    <text x="354" y="69" text-anchor="middle" font="700 18px 'Droid Sans Fallback', Arial" fill="#7D8499">···</text>
+    <line x1="0" y1="96" x2="390" y2="96" stroke="#E8EAF2"/>
+  </g>
+
+  <!-- messages -->
+  <g transform="translate(22 112)">
+    <text x="173" y="10" text-anchor="middle" class="tiny muted">今天</text>
+    <line x1="0" y1="6" x2="130" y2="6" stroke="#E4E7F0"/>
+    <line x1="216" y1="6" x2="346" y2="6" stroke="#E4E7F0"/>
+  </g>
+
+  <!-- incoming text -->
+  <circle cx="35" cy="164" r="16" fill="#8B5CF6"/>
+  <text x="35" y="169" text-anchor="middle" font="700 11px 'Droid Sans Fallback', Arial" fill="#FFF">K</text>
+  <text x="60" y="144" class="tiny" fill="#7D8499" font-weight="700">小K</text>
+  <rect x="60" y="154" width="228" height="48" rx="14" fill="#FFFFFF"/>
+  <text x="74" y="181" class="body ink">新来的设计稿你们看了吗？</text>
+  <text x="60" y="216" class="tiny" fill="#A1A8BA">10:24</text>
+
+  <!-- outgoing text -->
+  <rect x="116" y="236" width="234" height="48" rx="14" fill="#4F5BD5"/>
+  <text x="130" y="263" class="body" fill="#FFFFFF">我先看一版，晚点给反馈</text>
+  <text x="350" y="298" text-anchor="end" class="tiny" fill="#A1A8BA">10:25</text>
+
+  <!-- incoming image -->
+  <circle cx="35" cy="342" r="16" fill="#34C9B4"/>
+  <text x="35" y="347" text-anchor="middle" font="700 11px 'Droid Sans Fallback', Arial" fill="#FFF">M</text>
+  <text x="60" y="322" class="tiny" fill="#7D8499" font-weight="700">Mia</text>
+  <g filter="url(#shadow)">
+    <rect x="60" y="332" width="236" height="184" rx="15" fill="#FFFFFF"/>
+  </g>
+  <rect x="68" y="340" width="220" height="128" rx="10" fill="url(#image)"/>
+  <circle cx="178" cy="394" r="31" fill="#FFFFFF" opacity="0.45"/>
+  <path d="M124 448l32-35 24 22 20-18 44 31z" fill="#FFFFFF" opacity="0.42"/>
+  <text x="74" y="482" class="tiny muted">preview.png  ·  2.4 MB</text>
+  <text x="60" y="532" class="tiny" fill="#A1A8BA">10:26</text>
+
+  <!-- outgoing file -->
+  <g filter="url(#shadow)">
+    <rect x="118" y="552" width="232" height="64" rx="15" fill="url(#file)"/>
+  </g>
+  <rect x="130" y="564" width="40" height="40" rx="10" fill="#4F5BD5"/>
+  <text x="150" y="589" text-anchor="middle" class="tiny" fill="#FFFFFF" font-weight="700">ZIP</text>
+  <text x="182" y="575" class="body ink" font-weight="700">design-v2.zip</text>
+  <text x="182" y="592" class="tiny muted">24.8 MB  ·  点击下载</text>
+  <path d="M330 581v9M326 586l4 4 4-4" stroke="#4F5BD5" stroke-width="1.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="350" y="634" text-anchor="end" class="tiny" fill="#A1A8BA">10:26</text>
+
+  <!-- incoming text -->
+  <circle cx="35" cy="680" r="16" fill="#FFB86B"/>
+  <text x="35" y="685" text-anchor="middle" font="700 11px 'Droid Sans Fallback', Arial" fill="#FFF">L</text>
+  <text x="60" y="660" class="tiny" fill="#7D8499" font-weight="700">Leo</text>
+  <rect x="60" y="670" width="176" height="48" rx="14" fill="#FFFFFF"/>
+  <text x="74" y="697" class="body ink">今晚语音大厅见。</text>
+  <text x="60" y="732" class="tiny" fill="#A1A8BA">10:27</text>
+
+  <!-- composer -->
+  <rect x="0" y="756" width="390" height="88" fill="#FFFFFF"/>
+  <line x1="0" y1="756" x2="390" y2="756" stroke="#E8EAF2"/>
+  <circle cx="34" cy="799" r="16" fill="#EEF0F8"/>
+  <path d="M34 791v16M26 799h16" stroke="#4F5BD5" stroke-width="1.8" stroke-linecap="round"/>
+  <rect x="60" y="779" width="258" height="40" rx="20" fill="#F4F5FA"/>
+  <text x="76" y="803" class="small muted">发消息...</text>
+  <circle cx="294" cy="799" r="12" fill="#EEF0F8"/>
+  <text x="294" y="803" text-anchor="middle" font="700 13px 'Droid Sans Fallback', Arial" fill="#8B93AA">☺</text>
+  <circle cx="348" cy="799" r="18" fill="#4F5BD5"/>
+  <path d="M340 799h14M348 792l7 7-7 7" stroke="#FFFFFF" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="195" y="837" text-anchor="middle" class="tiny" fill="#B1B7C7">Mia 正在输入...</text>
+</svg>

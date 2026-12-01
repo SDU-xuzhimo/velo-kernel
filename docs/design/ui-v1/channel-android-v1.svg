@@ -1,0 +1,181 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <linearGradient id="voice" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5B5FEF"/>
+      <stop offset="1" stop-color="#A06BFF"/>
+    </linearGradient>
+    <linearGradient id="avatar" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4F5BD5"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4F5BD5"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#2C367A" flood-opacity="0.12"/>
+    </filter>
+    <style>
+      .bg { fill: #F6F7FC; }
+      .ink { fill: #161B2E; }
+      .muted { fill: #7D8499; }
+      .line { stroke: #E8EAF2; }
+      .white { fill: #FFFFFF; }
+      .primary { fill: #4F5BD5; }
+      .brand-text { font: 700 21px 'Droid Sans Fallback', Arial, sans-serif; letter-spacing: -0.5px; }
+      .h1 { font: 700 24px 'Droid Sans Fallback', Arial, sans-serif; }
+      .h2 { font: 700 15px 'Droid Sans Fallback', Arial, sans-serif; }
+      .body { font: 500 12px 'Droid Sans Fallback', Arial, sans-serif; }
+      .small { font: 500 10px 'Droid Sans Fallback', Arial, sans-serif; }
+      .tiny { font: 500 9px 'Droid Sans Fallback', Arial, sans-serif; }
+      .pill { font: 700 10px 'Droid Sans Fallback', Arial, sans-serif; }
+      .status { font: 600 10px 'Droid Sans Fallback', Arial, sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="390" height="844" class="bg"/>
+
+  <!-- status bar -->
+  <text x="22" y="25" class="status ink">9:41</text>
+  <g fill="#161B2E">
+    <rect x="302" y="17" width="3" height="7" rx="1.5"/>
+    <rect x="308" y="14" width="3" height="10" rx="1.5"/>
+    <rect x="314" y="11" width="3" height="13" rx="1.5"/>
+    <path d="M334 17c4-3 9-3 13 0l-2 2c-3-2-6-2-9 0z"/>
+    <path d="M338 22c2-2 5-2 7 0l-2 2c-1-1-2-1-3 0z"/>
+    <rect x="355" y="13" width="17" height="10" rx="3" fill="none" stroke="#161B2E" stroke-width="1.2"/>
+    <rect x="357" y="15" width="10" height="6" rx="1.5"/>
+  </g>
+
+  <!-- header -->
+  <g transform="translate(22 50)">
+    <rect width="34" height="34" rx="11" fill="url(#brand)"/>
+    <path d="M9 9h16a5 5 0 0 1 5 5v7a5 5 0 0 1-5 5h-7l-5 4v-4h-4a5 5 0 0 1-5-5v-7a5 5 0 0 1 5-5z" fill="#FFFFFF" opacity="0.96"/>
+    <g fill="url(#voice)">
+      <rect x="12" y="17" width="2.8" height="5" rx="1.4"/>
+      <rect x="17" y="14" width="2.8" height="11" rx="1.4"/>
+      <rect x="22" y="16" width="2.8" height="7" rx="1.4"/>
+    </g>
+    <text x="46" y="22" class="brand-text ink">SKTalk</text>
+    <circle cx="332" cy="17" r="17" fill="url(#avatar)"/>
+    <text x="332" y="22" text-anchor="middle" font="700 13px 'Droid Sans Fallback', Arial" fill="#fff">K</text>
+  </g>
+
+  <!-- room heading -->
+  <text x="22" y="118" class="h1 ink">爽K大家庭</text>
+  <text x="22" y="138" class="tiny muted">12 人在线 · 6 个频道</text>
+  <g transform="translate(333 104)">
+    <circle cx="14" cy="14" r="14" fill="#EEF0FB"/>
+    <path d="M14 6v16M6 14h16" stroke="#4F5BD5" stroke-width="2.2" stroke-linecap="round"/>
+  </g>
+
+  <!-- search -->
+  <g filter="url(#shadow)">
+    <rect x="22" y="158" width="346" height="44" rx="14" fill="#FFFFFF"/>
+  </g>
+  <circle cx="41" cy="180" r="6.5" fill="none" stroke="#9097AB" stroke-width="1.5"/>
+  <path d="M46 185l4 4" stroke="#9097AB" stroke-width="1.5" stroke-linecap="round"/>
+  <text x="58" y="184" class="small muted">搜索频道或消息</text>
+  <rect x="322" y="170" width="30" height="20" rx="10" fill="#EEF0FB"/>
+  <g transform="translate(330 175)" stroke="#4F5BD5" stroke-width="1.3" stroke-linecap="round">
+    <path d="M0 2h12M0 7h12M0 12h8"/>
+    <circle cx="3" cy="2" r="1.6" fill="#EEF0FB"/>
+    <circle cx="9" cy="7" r="1.6" fill="#EEF0FB"/>
+    <circle cx="6" cy="12" r="1.6" fill="#EEF0FB"/>
+  </g>
+
+  <!-- voice channels -->
+  <text x="22" y="226" class="tiny" font-weight="700" fill="#7D8499">语音频道</text>
+  <text x="368" y="227" text-anchor="end" font="700 20px 'Droid Sans Fallback', Arial" fill="#4F5BD5">+</text>
+
+  <g filter="url(#shadow)">
+    <rect x="22" y="242" width="346" height="92" rx="18" fill="url(#voice)"/>
+  </g>
+  <circle cx="62" cy="284" r="18" fill="#FFFFFF" opacity="0.18"/>
+  <path d="M62 273a6 6 0 0 1 6 6v5a6 6 0 0 1-12 0v-5a6 6 0 0 1 6-6z" fill="#FFFFFF"/>
+  <path d="M55 285c0 4 3 7 7 7s7-3 7-7M62 292v4" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" fill="none"/>
+  <text x="90" y="270" class="h2 white">语音大厅</text>
+  <text x="90" y="288" class="tiny" fill="#E7E2FF">3 人在麦 · 随时进来聊两句</text>
+  <g transform="translate(90 301)">
+    <circle cx="7" cy="7" r="7" fill="#7C6CFF" stroke="#FFFFFF" stroke-width="1.4"/>
+    <circle cx="21" cy="7" r="7" fill="#3ED9C0" stroke="#FFFFFF" stroke-width="1.4"/>
+    <circle cx="35" cy="7" r="7" fill="#FFB86B" stroke="#FFFFFF" stroke-width="1.4"/>
+    <text x="48" y="10" class="tiny" fill="#E7E2FF">Kai、Mia、Leo</text>
+  </g>
+  <rect x="290" y="260" width="58" height="26" rx="13" fill="#FFFFFF"/>
+  <text x="319" y="277" text-anchor="middle" class="tiny primary" font-weight="700">加入</text>
+  <circle cx="330" cy="322" r="4" fill="#3EE8C8"/>
+
+  <g>
+    <rect x="22" y="346" width="346" height="56" rx="16" fill="#FFFFFF"/>
+    <rect x="34" y="358" width="32" height="32" rx="10" fill="#F1ECFF"/>
+    <path d="M50 367a5 5 0 0 1 5 5v4a5 5 0 0 1-10 0v-4a5 5 0 0 1 5-5z" fill="#8B5CF6"/>
+    <path d="M44 377c0 3 2.5 6 6 6s6-3 6-6M50 383v3" stroke="#8B5CF6" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+    <text x="78" y="366" class="body" font-weight="700">开黑房</text>
+    <text x="78" y="383" class="tiny muted">2 人在麦 · Leo、Mia</text>
+    <rect x="292" y="360" width="58" height="26" rx="13" fill="#F2F0FF"/>
+    <text x="321" y="377" text-anchor="middle" class="tiny" fill="#8B5CF6" font-weight="700">进入</text>
+    <circle cx="340" cy="390" r="3.5" fill="#3ED9C0"/>
+  </g>
+  <g>
+    <rect x="22" y="412" width="346" height="56" rx="16" fill="#FFFFFF"/>
+    <rect x="34" y="424" width="32" height="32" rx="10" fill="#F2F3F8"/>
+    <path d="M50 433a5 5 0 0 1 5 5v4a5 5 0 0 1-10 0v-4a5 5 0 0 1 5-5z" fill="#9AA1B3"/>
+    <path d="M44 443c0 3 2.5 6 6 6s6-3 6-6M50 449v3" stroke="#9AA1B3" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+    <text x="78" y="432" class="body" font-weight="700">深夜电台</text>
+    <text x="78" y="449" class="tiny muted">空闲 · 点击开始语音</text>
+    <rect x="292" y="426" width="58" height="26" rx="13" fill="#EEF0F8"/>
+    <text x="321" y="443" text-anchor="middle" class="tiny muted" font-weight="700">开始</text>
+  </g>
+
+  <text x="22" y="500" class="tiny" font-weight="700" fill="#7D8499">文字频道</text>
+  <text x="368" y="501" text-anchor="end" font="700 20px 'Droid Sans Fallback', Arial" fill="#4F5BD5">+</text>
+
+  <g>
+    <rect x="22" y="518" width="346" height="58" rx="16" fill="#FFFFFF"/>
+    <rect x="34" y="531" width="32" height="32" rx="10" fill="#EEF0FB"/>
+    <text x="50" y="553" text-anchor="middle" font="700 15px 'Droid Sans Fallback', Arial" fill="#4F5BD5">#</text>
+    <text x="78" y="538" class="body" font-weight="700">闲聊茶馆</text>
+    <text x="78" y="555" class="tiny muted">小K：今晚开黑吗？</text>
+    <circle cx="344" cy="547" r="11" fill="#4F5BD5"/>
+    <text x="344" y="551" text-anchor="middle" class="tiny white" font-weight="700">3</text>
+  </g>
+  <g>
+    <rect x="22" y="582" width="346" height="58" rx="16" fill="#FFFFFF"/>
+    <rect x="34" y="595" width="32" height="32" rx="10" fill="#F2F3F8"/>
+    <text x="50" y="617" text-anchor="middle" font="700 15px 'Droid Sans Fallback', Arial" fill="#8B93AA">#</text>
+    <text x="78" y="602" class="body" font-weight="700">项目讨论</text>
+    <text x="78" y="619" class="tiny muted">附件：设计稿 v2.zip</text>
+    <path d="M345 611l-4-4 4-4" stroke="#A1A8BA" stroke-width="1.5" fill="none" stroke-linecap="round"/>
+  </g>
+  <g>
+    <rect x="22" y="646" width="346" height="58" rx="16" fill="#FFFFFF"/>
+    <rect x="34" y="659" width="32" height="32" rx="10" fill="#F2F3F8"/>
+    <text x="50" y="681" text-anchor="middle" font="700 15px 'Droid Sans Fallback', Arial" fill="#8B93AA">#</text>
+    <text x="78" y="666" class="body" font-weight="700">资源分享</text>
+    <text x="78" y="683" class="tiny muted">新的图标包已上传</text>
+    <circle cx="344" cy="675" r="11" fill="#E6E8F2"/>
+    <text x="344" y="679" text-anchor="middle" class="tiny" fill="#6E758C" font-weight="700">1</text>
+  </g>
+  <g>
+    <rect x="22" y="710" width="346" height="36" rx="12" fill="#F0F1F7"/>
+    <text x="195" y="733" text-anchor="middle" class="tiny" fill="#8B93AA">+  创建新频道</text>
+  </g>
+
+  <!-- bottom nav -->
+  <rect x="0" y="758" width="390" height="86" fill="#FFFFFF"/>
+  <rect x="0" y="758" width="390" height="1" fill="#E8EAF2"/>
+  <g transform="translate(78 774)">
+    <rect x="0" y="0" width="54" height="26" rx="13" fill="#EEF0FB"/>
+    <g stroke="#4F5BD5" stroke-width="1.8" stroke-linecap="round">
+      <path d="M16 9h18M16 15h18M16 21h11"/>
+    </g>
+    <circle cx="37" cy="21" r="2.5" fill="#4F5BD5"/>
+    <text x="27" y="40" text-anchor="middle" class="tiny" fill="#4F5BD5" font-weight="700">频道</text>
+  </g>
+  <g transform="translate(252 774)">
+    <circle cx="27" cy="11" r="6" fill="none" stroke="#8B93AA" stroke-width="1.8"/>
+    <path d="M16 26c1.8-6 5.5-9 11-9s9.2 3 11 9" fill="none" stroke="#8B93AA" stroke-width="1.8" stroke-linecap="round"/>
+    <text x="27" y="40" text-anchor="middle" class="tiny" fill="#8B93AA">我的</text>
+  </g>
+</svg>

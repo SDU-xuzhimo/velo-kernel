@@ -438,6 +438,23 @@ static void JNI_VeloRuntime_SendChatMessage(JNIEnv* env,
       ConvertJavaStringToUTF8(env, body));
 }
 
+static void JNI_VeloRuntime_SendChatAttachment(
+    JNIEnv* env,
+    jlong handle,
+    const JavaRef<jstring>& file_id,
+    const JavaRef<jstring>& kind,
+    const JavaRef<jstring>& name,
+    const JavaRef<jstring>& mime,
+    jlong size_bytes) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_SendChatAttachment");
+  FromHandle(handle)->runtime()->SendChatAttachment(
+      ConvertJavaStringToUTF8(env, file_id),
+      ConvertJavaStringToUTF8(env, kind),
+      ConvertJavaStringToUTF8(env, name),
+      ConvertJavaStringToUTF8(env, mime),
+      static_cast<int64_t>(size_bytes));
+}
+
 static void JNI_VeloRuntime_ChangePassword(JNIEnv* env,
                                            jlong handle,
                                            const JavaRef<jstring>& old_password,

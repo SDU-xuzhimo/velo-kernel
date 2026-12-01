@@ -39,6 +39,8 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
     private String mDeviceId;
     private String mLastAuthStatePayload = "";
     private String mLastAuthUserJson = "";
+    private String mLastSignalingStateJson = "";
+    private String mLastRoomStateJson = "";
     private String mLastRoomChannelsJson = "";
     private String mLastOpenedChannelJson = "";
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
@@ -235,11 +237,18 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
         if ("auth.state".equals(type)) {
             mLastAuthStatePayload = payload;
             if (payload != null && payload.contains("\"state\":\"logged_out\"")) {
+                mLastRoomStateJson = "";
                 mLastRoomChannelsJson = "";
                 mLastOpenedChannelJson = "";
+            } else if (payload != null && payload.contains("\"state\":\"logged_in\"")) {
+                mLastSignalingStateJson = "";
             }
+        } else if ("signaling.state".equals(type)) {
+            mLastSignalingStateJson = payload;
         } else if ("auth.user".equals(type)) {
             mLastAuthUserJson = payload;
+        } else if ("room.state".equals(type)) {
+            mLastRoomStateJson = payload;
         } else if ("room.channels".equals(type)) {
             mLastRoomChannelsJson = payload;
         } else if ("chat.channel.opened".equals(type)) {
@@ -258,6 +267,14 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
 
     public String getLastAuthUserJson() {
         return mLastAuthUserJson;
+    }
+
+    public String getLastSignalingStateJson() {
+        return mLastSignalingStateJson;
+    }
+
+    public String getLastRoomStateJson() {
+        return mLastRoomStateJson;
     }
 
     public String getLastRoomChannelsJson() {

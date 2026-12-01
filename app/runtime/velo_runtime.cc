@@ -340,6 +340,23 @@ void VeloRuntime::SendChatMessage(const std::string& body) {
   }
 }
 
+void VeloRuntime::SendChatAttachment(const std::string& file_id,
+                                     const std::string& kind,
+                                     const std::string& name,
+                                     const std::string& mime,
+                                     int64_t size_bytes) {
+  if (!message_channels_ || file_id.empty()) {
+    return;
+  }
+  Attachment attachment;
+  attachment.file_id = file_id;
+  attachment.kind = MessageKindFromString(kind);
+  attachment.name = name;
+  attachment.mime = mime;
+  attachment.size_bytes = size_bytes;
+  message_channels_->SendAttachment(attachment);
+}
+
 void VeloRuntime::DeleteMessage(const std::string& message_id) {
   if (message_channels_) {
     message_channels_->DeleteMessage(message_id);

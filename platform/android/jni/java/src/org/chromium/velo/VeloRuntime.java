@@ -474,6 +474,19 @@ public class VeloRuntime {
         VeloRuntimeJni.get().sendChatMessage(mNativeVeloRuntime, body);
     }
 
+    /** 发送已上传文件作为聊天附件。 */
+    public void sendChatAttachment(
+            String fileId, String kind, String name, String mime, long sizeBytes) {
+        VeloRuntimeJni.get()
+                .sendChatAttachment(
+                        mNativeVeloRuntime,
+                        fileId == null ? "" : fileId,
+                        kind == null ? "file" : kind,
+                        name == null ? "" : name,
+                        mime == null ? "" : mime,
+                        sizeBytes);
+    }
+
     /** 当前登录态，如 logged_out / restoring / logged_in。 */
     public String getAuthState() {
         if (mNativeVeloRuntime == 0) return "destroyed";
@@ -553,6 +566,14 @@ public class VeloRuntime {
         void createChannel(long handle, String name, String kind);
 
         void sendChatMessage(long handle, String body);
+
+        void sendChatAttachment(
+                long handle,
+                String fileId,
+                String kind,
+                String name,
+                String mime,
+                long sizeBytes);
 
         void deleteMessage(long handle, String messageId);
 

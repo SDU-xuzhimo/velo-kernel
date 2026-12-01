@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F6F7FC"/>
+      <stop offset="1" stop-color="#F8F6FF"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4F5BD5"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <linearGradient id="avatar" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#6F6BFF"/>
+      <stop offset="0.55" stop-color="#4F5BD5"/>
+      <stop offset="1" stop-color="#9A5CFF"/>
+    </linearGradient>
+    <linearGradient id="game" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1B2148"/>
+      <stop offset="0.55" stop-color="#2D2B68"/>
+      <stop offset="1" stop-color="#5B3B91"/>
+    </linearGradient>
+    <linearGradient id="cover1" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FF8A5B"/>
+      <stop offset="1" stop-color="#B93572"/>
+    </linearGradient>
+    <linearGradient id="cover2" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#34E3C0"/>
+      <stop offset="1" stop-color="#2C5BB8"/>
+    </linearGradient>
+    <linearGradient id="cover3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFD166"/>
+      <stop offset="1" stop-color="#D85E56"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="8" stdDeviation="12" flood-color="#2C367A" flood-opacity="0.10"/>
+    </filter>
+    <style>
+      .ink { fill: #161B2E; }
+      .muted { fill: #7D8499; }
+      .white { fill: #FFFFFF; }
+      .primary { fill: #4F5BD5; }
+      .green { fill: #1FAE84; }
+      .danger { fill: #B34A5A; }
+      .h1 { font: 700 24px 'Droid Sans Fallback', Arial, sans-serif; }
+      .h2 { font: 700 15px 'Droid Sans Fallback', Arial, sans-serif; }
+      .body { font: 500 12px 'Droid Sans Fallback', Arial, sans-serif; }
+      .small { font: 500 10px 'Droid Sans Fallback', Arial, sans-serif; }
+      .tiny { font: 500 9px 'Droid Sans Fallback', Arial, sans-serif; }
+      .pill { font: 700 10px 'Droid Sans Fallback', Arial, sans-serif; }
+      .status { font: 600 10px 'Droid Sans Fallback', Arial, sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="390" height="844" fill="url(#bg)"/>
+  <text x="22" y="25" class="status ink">9:41</text>
+  <g fill="#161B2E">
+    <rect x="302" y="17" width="3" height="7" rx="1.5"/>
+    <rect x="308" y="14" width="3" height="10" rx="1.5"/>
+    <rect x="314" y="11" width="3" height="13" rx="1.5"/>
+    <path d="M334 17c4-3 9-3 13 0l-2 2c-3-2-6-2-9 0z"/>
+    <path d="M338 22c2-2 5-2 7 0l-2 2c-1-1-2-1-3 0z"/>
+    <rect x="355" y="13" width="17" height="10" rx="3" fill="none" stroke="#161B2E" stroke-width="1.2"/>
+    <rect x="357" y="15" width="10" height="6" rx="1.5"/>
+  </g>
+
+  <text x="22" y="75" class="h1 ink">我的</text>
+  <text x="22" y="94" class="tiny muted">管理你的账号、设备和偏好</text>
+  <g transform="translate(344 55)">
+    <circle cx="14" cy="14" r="14" fill="#FFFFFF"/>
+    <circle cx="14" cy="14" r="4" fill="none" stroke="#7D8499" stroke-width="1.5"/>
+    <path d="M14 4v3M14 21v3M4 14h3M21 14h3M7 7l2 2M19 19l2 2M21 7l-2 2M7 19l2-2" stroke="#7D8499" stroke-width="1.3" stroke-linecap="round"/>
+  </g>
+
+  <!-- profile card -->
+  <g filter="url(#shadow)">
+    <rect x="22" y="112" width="346" height="168" rx="22" fill="#FFFFFF"/>
+  </g>
+  <circle cx="76" cy="164" r="34" fill="url(#avatar)"/>
+  <text x="76" y="172" text-anchor="middle" font="700 26px 'Droid Sans Fallback', Arial" fill="#FFFFFF">K</text>
+  <circle cx="100" cy="188" r="11" fill="#4F5BD5" stroke="#FFFFFF" stroke-width="2.5"/>
+  <path d="M96 188h8M100 184v8" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round"/>
+  <text x="124" y="154" font="700 22px 'Droid Sans Fallback', Arial" fill="#161B2E">Kai</text>
+  <text x="124" y="173" class="tiny muted">@ui_user</text>
+  <circle cx="126" cy="190" r="3" fill="#39E3C6"/>
+  <text x="134" y="193" class="tiny green">在线</text>
+  <rect x="268" y="130" width="76" height="30" rx="15" fill="#EEF0FB"/>
+  <text x="306" y="149" text-anchor="middle" class="tiny primary" font-weight="700">编辑资料</text>
+  <line x1="38" y1="208" x2="352" y2="208" stroke="#F0F1F7"/>
+  <g transform="translate(38 226)">
+    <text x="0" y="10" class="tiny muted">已加入</text>
+    <text x="0" y="31" class="h2 ink">3 个频道</text>
+    <line x1="140" y1="0" x2="140" y2="36" stroke="#F0F1F7"/>
+    <text x="166" y="10" class="tiny muted">登录设备</text>
+    <text x="166" y="31" class="h2 ink">2 台</text>
+  </g>
+
+  <!-- game library -->
+  <g filter="url(#shadow)">
+    <rect x="22" y="296" width="346" height="134" rx="20" fill="url(#game)"/>
+  </g>
+  <circle cx="330" cy="318" r="58" fill="#8B6BFF" opacity="0.18"/>
+  <text x="40" y="326" font="700 15px 'Droid Sans Fallback', Arial" fill="#FFFFFF">我的游戏库</text>
+  <text x="40" y="344" class="tiny" fill="#BFC5EA">绑定 Steam，查看最近游玩和游戏时长</text>
+  <rect x="40" y="360" width="84" height="28" rx="14" fill="#FFFFFF"/>
+  <text x="82" y="378" text-anchor="middle" class="tiny primary" font-weight="700">绑定 Steam</text>
+  <g transform="translate(226 314)">
+    <rect width="40" height="54" rx="7" fill="url(#cover1)"/>
+    <circle cx="20" cy="21" r="11" fill="#FFFFFF" opacity="0.28"/>
+    <path d="M11 28c5-8 13-8 18 0" fill="none" stroke="#FFFFFF" stroke-width="2" opacity="0.75"/>
+    <rect x="50" width="40" height="54" rx="7" fill="url(#cover2)"/>
+    <path d="M62 18l9 15-9 8-9-8z" fill="#FFFFFF" opacity="0.45"/>
+    <rect x="100" width="40" height="54" rx="7" fill="url(#cover3)"/>
+    <circle cx="120" cy="23" r="10" fill="#FFFFFF" opacity="0.32"/>
+    <path d="M113 35l7-10 7 10z" fill="#FFFFFF" opacity="0.55"/>
+  </g>
+
+  <!-- settings list -->
+  <g filter="url(#shadow)">
+    <rect x="22" y="446" width="346" height="248" rx="20" fill="#FFFFFF"/>
+  </g>
+  <g transform="translate(40 458)">
+    <!-- voice settings -->
+    <circle cx="12" cy="13" r="11" fill="#F1ECFF"/>
+    <path d="M12 7a3.5 3.5 0 0 1 3.5 3.5v2.5a3.5 3.5 0 0 1-7 0v-2.5A3.5 3.5 0 0 1 12 7z" fill="#8B5CF6"/>
+    <path d="M7 14c0 2.8 2.2 5 5 5s5-2.2 5-5M12 19v3" stroke="#8B5CF6" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+    <text x="34" y="12" class="body" font-weight="700">语音设置</text>
+    <text x="34" y="27" class="tiny muted">麦克风、扬声器与降噪</text>
+    <text x="310" y="20" text-anchor="end" font="700 15px 'Droid Sans Fallback', Arial" fill="#A1A8BA">›</text>
+    <line x1="34" y1="39" x2="310" y2="39" stroke="#F0F1F7"/>
+
+    <!-- storage -->
+    <circle cx="12" cy="52" r="11" fill="#E9FBF5"/>
+    <path d="M7 47h10v10H7zM7 50h10M12 47v10" stroke="#1FAE84" stroke-width="1.2" fill="none" stroke-linejoin="round"/>
+    <text x="34" y="51" class="body" font-weight="700">存储空间</text>
+    <text x="34" y="66" class="tiny muted">1.2 GB / 5 GB</text>
+    <text x="310" y="59" text-anchor="end" font="700 15px 'Droid Sans Fallback', Arial" fill="#A1A8BA">›</text>
+    <line x1="34" y1="78" x2="310" y2="78" stroke="#F0F1F7"/>
+
+    <!-- devices -->
+    <circle cx="12" cy="91" r="11" fill="#EEF0FB"/>
+    <rect x="7" y="85" width="10" height="12" rx="2" fill="none" stroke="#4F5BD5" stroke-width="1.2"/>
+    <text x="34" y="90" class="body" font-weight="700">登录设备</text>
+    <text x="286" y="98" text-anchor="end" class="tiny muted">2 台</text>
+    <text x="310" y="98" text-anchor="end" font="700 15px 'Droid Sans Fallback', Arial" fill="#A1A8BA">›</text>
+    <line x1="34" y1="117" x2="310" y2="117" stroke="#F0F1F7"/>
+
+    <!-- account -->
+    <circle cx="12" cy="130" r="11" fill="#EEF0FB"/>
+    <path d="M6 126h12M6 130h12M6 134h8" stroke="#4F5BD5" stroke-width="1.2" stroke-linecap="round"/>
+    <text x="34" y="129" class="body" font-weight="700">账号与安全</text>
+    <text x="310" y="137" text-anchor="end" font="700 15px 'Droid Sans Fallback', Arial" fill="#A1A8BA">›</text>
+    <line x1="34" y1="156" x2="310" y2="156" stroke="#F0F1F7"/>
+
+    <!-- privacy -->
+    <circle cx="12" cy="169" r="11" fill="#F1ECFF"/>
+    <path d="M12 163l5 2v4c0 3-2 5-5 6-3-1-5-3-5-6v-4z" fill="none" stroke="#8B5CF6" stroke-width="1.2"/>
+    <text x="34" y="168" class="body" font-weight="700">通知与隐私</text>
+    <text x="310" y="176" text-anchor="end" font="700 15px 'Droid Sans Fallback', Arial" fill="#A1A8BA">›</text>
+    <line x1="34" y1="195" x2="310" y2="195" stroke="#F0F1F7"/>
+
+    <!-- about -->
+    <circle cx="12" cy="208" r="11" fill="#F2F3F8"/>
+    <text x="12" y="212" text-anchor="middle" class="tiny" fill="#7D8499">i</text>
+    <text x="34" y="207" class="body" font-weight="700">关于 SKTalk</text>
+    <text x="310" y="207" text-anchor="end" class="tiny muted">1.0.0</text>
+  </g>
+
+  <text x="195" y="722" text-anchor="middle" class="tiny" fill="#B34A5A">退出登录</text>
+
+  <!-- bottom nav -->
+  <rect x="0" y="758" width="390" height="86" fill="#FFFFFF"/>
+  <rect x="0" y="758" width="390" height="1" fill="#E8EAF2"/>
+  <g transform="translate(78 774)">
+    <g stroke="#8B93AA" stroke-width="1.8" stroke-linecap="round">
+      <path d="M0 9h18M0 15h18M0 21h11"/>
+    </g>
+    <circle cx="37" cy="21" r="2.5" fill="#8B93AA"/>
+    <text x="27" y="40" text-anchor="middle" class="tiny" fill="#8B93AA">频道</text>
+  </g>
+  <g transform="translate(252 774)">
+    <rect x="0" y="0" width="54" height="26" rx="13" fill="#EEF0FB"/>
+    <circle cx="27" cy="11" r="6" fill="none" stroke="#4F5BD5" stroke-width="1.8"/>
+    <path d="M16 26c1.8-6 5.5-9 11-9s9.2 3 11 9" fill="none" stroke="#4F5BD5" stroke-width="1.8" stroke-linecap="round"/>
+    <text x="27" y="40" text-anchor="middle" class="tiny" fill="#4F5BD5" font-weight="700">我的</text>
+  </g>
+</svg>

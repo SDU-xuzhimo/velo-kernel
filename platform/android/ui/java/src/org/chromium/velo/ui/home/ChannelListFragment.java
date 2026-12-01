@@ -1,0 +1,415 @@
+// Copyright 2026 The Velo Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+package org.chromium.velo.ui.home;
+
+import android.app.AlertDialog;
+import android.content.Context;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.InputFilter;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.view.Gravity;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.RadioButton;
+import android.widget.RadioGroup;
+import android.widget.TextView;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+import org.chromium.velo.R;
+import org.chromium.velo.VeloLog;
+import org.chromium.velo.VeloRuntime;
+import org.chromium.velo.ui.BaseFragment;
+import org.chromium.velo.ui.NewPageActivity;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** 频道列表。数据来自 Runtime 的 room.state / room.channels 事件。 */
+public class ChannelListFragment extends BaseFragment {
+    private static final String TAG = "Velo";
+
+    private final List<Channel> mChannels = new ArrayList<>();
+
+    private TextView mRoomName;
+    private TextView mRoomSubtitle;
+    private TextView mAvatar;
+    private EditText mSearch;
+    private LinearLayout mVoiceContainer;
+    private LinearLayout mTextContainer;
+    private TextView mEmpty;
+
+    private String mFilter = "";
+
+    @Override
+    protected int getLayoutId() {
+        return R.layout.fragment_channel_list;
+    }
+
+    @Override
+    protected void initView(@NonNull View root) {
+        mRoomName = root.findViewById(R.id.channel_room_name);
+        mRoomSubtitle = root.findViewById(R.id.channel_room_subtitle);
+        mAvatar = root.findViewById(R.id.channel_avatar);
+        mSearch = root.findViewById(R.id.channel_search);
+        mVoiceContainer = root.findViewById(R.id.voice_channel_container);
+        mTextContainer = root.findViewById(R.id.text_channel_container);
+        mEmpty = root.findViewById(R.id.channel_empty);
+
+        mAvatar.setOnClickListener(
+                v -> {
+                    if (getParentFragment() instanceof HomeFragment) {
+                        ((HomeFragment) getParentFragment()).selectProfile();
+                    }
+                });
+        root.findViewById(R.id.channel_add_top).setOnClickListener(v -> showCreateChannelDialog());
+        root.findViewById(R.id.channel_add_voice)
+                .setOnClickListener(v -> showCreateChannelDialog("voice"));
+        root.findViewById(R.id.channel_add_text)
+                .setOnClickListener(v -> showCreateChannelDialog("text"));
+        root.findViewById(R.id.channel_create)
+                .setOnClickListener(v -> showCreateChannelDialog());
+
+        mSearch.addTextChangedListener(
+                new TextWatcher() {
+                    @Override
+                    public void beforeTextChanged(
+                            CharSequence s, int start, int count, int after) {}
+
+                    @Override
+                    public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+                    @Override
+                    public void afterTextChanged(Editable s) {
+                        mFilter = s == null ? "" : s.toString().trim().toLowerCase(Locale.ROOT);
+                        renderChannels();
+                    }
+                });
+
+        applyUser(app().getLastAuthUserJson());
+        applyRoomState(app().getLastRoomStateJson());
+        String channels = app().getLastRoomChannelsJson();
+        if (!channels.isEmpty()) {
+            applyChannelsPayload(channels);
+        } else {
+            renderChannels();
+        }
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        applyUser(app().getLastAuthUserJson());
+        applyRoomState(app().getLastRoomStateJson());
+        applyChannelsPayload(app().getLastRoomChannelsJson());
+    }
+
+    @Override
+    protected void onAppEvent(String type, String payload) {
+        switch (type) {
+            case "room.state":
+                applyRoomState(payload);
+                break;
+            case "room.channels":
+                applyChannelsPayload(payload);
+                break;
+            case "room.channel.created":
+                toast("频道已创建");
+                break;
+            case "auth.user":
+                applyUser(payload);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void applyRoomState(@Nullable String payload) {
+        if (payload == null || payload.isEmpty()) {
+            return;
+        }
+        try {
+            JSONObject root = new JSONObject(payload);
+            String roomName = root.optString("room_name", "");
+            if (!roomName.isEmpty()) {
+                mRoomName.setText(roomName);
+            }
+        } catch (JSONException e) {
+            VeloLog.w(TAG, "[velo.ui] bad room.state payload");
+        }
+        updateSubtitle();
+    }
+
+    private void applyChannelsPayload(@Nullable String payload) {
+        if (payload == null || payload.isEmpty()) {
+            return;
+        }
+        mChannels.clear();
+        try {
+            JSONArray array = new JSONObject(payload).optJSONArray("channels");
+            if (array != null) {
+                for (int i = 0; i < array.length(); i++) {
+                    JSONObject source = array.optJSONObject(i);
+                    if (source == null) {
+                        continue;
+                    }
+                    Channel channel = new Channel(source);
+                    if (!channel.id.isEmpty()) {
+                        mChannels.add(channel);
+                    }
+                }
+            }
+        } catch (JSONException e) {
+            VeloLog.w(TAG, "[velo.ui] bad room.channels payload");
+        }
+        renderChannels();
+    }
+
+    private void renderChannels() {
+        if (mVoiceContainer == null || mTextContainer == null) {
+            return;
+        }
+        mVoiceContainer.removeAllViews();
+        mTextContainer.removeAllViews();
+
+        LayoutInflater inflater = LayoutInflater.from(requireContext());
+        int voiceCount = 0;
+        int textCount = 0;
+        boolean firstVoice = true;
+
+        for (Channel channel : mChannels) {
+            if (!matchesFilter(channel)) {
+                continue;
+            }
+            if (channel.voice) {
+                if (firstVoice) {
+                    mVoiceContainer.addView(buildFeaturedVoice(inflater, channel));
+                    firstVoice = false;
+                } else {
+                    mVoiceContainer.addView(buildVoice(inflater, channel));
+                }
+                voiceCount++;
+            } else {
+                mTextContainer.addView(buildText(inflater, channel));
+                textCount++;
+            }
+        }
+
+        if (voiceCount == 0) {
+            mVoiceContainer.addView(buildPlaceholder("暂无语音频道"));
+        }
+        if (textCount == 0) {
+            mTextContainer.addView(buildPlaceholder("暂无文字频道"));
+        }
+        boolean empty = mChannels.isEmpty();
+        mEmpty.setVisibility(empty ? View.VISIBLE : View.GONE);
+        updateSubtitle();
+    }
+
+    private boolean matchesFilter(Channel channel) {
+        return mFilter.isEmpty() || channel.name.toLowerCase(Locale.ROOT).contains(mFilter);
+    }
+
+    private View buildFeaturedVoice(LayoutInflater inflater, Channel channel) {
+        View item =
+                inflater.inflate(
+                        R.layout.item_voice_channel_featured, mVoiceContainer, false);
+        TextView title = item.findViewById(R.id.voice_featured_title);
+        TextView subtitle = item.findViewById(R.id.voice_featured_subtitle);
+        TextView join = item.findViewById(R.id.voice_featured_join);
+        title.setText(channel.name);
+        subtitle.setText(
+                channel.memberCount > 0
+                        ? channel.memberCount + " 人在麦 · 随时进来聊两句"
+                        : "空闲 · 随时进来聊两句");
+        join.setText("加入");
+        item.setOnClickListener(v -> openVoiceChannel());
+        return item;
+    }
+
+    private View buildVoice(LayoutInflater inflater, Channel channel) {
+        View item = inflater.inflate(R.layout.item_voice_channel, mVoiceContainer, false);
+        TextView title = item.findViewById(R.id.voice_channel_title);
+        TextView subtitle = item.findViewById(R.id.voice_channel_subtitle);
+        TextView action = item.findViewById(R.id.voice_channel_action);
+        title.setText(channel.name);
+        subtitle.setText(
+                channel.memberCount > 0
+                        ? channel.memberCount + " 人在麦"
+                        : "空闲 · 点击开始语音");
+        action.setText(channel.memberCount > 0 ? "进入" : "开始");
+        item.setOnClickListener(v -> openVoiceChannel());
+        return item;
+    }
+
+    private View buildText(LayoutInflater inflater, Channel channel) {
+        View item = inflater.inflate(R.layout.item_text_channel, mTextContainer, false);
+        TextView title = item.findViewById(R.id.text_channel_title);
+        TextView subtitle = item.findViewById(R.id.text_channel_subtitle);
+        title.setText(channel.name);
+        subtitle.setText("文字频道");
+        item.setOnClickListener(v -> openTextChannel(channel));
+        return item;
+    }
+
+    private View buildPlaceholder(String text) {
+        TextView view = new TextView(requireContext());
+        view.setText(text);
+        view.setTextColor(requireContext().getColor(R.color.sk_muted));
+        view.setTextSize(11);
+        view.setGravity(Gravity.CENTER);
+        view.setPadding(0, dp(14), 0, dp(14));
+        view.setLayoutParams(
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+        return view;
+    }
+
+    private void updateSubtitle() {
+        if (mRoomSubtitle == null) {
+            return;
+        }
+        int voices = 0;
+        for (Channel channel : mChannels) {
+            if (channel.voice) {
+                voices++;
+            }
+        }
+        if (mChannels.isEmpty()) {
+            mRoomSubtitle.setText("正在同步频道…");
+        } else {
+            mRoomSubtitle.setText(
+                    mChannels.size()
+                            + " 个频道"
+                            + (voices > 0 ? " · " + voices + " 个语音" : ""));
+        }
+    }
+
+    private void applyUser(@Nullable String payload) {
+        String name = "";
+        if (payload != null && !payload.isEmpty()) {
+            try {
+                JSONObject user = new JSONObject(payload);
+                name = user.optString("display_name", "");
+                if (name.isEmpty()) {
+                    name = user.optString("username", "");
+                }
+            } catch (JSONException e) {
+                VeloLog.w(TAG, "[velo.ui] bad auth.user payload");
+            }
+        }
+        if (mAvatar != null) {
+            mAvatar.setText(initialOf(name));
+        }
+    }
+
+    private static String initialOf(String name) {
+        if (name == null || name.trim().isEmpty()) {
+            return "K";
+        }
+        return name.trim().substring(0, 1).toUpperCase(Locale.ROOT);
+    }
+
+    private void openVoiceChannel() {
+        toast("语音频道暂未开放");
+    }
+
+    private void openTextChannel(Channel channel) {
+        Bundle args = new Bundle();
+        args.putString(TextChannelFragment.ARG_CHANNEL_ID, channel.id);
+        args.putString(TextChannelFragment.ARG_CHANNEL_NAME, channel.name);
+        NewPageActivity.start(requireActivity(), TextChannelFragment.class, args);
+    }
+
+    private void showCreateChannelDialog() {
+        showCreateChannelDialog("text");
+    }
+
+    private void showCreateChannelDialog(String defaultKind) {
+        Context context = requireContext();
+        LinearLayout form = new LinearLayout(context);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(24), dp(8), dp(24), 0);
+
+        EditText nameInput = new EditText(context);
+        nameInput.setHint("频道名称");
+        nameInput.setSingleLine(true);
+        nameInput.setFilters(new InputFilter[] {new InputFilter.LengthFilter(32)});
+        form.addView(
+                nameInput,
+                new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        RadioGroup group = new RadioGroup(context);
+        group.setOrientation(RadioGroup.HORIZONTAL);
+        group.setPadding(0, dp(8), 0, 0);
+        RadioButton textButton = new RadioButton(context);
+        textButton.setId(View.generateViewId());
+        textButton.setText("文字频道");
+        RadioButton voiceButton = new RadioButton(context);
+        voiceButton.setId(View.generateViewId());
+        voiceButton.setText("语音频道");
+        group.addView(textButton);
+        group.addView(voiceButton);
+        group.check("voice".equals(defaultKind) ? voiceButton.getId() : textButton.getId());
+        form.addView(group);
+
+        new AlertDialog.Builder(context)
+                .setTitle("创建频道")
+                .setView(form)
+                .setPositiveButton(
+                        "创建",
+                        (dialog, which) -> {
+                            String name = nameInput.getText().toString().trim();
+                            if (TextUtils.isEmpty(name)) {
+                                toast("请输入频道名称");
+                                return;
+                            }
+                            String kind =
+                                    group.getCheckedRadioButtonId() == voiceButton.getId()
+                                            ? "voice"
+                                            : "text";
+                            VeloRuntime runtime = runtime();
+                            if (runtime == null) {
+                                toast("正在启动，请稍候");
+                                return;
+                            }
+                            runtime.createChannel(name, kind);
+                        })
+                .setNegativeButton("取消", null)
+                .show();
+    }
+
+    private int dp(int value) {
+        return (int) (getResources().getDisplayMetrics().density * value + 0.5f);
+    }
+
+    private static final class Channel {
+        final String id;
+        final String name;
+        final boolean voice;
+        final int memberCount;
+
+        Channel(JSONObject source) {
+            id = source.optString("id", "");
+            name = source.optString("name", id);
+            voice = "voice".equals(source.optString("kind", "text"));
+            memberCount = source.optInt("member_count", 0);
+        }
+    }
+}

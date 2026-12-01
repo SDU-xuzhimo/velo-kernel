@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="sk_bg">#F5F6FB</color>
+    <color name="sk_bg_alt">#F8F6FF</color>
+    <color name="sk_surface">#FFFFFF</color>
+    <color name="sk_primary">#4F5BD5</color>
+    <color name="sk_primary_soft">#EEF0FB</color>
+    <color name="sk_voice">#8B5CF6</color>
+    <color name="sk_voice_soft">#F1ECFF</color>
+    <color name="sk_teal">#39E3C6</color>
+    <color name="sk_green">#1FAE84</color>
+    <color name="sk_ink">#161B2E</color>
+    <color name="sk_muted">#7D8499</color>
+    <color name="sk_muted_light">#A1A8BA</color>
+    <color name="sk_line">#E8EAF2</color>
+    <color name="sk_field">#F4F5FA</color>
+    <color name="sk_input">#F6F7FB</color>
+    <color name="sk_input_stroke">#ECEEF5</color>
+    <color name="sk_danger">#B34A5A</color>
+    <color name="sk_danger_soft">#FFF2F4</color>
+    <color name="sk_danger_icon">#FADDE3</color>
+    <color name="sk_text_on_voice">#E7E2FF</color>
+</resources>

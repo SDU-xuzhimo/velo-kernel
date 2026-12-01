@@ -86,6 +86,16 @@ void MessageChannelManager::SendText(const std::string& body) {
   }
 }
 
+void MessageChannelManager::SendAttachment(const Attachment& attachment) {
+  if (active_channel_id_.empty() || attachment.file_id.empty()) {
+    return;
+  }
+  MessageChannel* channel = GetChannel(active_channel_id_);
+  if (channel) {
+    channel->SendAttachment(attachment);
+  }
+}
+
 void MessageChannelManager::DeleteMessage(const std::string& message_id) {
   if (active_channel_id_.empty() || message_id.empty()) {
     return;
