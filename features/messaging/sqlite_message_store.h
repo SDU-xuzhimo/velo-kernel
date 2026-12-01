@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#ifndef VELO_PLATFORM_ANDROID_STORAGE_SQLITE_MESSAGE_STORE_H_
-#define VELO_PLATFORM_ANDROID_STORAGE_SQLITE_MESSAGE_STORE_H_
+#ifndef VELO_FEATURES_MESSAGING_SQLITE_MESSAGE_STORE_H_
+#define VELO_FEATURES_MESSAGING_SQLITE_MESSAGE_STORE_H_
 
 #include <memory>
 
@@ -47,4 +47,4 @@ class SQLiteMessageStore : public MessageStore {
 
 }  // namespace velo
 
-#endif  // VELO_PLATFORM_ANDROID_STORAGE_SQLITE_MESSAGE_STORE_H_
+#endif  // VELO_FEATURES_MESSAGING_SQLITE_MESSAGE_STORE_H_

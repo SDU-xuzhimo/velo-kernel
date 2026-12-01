@@ -20,8 +20,10 @@ source_set("jni") {
     "//velo/core/chromium/network",
     "//velo/core/services/auth",
     "//velo/core/services/identity",
+    "//velo/features/download:sqlite_store",
+    "//velo/features/messaging:sqlite_store",
+    "//velo/features/upload:sqlite_store",
     "//velo/observability/logging",
     "//velo/platform/android/secure_storage",
-    "//velo/platform/android/storage",
   ]
 }
