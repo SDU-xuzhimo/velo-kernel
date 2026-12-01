@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F5F6FB"/>
+      <stop offset="1" stop-color="#F8F6FF"/>
+    </linearGradient>
+    <linearGradient id="summary" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#EEF0FF"/>
+      <stop offset="0.6" stop-color="#F2ECFF"/>
+      <stop offset="1" stop-color="#E9FBF7"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4F5BD5"/>
+      <stop offset="0.55" stop-color="#7B57EE"/>
+      <stop offset="1" stop-color="#39E3C6"/>
+    </linearGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#2C367A" flood-opacity="0.09"/>
+    </filter>
+    <style>
+      .ink { fill: #161B2E; }
+      .muted { fill: #7D8499; }
+      .light { fill: #A1A8BA; }
+      .primary { fill: #4F5BD5; }
+      .h1 { font: 700 20px 'Droid Sans Fallback', Arial, sans-serif; }
+      .h2 { font: 700 15px 'Droid Sans Fallback', Arial, sans-serif; }
+      .body { font: 500 12px 'Droid Sans Fallback', Arial, sans-serif; }
+      .small { font: 500 10px 'Droid Sans Fallback', Arial, sans-serif; }
+      .tiny { font: 500 9px 'Droid Sans Fallback', Arial, sans-serif; }
+      .pill { font: 700 10px 'Droid Sans Fallback', Arial, sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="390" height="844" fill="url(#bg)"/>
+  <text x="22" y="25" class="tiny ink">9:41</text>
+  <g fill="#161B2E">
+    <rect x="302" y="17" width="3" height="7" rx="1.5"/>
+    <rect x="308" y="14" width="3" height="10" rx="1.5"/>
+    <rect x="314" y="11" width="3" height="13" rx="1.5"/>
+    <rect x="355" y="13" width="17" height="10" rx="3" fill="none" stroke="#161B2E" stroke-width="1.2"/>
+    <rect x="357" y="15" width="10" height="6" rx="1.5"/>
+  </g>
+
+  <path d="M19 62l9-9M19 62l9 9" stroke="#4F5BD5" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="50" y="56" class="h1 ink">存储空间</text>
+  <text x="50" y="78" class="tiny muted">管理 SKTalk 在本机占用的空间</text>
+  <line x1="0" y1="98" x2="390" y2="98" stroke="#E8EAF2"/>
+
+  <!-- summary -->
+  <g filter="url(#shadow)">
+    <rect x="24" y="122" width="342" height="178" rx="22" fill="url(#summary)"/>
+  </g>
+  <text x="48" y="156" class="tiny muted" font-weight="700">已使用</text>
+  <text x="48" y="198" font="700 34px 'Droid Sans Fallback', Arial" fill="#161B2E">128.4 MB</text>
+  <text x="48" y="220" class="tiny muted">SKTalk 本机数据</text>
+  <rect x="48" y="242" width="294" height="10" rx="5" fill="#FFFFFF" opacity="0.8"/>
+  <rect x="48" y="242" width="152" height="10" rx="5" fill="url(#bar)"/>
+  <rect x="48" y="270" width="10" height="10" rx="3" fill="#4F5BD5"/>
+  <text x="66" y="279" class="tiny muted">图片与视频 42.6 MB</text>
+  <rect x="176" y="270" width="10" height="10" rx="3" fill="#7B57EE"/>
+  <text x="194" y="279" class="tiny muted">文件 31.2 MB</text>
+  <rect x="272" y="270" width="10" height="10" rx="3" fill="#39E3C6"/>
+  <text x="290" y="279" class="tiny muted">其他 54.6 MB</text>
+
+  <!-- categories -->
+  <text x="24" y="334" class="tiny muted" font-weight="700">占用明细</text>
+  <g filter="url(#shadow)">
+    <rect x="24" y="348" width="342" height="232" rx="18" fill="#FFFFFF"/>
+  </g>
+
+  <rect x="40" y="362" width="38" height="38" rx="12" fill="#EEF0FB"/>
+  <path d="M52 374h14a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H52a3 3 0 0 1-3-3v-10a3 3 0 0 1 3-3z" fill="none" stroke="#4F5BD5" stroke-width="1.5"/>
+  <circle cx="61" cy="381" r="2" fill="#4F5BD5"/>
+  <path d="M50 388l5-5 4 3 3-2 5 4" fill="none" stroke="#4F5BD5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="92" y="376" class="body ink" font-weight="700">图片与视频缓存</text>
+  <text x="92" y="394" class="tiny muted">下载的缩略图和原图</text>
+  <text x="342" y="386" text-anchor="end" class="body primary" font-weight="700">42.6 MB</text>
+  <line x1="40" y1="418" x2="350" y2="418" stroke="#F0F1F7"/>
+
+  <rect x="40" y="430" width="38" height="38" rx="12" fill="#F1ECFF"/>
+  <path d="M51 439h6l4 4h10v12H51z" fill="none" stroke="#8B5CF6" stroke-width="1.5" stroke-linejoin="round"/>
+  <text x="92" y="444" class="body ink" font-weight="700">文件缓存</text>
+  <text x="92" y="462" class="tiny muted">聊天中下载的文件</text>
+  <text x="342" y="454" text-anchor="end" class="body primary" font-weight="700">31.2 MB</text>
+  <line x1="40" y1="486" x2="350" y2="486" stroke="#F0F1F7"/>
+
+  <rect x="40" y="498" width="38" height="38" rx="12" fill="#E7F9F5"/>
+  <rect x="52" y="509" width="14" height="16" rx="2" fill="none" stroke="#1FAE84" stroke-width="1.5"/>
+  <path d="M55 513h8M55 517h6" stroke="#1FAE84" stroke-width="1.5" stroke-linecap="round"/>
+  <text x="92" y="512" class="body ink" font-weight="700">消息数据</text>
+  <text x="92" y="530" class="tiny muted">频道、消息与同步状态</text>
+  <text x="342" y="522" text-anchor="end" class="body primary" font-weight="700">18.4 MB</text>
+  <line x1="40" y1="554" x2="350" y2="554" stroke="#F0F1F7"/>
+
+  <rect x="40" y="566" width="38" height="38" rx="12" fill="#FFF4E8"/>
+  <path d="M55 577h8M55 583h8M55 589h5" stroke="#B8791E" stroke-width="1.5" stroke-linecap="round"/>
+  <text x="92" y="580" class="body ink" font-weight="700">临时文件</text>
+  <text x="92" y="598" class="tiny muted">上传队列和未完成传输</text>
+  <text x="342" y="590" text-anchor="end" class="body primary" font-weight="700">6.2 MB</text>
+
+  <!-- actions -->
+  <g>
+    <rect x="24" y="604" width="342" height="58" rx="18" fill="#FFFFFF" filter="url(#shadow)"/>
+  </g>
+  <rect x="40" y="616" width="34" height="34" rx="11" fill="#FFF2F4"/>
+  <path d="M51 630h12M57 624v12" stroke="#B34A5A" stroke-width="1.6" stroke-linecap="round" transform="rotate(45 57 630)"/>
+  <text x="88" y="637" class="body" fill="#B34A5A" font-weight="700">清理下载缓存</text>
+  <text x="342" y="637" text-anchor="end" class="tiny muted">释放 73.8 MB  ›</text>
+
+  <text x="24" y="700" class="tiny light">清理后，已下载的图片和文件会在再次打开时重新下载。</text>
+  <text x="24" y="720" class="tiny light">消息记录不会因为清理缓存而丢失。</text>
+</svg>
