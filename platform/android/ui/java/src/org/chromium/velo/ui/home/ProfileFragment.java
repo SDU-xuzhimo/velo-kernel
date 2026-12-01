@@ -26,6 +26,7 @@ import org.chromium.velo.ui.NewPageActivity;
 import org.chromium.velo.ui.SessionExitState;
 import org.chromium.velo.ui.account.AccountSecurityFragment;
 import org.chromium.velo.ui.account.DeviceListFragment;
+import org.chromium.velo.ui.about.AboutFragment;
 import org.chromium.velo.ui.account.StorageFragment;
 import org.chromium.velo.ui.profile.ProfileEditFragment;
 
@@ -83,7 +84,10 @@ public class ProfileFragment extends BaseFragment {
                 "账号与安全",
                 v -> NewPageActivity.start(requireActivity(), AccountSecurityFragment.class));
         addMenu(R.drawable.ic_bell, "通知与隐私", v -> toast("通知与隐私即将上线"));
-        addMenu(R.drawable.ic_info, "关于 SKTalk", v -> showAboutDialog());
+        addMenu(
+                R.drawable.ic_info,
+                "关于 SKTalk",
+                v -> NewPageActivity.start(requireActivity(), AboutFragment.class));
 
         applyUser(app().getLastAuthUserJson());
     }
@@ -204,14 +208,6 @@ public class ProfileFragment extends BaseFragment {
             return "K";
         }
         return name.trim().substring(0, 1).toUpperCase(Locale.ROOT);
-    }
-
-    private void showAboutDialog() {
-        new AlertDialog.Builder(requireContext())
-                .setTitle("关于 SKTalk")
-                .setMessage("SKTalk v1.0.0\n\n频道 · 文字 · 语音 · 游戏库")
-                .setPositiveButton("知道了", null)
-                .show();
     }
 
     private void confirmLogout() {
