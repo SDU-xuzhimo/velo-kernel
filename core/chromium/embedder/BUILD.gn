@@ -9,7 +9,6 @@ source_set("embedder") {
     "browser_context.h",
     "browser_main_parts.cc",
     "browser_main_parts.h",
-    "content.cc",
     "content_browser_client.cc",
     "content_browser_client.h",
     "content_client.cc",

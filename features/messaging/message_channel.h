@@ -40,6 +40,7 @@ class MessageChannel : public SignalingClient::Handler {
   void SyncFromLastSeq();
   void DeleteMessage(const std::string& message_id);
   void SendText(const std::string& body);
+  void SendAttachment(const Attachment& attachment);
   void SendMessage(const MessageDraft& draft);
   void Clear();
 

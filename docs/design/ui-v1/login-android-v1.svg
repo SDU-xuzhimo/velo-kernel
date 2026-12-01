@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F7F8FD"/>
+      <stop offset="0.6" stop-color="#F3F1FF"/>
+      <stop offset="1" stop-color="#EEFBF9"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4F5BD5"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <linearGradient id="button" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4F5BD5"/>
+      <stop offset="0.55" stop-color="#6D5BEF"/>
+      <stop offset="1" stop-color="#9A5CFF"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#8B6BFF" stop-opacity="0.15"/>
+      <stop offset="1" stop-color="#8B6BFF" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="shadow" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="10" stdDeviation="16" flood-color="#2C367A" flood-opacity="0.12"/>
+    </filter>
+    <style>
+      .ink { fill: #161B2E; }
+      .muted { fill: #7D8499; }
+      .white { fill: #FFFFFF; }
+      .primary { fill: #4F5BD5; }
+      .danger { fill: #B34A5A; }
+      .green { fill: #1FAE84; }
+      .h1 { font: 700 30px 'Droid Sans Fallback', Arial, sans-serif; }
+      .h2 { font: 700 15px 'Droid Sans Fallback', Arial, sans-serif; }
+      .body { font: 500 12px 'Droid Sans Fallback', Arial, sans-serif; }
+      .small { font: 500 10px 'Droid Sans Fallback', Arial, sans-serif; }
+      .tiny { font: 500 9px 'Droid Sans Fallback', Arial, sans-serif; }
+      .pill { font: 700 10px 'Droid Sans Fallback', Arial, sans-serif; }
+      .status { font: 600 10px 'Droid Sans Fallback', Arial, sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="390" height="844" fill="url(#bg)"/>
+  <circle cx="340" cy="120" r="190" fill="url(#glow)"/>
+  <circle cx="35" cy="760" r="150" fill="url(#glow)"/>
+
+  <text x="22" y="25" class="status ink">9:41</text>
+  <g fill="#161B2E">
+    <rect x="302" y="17" width="3" height="7" rx="1.5"/>
+    <rect x="308" y="14" width="3" height="10" rx="1.5"/>
+    <rect x="314" y="11" width="3" height="13" rx="1.5"/>
+    <path d="M334 17c4-3 9-3 13 0l-2 2c-3-2-6-2-9 0z"/>
+    <path d="M338 22c2-2 5-2 7 0l-2 2c-1-1-2-1-3 0z"/>
+    <rect x="355" y="13" width="17" height="10" rx="3" fill="none" stroke="#161B2E" stroke-width="1.2"/>
+    <rect x="357" y="15" width="10" height="6" rx="1.5"/>
+  </g>
+
+  <!-- brand -->
+  <g transform="translate(24 56)">
+    <rect width="42" height="42" rx="13" fill="url(#brand)"/>
+    <path d="M11 11h20a6 6 0 0 1 6 6v8a6 6 0 0 1-6 6h-9l-6 5v-5h-5a6 6 0 0 1-6-6v-8a6 6 0 0 1 6-6z" fill="#FFFFFF"/>
+    <g fill="url(#brand)">
+      <rect x="15" y="20" width="3" height="7" rx="1.5"/>
+      <rect x="21" y="17" width="3" height="13" rx="1.5"/>
+      <rect x="27" y="19" width="3" height="9" rx="1.5"/>
+    </g>
+    <text x="56" y="20" font="700 21px 'Droid Sans Fallback', Arial" fill="#161B2E">SKTalk</text>
+    <text x="56" y="36" class="tiny" fill="#8B93AA">频道 · 语音 · 游戏库</text>
+  </g>
+
+  <text x="24" y="150" class="h1 ink">欢迎回来</text>
+  <text x="24" y="174" class="small muted">登录后继续你的频道和游戏库</text>
+
+  <!-- kicked offline notice -->
+  <g filter="url(#shadow)">
+    <rect x="24" y="196" width="342" height="62" rx="16" fill="#FFF2F4"/>
+  </g>
+  <circle cx="48" cy="227" r="13" fill="#FADDE3"/>
+  <text x="48" y="232" text-anchor="middle" font="700 14px 'Droid Sans Fallback', Arial" fill="#B34A5A">!</text>
+  <text x="70" y="220" class="small" fill="#9C3D4D" font-weight="700">你已在其他设备登录</text>
+  <text x="70" y="238" class="tiny" fill="#C06B78">为了账号安全，请重新登录</text>
+  <text x="348" y="227" text-anchor="middle" font="700 15px 'Droid Sans Fallback', Arial" fill="#C78A94">×</text>
+
+  <!-- form -->
+  <g filter="url(#shadow)">
+    <rect x="24" y="276" width="342" height="326" rx="22" fill="#FFFFFF"/>
+  </g>
+  <text x="48" y="308" class="tiny" fill="#7D8499" font-weight="700">账号</text>
+  <rect x="48" y="318" width="294" height="50" rx="13" fill="#F6F7FB" stroke="#ECEEF5"/>
+  <text x="64" y="349" class="body ink">ui_user</text>
+  <text x="48" y="394" class="tiny" fill="#7D8499" font-weight="700">密码</text>
+  <rect x="48" y="404" width="294" height="50" rx="13" fill="#F6F7FB" stroke="#ECEEF5"/>
+  <text x="64" y="435" class="body ink" letter-spacing="3">••••••••</text>
+  <circle cx="316" cy="429" r="7" fill="none" stroke="#A1A8BA" stroke-width="1.4"/>
+  <circle cx="316" cy="429" r="2.2" fill="#A1A8BA"/>
+
+  <text x="48" y="484" class="tiny primary">忘记密码？联系管理员</text>
+  <rect x="48" y="504" width="294" height="52" rx="16" fill="url(#button)"/>
+  <text x="195" y="536" text-anchor="middle" font="700 14px 'Droid Sans Fallback', Arial" fill="#FFFFFF">登录</text>
+  <text x="195" y="582" text-anchor="middle" class="tiny muted">账号由管理员发放</text>
+
+  <!-- footer -->
+  <g transform="translate(119 766)">
+    <rect width="152" height="28" rx="14" fill="#FFFFFF" opacity="0.7"/>
+    <path d="M13 11v-2a4 4 0 0 1 8 0v2M11 11h12v9H11z" fill="none" stroke="#8B93AA" stroke-width="1.2" stroke-linejoin="round"/>
+    <text x="32" y="18" class="tiny muted">安全登录 · 仅用于本应用</text>
+  </g>
+</svg>

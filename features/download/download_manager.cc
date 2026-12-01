@@ -47,12 +47,14 @@ std::string CacheKey(const std::string& file_id,
 base::FilePath CachePathFor(const base::FilePath& root,
                             const std::string& file_id,
                             const std::string& variant) {
-  base::FilePath path =
-      root.Append(base::FilePath::FromUTF8Unsafe(file_id));
-  if (variant != "original") {
-    path = path.Append(base::FilePath::FromUTF8Unsafe(variant));
-  }
-  return path;
+  // Keep every variant in its own subdirectory. The old layout used
+  // <file_id> for "original" and <file_id>/<variant> for other variants, so a
+  // cached thumbnail created a directory at the exact path where the original
+  // file had to be renamed, making original downloads fail.
+  const std::string selected_variant =
+      variant.empty() ? "original" : variant;
+  return root.Append(base::FilePath::FromUTF8Unsafe(file_id))
+      .Append(base::FilePath::FromUTF8Unsafe(selected_variant));
 }
 
 bool IsSafeFileId(const std::string& file_id) {

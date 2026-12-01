@@ -22,7 +22,7 @@ APK_PATH="${APK_PATH:-$OUT_DIR/apks/Velo.apk}"
 WIN_DEST_DIR="${WIN_DEST_DIR:-/mnt/c/Users/92715/Downloads}"
 ADB="${ADB:-/mnt/c/Users/92715/AppData/Local/Android/Sdk/platform-tools/adb.exe}"
 SERIAL="${SERIAL:-}"
-ACTIVITY="org.chromium.velo/.VeloActivity"
+ACTIVITY="org.chromium.velo/.ui.NewPageActivity"
 
 # Resolve repo root (this script lives at <src>/velo/scripts/).
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

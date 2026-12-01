@@ -14,6 +14,7 @@
 #include "velo/core/services/event/event_dispatcher.h"
 #include "velo/core/services/signaling/session_provider.h"
 #include "velo/core/services/signaling/signaling_client.h"
+#include "velo/features/messaging/message.h"
 #include "velo/features/messaging/message_channel.h"
 #include "velo/features/room/channel.h"
 #include "velo/features/room/room.h"
@@ -39,6 +40,7 @@ class MessageChannelManager : public SignalingClient::Handler,
   void OpenChannel(const std::string& channel_id);
   void CloseActiveChannel();
   void SendText(const std::string& body);
+  void SendAttachment(const Attachment& attachment);
   void DeleteMessage(const std::string& message_id);
   void ClearAll();
 

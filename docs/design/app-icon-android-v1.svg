@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 108 108">
+  <defs>
+    <linearGradient id="abg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#121A38"/>
+      <stop offset="0.5" stop-color="#2939B8"/>
+      <stop offset="1" stop-color="#725BFF"/>
+    </linearGradient>
+    <clipPath id="mask"><rect width="108" height="108" rx="24"/></clipPath>
+  </defs>
+  <g clip-path="url(#mask)">
+    <rect width="108" height="108" fill="url(#abg)"/>
+    <path d="M42,24 H66 C72.6,24 78,29.4 78,36 V54 C78,60.6 72.6,66 66,66 H50 L38,78 V66 H42 C35.4,66 30,60.6 30,54 V36 C30,29.4 35.4,24 42,24 Z" fill="#FFFFFF"/>
+    <g fill="#6F6BFF">
+      <path d="M37,40 m0,2 a2,2 0 0 1 2,-2 h0 a2,2 0 0 1 2,2 v8 a2,2 0 0 1 -2,2 h0 a2,2 0 0 1 -2,-2 z"/>
+      <path d="M44,34 m0,2 a2,2 0 0 1 2,-2 h0 a2,2 0 0 1 2,2 v20 a2,2 0 0 1 -2,2 h0 a2,2 0 0 1 -2,-2 z"/>
+      <path d="M51,30 m0,2 a2,2 0 0 1 2,-2 h0 a2,2 0 0 1 2,2 v28 a2,2 0 0 1 -2,2 h0 a2,2 0 0 1 -2,-2 z"/>
+      <path d="M58,37 m0,2 a2,2 0 0 1 2,-2 h0 a2,2 0 0 1 2,2 v14 a2,2 0 0 1 -2,2 h0 a2,2 0 0 1 -2,-2 z"/>
+      <path d="M65,42 m0,2 a2,2 0 0 1 2,-2 h0 a2,2 0 0 1 2,2 v4 a2,2 0 0 1 -2,2 h0 a2,2 0 0 1 -2,-2 z"/>
+    </g>
+  </g>
+</svg>
