@@ -369,6 +369,13 @@ void VeloRuntime::DeleteMessage(const std::string& message_id) {
   }
 }
 
+void VeloRuntime::UpdateProfile(const std::string& display_name,
+                                const std::string& avatar_file_id) {
+  if (session_manager_) {
+    session_manager_->UpdateProfile(display_name, avatar_file_id);
+  }
+}
+
 std::string VeloRuntime::GetAuthState() const {
   return session_manager_ ? session_manager_->GetStateString()
                           : "uninitialized";

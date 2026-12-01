@@ -19,6 +19,7 @@ struct User {
   std::string id;
   std::string username;
   std::string display_name;
+  std::string avatar_file_id;
   bool password_change_required = false;
 };
 

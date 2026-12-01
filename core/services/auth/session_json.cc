@@ -19,6 +19,7 @@ base::Value::Dict UserToDict(const User& user) {
   dict.Set("id", user.id);
   dict.Set("username", user.username);
   dict.Set("display_name", user.display_name);
+  dict.Set("avatar_file_id", user.avatar_file_id);
   dict.Set("password_change_required", user.password_change_required);
   return dict;
 }
@@ -41,6 +42,8 @@ bool ParseUser(const base::Value::Dict& dict, User* user) {
   user->username = *username;
   const std::string* display_name = dict.FindString("display_name");
   user->display_name = display_name ? *display_name : std::string();
+  const std::string* avatar_file_id = dict.FindString("avatar_file_id");
+  user->avatar_file_id = avatar_file_id ? *avatar_file_id : std::string();
   user->password_change_required =
       dict.FindBool("password_change_required").value_or(false);
   return true;

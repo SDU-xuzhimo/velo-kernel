@@ -111,6 +111,11 @@ class AuthClient {
                       const std::string& old_password,
                       const std::string& new_password,
                       AuthResultCallback callback);
+  // 可选更新昵称/头像；空字符串表示该字段不变。
+  void UpdateProfile(const std::string& token,
+                     const std::string& display_name,
+                     const std::string& avatar_file_id,
+                     AuthResultCallback callback);
 
  private:
   void SendRequest(const std::string& method,
@@ -121,6 +126,7 @@ class AuthClient {
   void OnAuthResponse(AuthResultCallback callback, HttpResponse response);
   void OnSessionResponse(AuthResultCallback callback, HttpResponse response);
   void OnNoContentResponse(AuthResultCallback callback, HttpResponse response);
+  void OnUserResponse(AuthResultCallback callback, HttpResponse response);
   void OnSessionsResponse(SessionsCallback callback, HttpResponse response);
 
   raw_ptr<HttpTransport> transport_;

@@ -7,6 +7,8 @@ package org.chromium.velo.ui.home;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.os.Bundle;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.TextUtils;
@@ -23,6 +25,8 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.graphics.drawable.RoundedBitmapDrawable;
+import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory;
 
 import org.chromium.velo.R;
 import org.chromium.velo.VeloLog;
@@ -53,6 +57,8 @@ public class ChannelListFragment extends BaseFragment {
     private TextView mEmpty;
 
     private String mFilter = "";
+    private String mAvatarFileId = "";
+    private String mLoadedAvatarFileId = "";
 
     @Override
     protected int getLayoutId() {
@@ -131,6 +137,9 @@ public class ChannelListFragment extends BaseFragment {
                 break;
             case "auth.user":
                 applyUser(payload);
+                break;
+            case "download.completed":
+                handleAvatarDownload(payload);
                 break;
             default:
                 break;
@@ -301,6 +310,7 @@ public class ChannelListFragment extends BaseFragment {
 
     private void applyUser(@Nullable String payload) {
         String name = "";
+        String avatarFileId = "";
         if (payload != null && !payload.isEmpty()) {
             try {
                 JSONObject user = new JSONObject(payload);
@@ -308,13 +318,70 @@ public class ChannelListFragment extends BaseFragment {
                 if (name.isEmpty()) {
                     name = user.optString("username", "");
                 }
+                avatarFileId = user.optString("avatar_file_id", "");
             } catch (JSONException e) {
                 VeloLog.w(TAG, "[velo.ui] bad auth.user payload");
             }
         }
-        if (mAvatar != null) {
-            mAvatar.setText(initialOf(name));
+        if (mAvatar == null) {
+            return;
         }
+        boolean changed = !avatarFileId.equals(mAvatarFileId);
+        mAvatarFileId = avatarFileId;
+        if (avatarFileId.isEmpty()) {
+            showInitialAvatar(name);
+        } else if (changed) {
+            loadAvatar(avatarFileId);
+        }
+    }
+
+    private void loadAvatar(String fileId) {
+        if (fileId.isEmpty() || fileId.equals(mLoadedAvatarFileId)) {
+            return;
+        }
+        VeloRuntime runtime = runtime();
+        if (runtime == null) {
+            runWhenRuntimeReady(() -> loadAvatar(fileId));
+            return;
+        }
+        mLoadedAvatarFileId = fileId;
+        runtime.startCachedDownload(fileId, "avatar");
+    }
+
+    private void handleAvatarDownload(@Nullable String payload) {
+        if (payload == null) {
+            return;
+        }
+        try {
+            JSONObject root = new JSONObject(payload);
+            JSONObject file = root.optJSONObject("file");
+            if (file == null || !"avatar".equals(file.optString("variant", ""))) {
+                return;
+            }
+            if (!mAvatarFileId.equals(file.optString("id", ""))) {
+                return;
+            }
+            String path = file.optString("local_path", "");
+            if (path.isEmpty()) {
+                return;
+            }
+            Bitmap bitmap = BitmapFactory.decodeFile(path);
+            if (bitmap == null) {
+                return;
+            }
+            RoundedBitmapDrawable drawable =
+                    RoundedBitmapDrawableFactory.create(getResources(), bitmap);
+            drawable.setCircular(true);
+            mAvatar.setText("");
+            mAvatar.setBackground(drawable);
+        } catch (JSONException e) {
+            VeloLog.w(TAG, "[velo.ui] bad download.completed payload");
+        }
+    }
+
+    private void showInitialAvatar(String name) {
+        mAvatar.setBackgroundResource(R.drawable.bg_avatar);
+        mAvatar.setText(initialOf(name));
     }
 
     private static String initialOf(String name) {

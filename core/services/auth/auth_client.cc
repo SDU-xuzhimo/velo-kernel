@@ -59,6 +59,8 @@ bool ParseUser(const base::Value::Dict& dict, User* user) {
   user->username = *username;
   const std::string* display_name = dict.FindString("display_name");
   user->display_name = display_name ? *display_name : std::string();
+  const std::string* avatar_file_id = dict.FindString("avatar_file_id");
+  user->avatar_file_id = avatar_file_id ? *avatar_file_id : std::string();
   user->password_change_required =
       dict.FindBool("password_change_required").value_or(false);
   return true;
@@ -260,6 +262,25 @@ void AuthClient::ChangePassword(const std::string& token,
                      weak_factory_.GetWeakPtr(), std::move(callback)));
 }
 
+void AuthClient::UpdateProfile(const std::string& token,
+                               const std::string& display_name,
+                               const std::string& avatar_file_id,
+                               AuthResultCallback callback) {
+  base::Value::Dict body;
+  if (!display_name.empty()) {
+    body.Set("display_name", display_name);
+  }
+  if (!avatar_file_id.empty()) {
+    body.Set("avatar_file_id", avatar_file_id);
+  }
+  std::optional<std::string> json = base::WriteJson(body);
+  SendRequest(
+      "POST", "/auth/profile", json ? *json : std::string(), token,
+      base::BindOnce(&AuthClient::OnUserResponse,
+                     weak_factory_.GetWeakPtr(), std::move(callback)));
+}
+
+
 void AuthClient::SendRequest(const std::string& method,
                              const std::string& path,
                              const std::string& body,
@@ -345,6 +366,32 @@ void AuthClient::OnSessionResponse(AuthResultCallback callback,
     return;
   }
 
+  result.ok = true;
+  RunAuthResult(std::move(callback), std::move(result));
+}
+
+void AuthClient::OnUserResponse(AuthResultCallback callback,
+                                HttpResponse response) {
+  AuthResult result;
+  if (response.net_error != 0) {
+    FillNetworkError(response, &result);
+    RunAuthResult(std::move(callback), std::move(result));
+    return;
+  }
+  result.status_code = response.status_code;
+  if (!IsSuccess(response.status_code)) {
+    FillHttpError(response, &result);
+    RunAuthResult(std::move(callback), std::move(result));
+    return;
+  }
+  std::optional<base::Value::Dict> root =
+      base::JSONReader::ReadDict(response.body, base::JSON_PARSE_RFC);
+  const base::Value::Dict* user = root ? root->FindDict("user") : nullptr;
+  if (!user || !ParseUser(*user, &result.user)) {
+    FillInvalidResponse(&result);
+    RunAuthResult(std::move(callback), std::move(result));
+    return;
+  }
   result.ok = true;
   RunAuthResult(std::move(callback), std::move(result));
 }
