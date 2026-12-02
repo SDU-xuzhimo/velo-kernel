@@ -5,6 +5,8 @@
 #ifndef VELO_FEATURES_SUPPORT_SUPPORT_CLIENT_H_
 #define VELO_FEATURES_SUPPORT_SUPPORT_CLIENT_H_
 
+#include <stdint.h>
+
 #include <string>
 
 #include "base/memory/raw_ptr.h"
@@ -32,9 +34,20 @@ class SupportClient {
                  const std::string& platform,
                  const std::string& note);
 
+  void SubmitCrash(const std::string& file_id,
+                   const std::string& kind,
+                   const std::string& app_version,
+                   const std::string& platform,
+                   const std::string& device,
+                   const std::string& process_type,
+                   int64_t crash_time_ms,
+                   const std::string& signature);
+
  private:
   void OnResponse(const std::string& file_id, HttpResponse response);
+  void OnCrashResponse(const std::string& file_id, HttpResponse response);
   void EmitError(const std::string& code, const std::string& message);
+  void EmitCrashError(const std::string& code, const std::string& message);
 
   raw_ptr<HttpTransport> transport_;
   raw_ptr<SessionProvider> session_;

@@ -16,6 +16,7 @@
 #include "base/json/json_writer.h"
 #include "base/location.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/string_util.h"
 #include "base/time/time.h"
 #include "base/task/bind_post_task.h"
 #include "base/task/thread_pool.h"
@@ -362,6 +363,13 @@ void UploadManager::RestorePending() {
 void UploadManager::OnPendingLoaded(std::vector<UploadJob> pending) {
   for (UploadJob& record : pending) {
     if (record.id <= 0 || jobs_.find(record.id) != jobs_.end()) {
+      continue;
+    }
+    // 崩溃包由 Java CrashUploader 在每次启动时重新排队，避免恢复旧任务
+    // 造成同一个崩溃包被重复上传。
+    if (base::StartsWith(record.display_name, "sktalk-crash-") ||
+        record.source_path.find("/crash/") != std::string::npos) {
+      store_->DeleteJob(record.id);
       continue;
     }
     next_upload_id_ = std::max<UploadId>(

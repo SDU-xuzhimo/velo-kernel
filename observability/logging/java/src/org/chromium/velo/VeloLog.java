@@ -68,6 +68,21 @@ public final class VeloLog {
         log(Log.ERROR, module, msg, t);
     }
 
+    /**
+     * 崩溃路径专用：同步写入 native 日志文件。
+     *
+     * <p>普通日志走异步队列，进程即将退出时可能来不及落盘。这里直接走 JNI
+     * 的同步写入，保证 onCrashHappen 一定进入文件日志。native 尚未加载时静默失败。
+     */
+    public static void crash(String module, String msg) {
+        Log.println(Log.ASSERT, LOGCAT_TAG, "[" + module + "] " + msg);
+        try {
+            VeloLogJni.get().appendCrashSync(module, msg);
+        } catch (Throwable ignored) {
+            // 崩溃现场不能因为日志写入失败而再次抛异常。
+        }
+    }
+
     private static void log(int priority, String module, String msg, Throwable t) {
         String body = msg;
         if (t != null) {
@@ -157,5 +172,6 @@ public final class VeloLog {
     @NativeMethods
     interface Natives {
         void appendBatch(String batch);
+        void appendCrashSync(String module, String message);
     }
 }

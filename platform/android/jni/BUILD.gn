@@ -24,6 +24,7 @@ source_set("jni") {
     "//velo/features/messaging:sqlite_store",
     "//velo/features/upload:sqlite_store",
     "//velo/observability/logging",
+    "//velo/platform/android/crash",
     "//velo/platform/android/secure_storage",
   ]
 }

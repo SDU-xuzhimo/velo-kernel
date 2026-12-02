@@ -13,12 +13,15 @@
 #include "base/process/process_handle.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_split.h"
+#include "base/threading/platform_thread.h"
 
 // Must come after all headers that specialize FromJniType() / ToJniType().
-#include "velo/velo_jni/VeloLog_jni.h"
-
+#include "base/time/time.h"
 #include "velo/observability/logging/log_record.h"
 #include "velo/observability/logging/velo_logger.h"
+#include "velo/observability/logging/vlog_formatter.h"
+#include "velo/platform/android/crash/crash_signal_log.h"
+#include "velo/velo_jni/VeloLog_jni.h"
 
 using base::android::ConvertJavaStringToUTF8;
 using jni_zero::JavaRef;
@@ -89,6 +92,22 @@ static void JNI_VeloLog_AppendBatch(JNIEnv* env,
     record.message = std::move(message);
     vlog::VeloLogger::Get()->Log(record);
   }
+}
+
+// 崩溃路径专用：同步写入当前日志文件，避免 crash 时异步队列来不及 flush。
+static void JNI_VeloLog_AppendCrashSync(JNIEnv* env,
+                                        const JavaRef<jstring>& module,
+                                        const JavaRef<jstring>& message) {
+  vlog::LogRecord record;
+  record.level = vlog::LogLevel::kFatal;
+  record.timestamp_ms = base::Time::Now().InMillisecondsSinceUnixEpoch();
+  record.pid = base::GetCurrentProcId();
+  record.tid =
+      base::PlatformThread::CurrentId().truncate_to_int32_for_display_only();
+  record.module = ConvertJavaStringToUTF8(env, module);
+  record.message = ConvertJavaStringToUTF8(env, message);
+  const std::string line = vlog::FormatLogRecord(record);
+  WriteCrashLogLine(line.data(), line.size());
 }
 
 }  // namespace velo

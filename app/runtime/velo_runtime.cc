@@ -391,6 +391,20 @@ void VeloRuntime::SubmitSupportLog(const std::string& file_id,
   }
 }
 
+void VeloRuntime::SubmitSupportCrash(const std::string& file_id,
+                                     const std::string& kind,
+                                     const std::string& app_version,
+                                     const std::string& platform,
+                                     const std::string& device,
+                                     const std::string& process_type,
+                                     int64_t crash_time_ms,
+                                     const std::string& signature) {
+  if (support_client_) {
+    support_client_->SubmitCrash(file_id, kind, app_version, platform, device,
+                                 process_type, crash_time_ms, signature);
+  }
+}
+
 std::string VeloRuntime::GetAuthState() const {
   return session_manager_ ? session_manager_->GetStateString()
                           : "uninitialized";

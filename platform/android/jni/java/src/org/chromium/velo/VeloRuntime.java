@@ -195,6 +195,29 @@ public class VeloRuntime {
                         note == null ? "" : note);
     }
 
+    /** 把已上传的崩溃包登记为崩溃报告。 */
+    public void submitSupportCrash(
+            String fileId,
+            String kind,
+            String appVersion,
+            String platform,
+            String device,
+            String processType,
+            long crashTimeMs,
+            String signature) {
+        VeloRuntimeJni.get()
+                .submitSupportCrash(
+                        mNativeVeloRuntime,
+                        fileId == null ? "" : fileId,
+                        kind == null ? "" : kind,
+                        appVersion == null ? "" : appVersion,
+                        platform == null ? "" : platform,
+                        device == null ? "" : device,
+                        processType == null ? "" : processType,
+                        crashTimeMs,
+                        signature == null ? "" : signature);
+    }
+
     public void changePassword(String oldPassword, String newPassword) {
         VeloRuntimeJni.get()
                 .changePassword(mNativeVeloRuntime, oldPassword, newPassword);
@@ -593,6 +616,17 @@ public class VeloRuntime {
                 String appVersion,
                 String platform,
                 String note);
+
+        void submitSupportCrash(
+                long handle,
+                String fileId,
+                String kind,
+                String appVersion,
+                String platform,
+                String device,
+                String processType,
+                long crashTimeMs,
+                String signature);
 
         void openChannel(long handle, String channelId);
 

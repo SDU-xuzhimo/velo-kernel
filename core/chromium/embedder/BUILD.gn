@@ -45,5 +45,6 @@ source_set("embedder") {
     "//services/network/public/mojom",
     "//url",
     "//velo/observability/logging",
+    "//velo/platform/android/crash",
   ]
 }

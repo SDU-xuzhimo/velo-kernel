@@ -22,6 +22,8 @@ import org.chromium.base.library_loader.LibraryLoader;
 import org.chromium.base.library_loader.LibraryProcessType;
 import org.chromium.content_public.browser.BrowserStartupController;
 import org.chromium.ui.base.ResourceBundle;
+import org.chromium.velo.crash.CrashReporter;
+import org.chromium.velo.crash.CrashUploader;
 
 /**
  * Application entry point. Runs in every process of the APK; must configure the
@@ -36,6 +38,7 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
 
     private boolean mIsBrowserProcess;
     private VeloRuntime mRuntime;
+    private CrashUploader mCrashUploader;
     private String mDeviceId;
     private String mLastAuthStatePayload = "";
     private String mLastAuthUserJson = "";
@@ -71,6 +74,7 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
         if (mIsBrowserProcess) {
             ApplicationStatus.initialize(this);
         }
+        CrashReporter.install(this);
     }
 
     @Override
@@ -177,6 +181,8 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
                                 mRuntime.addEventListener(VeloApplication.this);
                                 mRuntime.onNetworkChanged(mNetworkAvailable);
                                 mRuntime.start();
+                                mCrashUploader = new CrashUploader(VeloApplication.this);
+                                mCrashUploader.setRuntime(mRuntime);
                                 // 启动恢复：读取本地凭证并用服务端校验。
                                 mRuntime.restoreSession();
                                 VeloLog.i(
