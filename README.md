@@ -1,138 +1,135 @@
 # Velo
 
-基于 Chromium 的 Android 原生通讯应用（学习项目）。
+**English** | [简体中文](README.zh-CN.md)
 
-本仓库就是 **Velo 源码树**，直接放在 Chromium checkout 的 `src/velo/` 下使用。Chromium 侧的集成改动不在这里，见下文「Chromium 侧改动」。
+Velo is a multi-platform messaging **kernel** built on the Chromium content
+layer. All business logic — auth, signaling, chat, and file transfer — lives
+in a platform-independent C++ core; Android is simply its first platform
+shell, and a Windows client is planned.
 
-## 基线
+> **Status:** personal, non-commercial project, under active development.
+> See [Threat model](#threat-model) before judging it as production software.
 
-| 项 | 值 |
+## Overview
+
+Velo embeds the Chromium **content layer** the way a browser does, then
+builds a messaging stack on top of it:
+
+- **Full content embedder** — browser-process bootstrap, multi-process
+  sandboxed renderers, GPU process, DevTools remote debugging, and a
+  minimal `WebContents` surface for in-app web views.
+- **Invite-only accounts** — server-issued credentials, forced first-login
+  password change, multi-device session management, and server-side
+  revocation (WebSocket close code `4001` triggers a unified logout).
+- **Real-time text messaging** — a single persistent WebSocket signaling
+  channel with first-frame authentication, heartbeat with reconnect
+  backoff, optimistic UI with server ACKs, per-channel sequence numbers,
+  incremental history sync, and an offline outbox with idempotent resend.
+- **Resumable file transfer** — chunked uploads with server-side offset
+  resume; downloads with `Range`/`If-Range` continuation, SHA-256
+  verification, and a size/TTL-bounded local cache that understands file
+  *variants* (original / thumb / preview).
+- **A platform-independent core** — business logic is not tied to any
+  platform; the platform side handles only the basic UI and the
+  platform-specific features it must.
+
+## Architecture
+
+```
+velo/
+├── app/            Application-level context
+├── core/           Platform-independent kernel
+│   ├── services/   Auth, signaling, event bus, transport interfaces
+│   └── chromium/   Chromium-backed implementations: content embedder,
+│                   HTTP / WebSocket / file transports
+├── features/       Product features: room, messaging, upload, download
+├── platform/       Android shell: UI, JNI bridge, SQLite stores, secure storage
+└── observability/  Logging
+```
+
+The project avoids modifying the Chromium side wherever possible; any
+required Chromium-side changes are kept as git patches under the velo
+directory. Capabilities are injected as interfaces at startup. The same
+C++ core is intended to serve a future Windows client.
+
+## Requirements
+
+Velo is **not a standalone repository** — it is a source tree that lives
+inside a Chromium checkout:
+
+| Item | Value |
 |---|---|
-| Chromium 版本 | `145.0.7632.218` |
-| commit | `d864cf709544129e9a4f101247d08628a864dcc5` |
-| baseline tag | `baseline/m145.0.7632.218` |
+| Chromium baseline | `145.0.7632.218` (`baseline/m145.0.7632.218`) |
+| Baseline commit | `d864cf709544129e9a4f101247d08628a864dcc5` |
+| Build tooling | Chromium `depot_tools` on PATH |
+| Android SDK / NDK / JDK | provisioned by Chromium's `install-build-deps` |
 
-## 放置位置
+## Getting the code
 
 ```bash
-# 首次：把本仓库克隆到 Chromium checkout 的 src/velo
-git clone git@github.com:SDU-xuzhimo/velo-kernel.git <chromium>/src/velo
+# Inside an existing Chromium checkout (src/ already synced to the baseline):
+# Set up the Chromium checkout first — velo lives inside it.
+git clone https://github.com/SDU-xuzhimo/velo-kernel.git <chromium>/src/velo
 ```
 
-之后在 `src/velo` 里直接 `git add/commit/push/pull` 即可，无需额外同步步骤。
+One small Chromium-side hook is required: a `group("velo")` entry appended
+to the root `BUILD.gn` so that `//velo:velo_apk` is reachable from the GN
+graph. Keep it on a local branch of your Chromium checkout; it never needs
+to be pushed anywhere.
 
-## Chromium 侧改动
-
-本仓库只含 Velo 源码。Velo 需要的 Chromium 集成改动都保存在 **Chromium checkout 的本地分支 `chromium-main`**（只在本地，不推送到这里，也不推送到上游）：
-
-- `//BUILD.gn` 末尾的 `group("velo")`（让 `//velo:velo_apk` 进入 GN 图，必需）；
-- 本机 AMD Zen5/WSL2 的 JDK C2/AVX 绕过（可选）。
-
-更新 velo 源码后，Chromium 侧一般不需要改动；只有新增需要从 GN 根可达的 target、或改构建参数时才动 `chromium-main`。
-
-## 目录
-
-```
-.
-├── BUILD.gn                     # //velo 构建入口（velo_apk / pak / locales）
-├── app/                         # 组合根：运行时与业务生命周期装配
-│   └── runtime/                 # VeloRuntime（Application 持有，进程级）
-├── core/                        # 纯 core，不含平台 UI
-│   ├── services/                # 业务无关服务
-│   │   ├── auth/                # 认证协议/传输抽象（HttpTransport）
-│   │   └── event/               # EventDispatcher
-│   └── chromium/                # Chromium 集成
-│       ├── embedder/            # Content embedder（main_delegate / browser_main_parts / ...）
-│       └── network/             # 应用级 HTTP（URLLoader）与 WebSocket
-├── features/                    # 产品业务（按需创建）：room / messaging / voice / screen
-├── platform/                    # 平台实现
-│   └── android/
-│       ├── identity/            # device_id 等设备身份持久化
-│       ├── jni/                 # JNI、version script、Java runtime facade
-│       ├── res/                 # network_security_config / data_extraction_rules
-│       └── ui/                  # Activity / Application / View delegate
-├── observability/               # 横向能力
-│   └── logging/                 # VLog C++ 核心 + Chromium log 桥接 + Java facade
-├── config/                      # 构建 args.gn
-├── docs/
-└── scripts/install-apk.sh       # 拷贝 + adb 安装
-```
-
-## 认证与会话（A0）
-
-- Chromium 与 Velo Runtime 由 `VeloApplication` 持有（进程级）；Activity 重建不重启 Runtime，
-  `VeloRuntime.getState()` 供 UI 恢复状态。
-- `device_id` 每个安装实例固定，持久化在 `platform/android/identity`，与登录态解耦。
-- 认证传输抽象为 `core/services/auth/HttpTransport`，后续由 `core/chromium/network` 实现。
-- 认证凭证禁止备份；仅 debug 构建放行本机明文 HTTP，配置见 `platform/android/res/xml/`。
-- Token/密码不得写入日志；`observability/logging/log_redaction` 提供脱敏工具。
-
-## 认证调试（A2）
-
-- 启动 dev server（独立目录 `~/chromium-dev/velo-server`）：
-  `npm run dev`（监听 `127.0.0.1:8787`）
-- 设备联调：`adb reverse tcp:8787 tcp:8787`
-- 通过 Intent extras 触发认证（无需正式 UI）：
-  ```bash
-  adb shell am start -n org.chromium.velo/.ui.NewPageActivity \
-    --es velo_auth_mode login \
-    --es velo_auth_username demo_user \
-    --es velo_auth_password password123
-  ```
-  当前 UI 仅保留 `velo_auth_mode=login` 调试入口。
-- 事件：`auth.state` / `auth.user` / `auth.error`；Token 不会出现在事件或日志中。
-- 凭证加密存储在 app 私有目录 `files/session.bin`（Android Keystore AES/GCM）。
-- A3 起：启动先进入登录/注册页；`logged_in` 后才显示主 Tab；「我的」可退出登录；
-  `restoring` / `authenticating` / `logging_out` 期间表单禁用，`network_unavailable` 提供重试。
-- A4 起：登录后自动建立 WebSocket 并以首帧 `auth.login` 认证；`signaling.state` 事件；
-  服务端吊销 session 时 close `4001`，客户端统一登出。暂不做心跳/重连。
-- A5 起：「我的」页支持设备列表、指定设备下线、在所有设备退出、修改密码。
-
-## 构建
+## Build
 
 ```bash
 export PATH="<chromium>/depot_tools:$PATH"
 cd <chromium>/src
-gn gen out/velo-release --args='target_os="android" target_cpu="arm64" is_debug=false dcheck_always_on=true'
+
+gn gen out/velo-release \
+  --args='target_os="android" target_cpu="arm64" is_debug=false dcheck_always_on=true'
+
 autoninja -C out/velo-release velo_apk
 ```
 
-## 在 Android Studio 中查看代码
+A full first build takes hours; incremental builds of `velo/` code take
+minutes. Build artifacts under `out/` are never committed.
 
-本工程使用 GN/Ninja 构建，不是 Gradle 工程；Android Studio 的 Gradle Sync 只用于索引、
-跳转和布局预览，不能用 Gradle 编译 APK。
-
-生成 IDE 工程：
+## Install & run
 
 ```bash
-velo/scripts/android-studio.sh
-```
-
-然后用 Android Studio 打开：
-
-```text
-out/velo-release/gradle
-```
-
-首次 Sync 前确认 `Settings > Build, Execution, Deployment > Build Tools > Gradle`
-中的 Gradle JDK 选择 Android Studio 自带的 JBR 17。生成脚本也会尝试写入
-`org.gradle.java.home`。
-
-编译、安装和启动仍然使用：
-
-```bash
-autoninja -C out/velo-release velo_apk
-adb install -r out/velo-release/apks/Velo.apk
-adb shell am start -n org.chromium.velo/.ui.NewPageActivity
-```
-
-新增 Java / 资源文件会出现在生成工程已有的源码目录中；如果新增了 GN target、
-依赖或新的源码根目录，需要重新运行 `velo/scripts/android-studio.sh`。
-
-## 安装到模拟器/真机
-
-```bash
+# Install to a connected device/emulator:
 <chromium>/src/velo/scripts/install-apk.sh
+
+# Point the client at a local dev server:
+adb reverse tcp:8787 tcp:8787
 ```
 
-> 构建产物 `out/` 永远不要提交。
+The app expects a Velo server speaking HTTP + WebSocket on port `8787`
+(`/auth/*`, `/ws`, `/files/*`). The server is maintained in a separate
+repository and is not part of this tree; the client's server address is
+runtime-configurable (defaults to `127.0.0.1:8787` for local development).
+
+## Documentation
+
+Design notes and write-ups live in [`docs/`](docs/):
+
+- [`docs/velo_discuss.html`](docs/velo_discuss.html) — original design discussion
+- [`docs/learning/`](docs/learning/) — Android embedder, JNI, and network stack notes
+
+## Threat model
+
+Velo is a personal, non-commercial project; its current security boundaries
+are:
+
+- Messages are relayed through the server in plaintext over TLS — there is
+  **no end-to-end encryption**.
+- The local message database is not yet encrypted.
+- Accounts are invite-only; password reset flows through the operator.
+
+Do not use it for communications that need confidentiality from the server
+operator.
+
+## License
+
+BSD-style, see [LICENSE](LICENSE). Copyright 2026 The Velo Authors.
+
+Velo is an independent personal project and is not affiliated with or
+endorsed by The Chromium Project.
