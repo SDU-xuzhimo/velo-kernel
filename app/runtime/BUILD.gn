@@ -22,5 +22,6 @@ source_set("runtime") {
     "//velo/core/services/net:download_transport",
     "//velo/core/services/net:upload_transport",
     "//velo/features/room",
+    "//velo/features/support",
   ]
 }
