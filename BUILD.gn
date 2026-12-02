@@ -21,6 +21,9 @@ android_library("velo_java") {
   resources_package = "org.chromium.velo"
   sources = [
     "platform/android/ui/java/src/org/chromium/velo/VeloApplication.java",
+    "platform/android/ui/java/src/org/chromium/velo/crash/CrashReport.java",
+    "platform/android/ui/java/src/org/chromium/velo/crash/CrashReporter.java",
+    "platform/android/ui/java/src/org/chromium/velo/crash/CrashUploader.java",
     "observability/logging/java/src/org/chromium/velo/VeloLog.java",
     "platform/android/jni/java/src/org/chromium/velo/VeloRuntime.java",
     "platform/android/config/java/src/org/chromium/velo/VeloConfig.java",
@@ -301,7 +304,9 @@ android_apk("velo_apk") {
     ":velo_locale_assets",
     "//gin:v8_snapshot_assets",
     "//third_party/icu:icu_assets",
+    "//components/crash/core/app:chrome_crashpad_handler_named_as_so",
   ]
   shared_libraries = [ ":libvelo" ]
+  loadable_modules = [ "$root_out_dir/libchrome_crashpad_handler.so" ]
   srcjar_deps = [ ":libvelo__jni_registration" ]
 }

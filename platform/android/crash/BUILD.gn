@@ -1,0 +1,20 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+source_set("crash") {
+  sources = [
+    "crash_reporter_client.cc",
+    "crash_reporter_client.h",
+    "crash_signal_log.cc",
+    "crash_signal_log.h",
+  ]
+
+  deps = [
+    "//base",
+    "//components/crash/core/app",
+    "//third_party/crashpad/crashpad/client",
+  ]
+
+  libs = [ "log" ]
+}

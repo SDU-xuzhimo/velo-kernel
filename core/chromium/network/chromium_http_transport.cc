@@ -102,7 +102,10 @@ void ChromiumHttpTransport::Send(HttpRequest request, HttpCallback callback) {
   auto loader = network::SimpleURLLoader::Create(
       std::move(resource_request), kHttpTrafficAnnotation);
   loader->SetAllowHttpErrorResults(true);
-  loader->SetTimeoutDuration(kRequestTimeout);
+  loader->SetTimeoutDuration(
+      request.timeout_seconds > 0
+          ? base::Seconds(request.timeout_seconds)
+          : kRequestTimeout);
 
   if (!request.body.empty()) {
     auto content_type = request.headers.find("Content-Type");

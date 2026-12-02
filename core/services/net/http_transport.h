@@ -25,6 +25,8 @@ struct HttpRequest {
   std::string body;
   // 认证请求默认不跟随重定向，避免 Authorization 被转发到其他 Origin。
   bool follow_redirects = false;
+  // 0 表示使用传输层默认值。崩溃符号化等慢接口可单独放宽。
+  int timeout_seconds = 0;
 };
 
 struct HttpResponse {

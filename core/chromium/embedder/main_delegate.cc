@@ -21,6 +21,7 @@
 #include "ui/base/layout.h"
 #include "ui/base/resource/resource_bundle.h"
 #include "velo/observability/logging/chromium_log_bridge.h"
+#include "velo/platform/android/crash/crash_reporter_client.h"
 #include "velo/core/chromium/embedder/content_browser_client.h"
 #include "velo/core/chromium/embedder/content_client.h"
 
@@ -95,6 +96,14 @@ void VeloMainDelegate::PreSandboxStartup() {
   if (is_browser) {
     InitializeVLog(/*enable_file_logging=*/true);
   }
+
+  // 每个进程都初始化 Crashpad：browser 进程启动 handler，子进程连接继承的
+  // handler。Java 层在下次启动时扫描 minidump 并上传。
+  const std::string process_type =
+      base::CommandLine::ForCurrentProcess()->GetSwitchValueASCII(
+          switches::kProcessType);
+  InitializeVeloCrashpad(process_type);
+
   InitializeResourceBundle();
 }
 

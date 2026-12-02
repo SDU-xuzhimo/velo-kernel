@@ -485,6 +485,29 @@ static void JNI_VeloRuntime_SubmitSupportLog(
       ConvertJavaStringToUTF8(env, note));
 }
 
+static void JNI_VeloRuntime_SubmitSupportCrash(
+    JNIEnv* env,
+    jlong handle,
+    const JavaRef<jstring>& file_id,
+    const JavaRef<jstring>& kind,
+    const JavaRef<jstring>& app_version,
+    const JavaRef<jstring>& platform,
+    const JavaRef<jstring>& device,
+    const JavaRef<jstring>& process_type,
+    jlong crash_time_ms,
+    const JavaRef<jstring>& signature) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_SubmitSupportCrash");
+  FromHandle(handle)->runtime()->SubmitSupportCrash(
+      ConvertJavaStringToUTF8(env, file_id),
+      ConvertJavaStringToUTF8(env, kind),
+      ConvertJavaStringToUTF8(env, app_version),
+      ConvertJavaStringToUTF8(env, platform),
+      ConvertJavaStringToUTF8(env, device),
+      ConvertJavaStringToUTF8(env, process_type),
+      static_cast<int64_t>(crash_time_ms),
+      ConvertJavaStringToUTF8(env, signature));
+}
+
 static void JNI_VeloRuntime_ChangePassword(JNIEnv* env,
                                            jlong handle,
                                            const JavaRef<jstring>& old_password,

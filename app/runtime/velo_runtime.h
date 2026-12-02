@@ -93,6 +93,14 @@ class VeloRuntime : public SessionManager::Observer {
                         const std::string& app_version,
                         const std::string& platform,
                         const std::string& note);
+  void SubmitSupportCrash(const std::string& file_id,
+                          const std::string& kind,
+                          const std::string& app_version,
+                          const std::string& platform,
+                          const std::string& device,
+                          const std::string& process_type,
+                          int64_t crash_time_ms,
+                          const std::string& signature);
   uint64_t StartUpload(const std::string& file_path,
                        const std::string& display_name,
                        const std::string& mime,
