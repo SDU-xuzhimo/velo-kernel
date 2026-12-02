@@ -1,0 +1,18 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# 支持日志上报：独立于登录接口的带会话 HTTP 客户端。
+source_set("support") {
+  sources = [
+    "support_client.cc",
+    "support_client.h",
+  ]
+
+  deps = [
+    "//base",
+    "//velo/core/services/event",
+    "//velo/core/services/net:http_transport",
+    "//velo/core/services/signaling",
+  ]
+}

@@ -183,6 +183,18 @@ public class VeloRuntime {
                         avatarFileId == null ? "" : avatarFileId);
     }
 
+    /** 把已上传的日志文件登记为支持日志。 */
+    public void submitSupportLog(
+            String fileId, String appVersion, String platform, String note) {
+        VeloRuntimeJni.get()
+                .submitSupportLog(
+                        mNativeVeloRuntime,
+                        fileId == null ? "" : fileId,
+                        appVersion == null ? "" : appVersion,
+                        platform == null ? "" : platform,
+                        note == null ? "" : note);
+    }
+
     public void changePassword(String oldPassword, String newPassword) {
         VeloRuntimeJni.get()
                 .changePassword(mNativeVeloRuntime, oldPassword, newPassword);
@@ -574,6 +586,13 @@ public class VeloRuntime {
         void changePassword(long handle, String oldPassword, String newPassword);
 
         void updateProfile(long handle, String displayName, String avatarFileId);
+
+        void submitSupportLog(
+                long handle,
+                String fileId,
+                String appVersion,
+                String platform,
+                String note);
 
         void openChannel(long handle, String channelId);
 

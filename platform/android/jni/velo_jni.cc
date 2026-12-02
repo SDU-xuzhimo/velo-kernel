@@ -470,6 +470,21 @@ static void JNI_VeloRuntime_UpdateProfile(JNIEnv* env,
       ConvertJavaStringToUTF8(env, avatar_file_id));
 }
 
+static void JNI_VeloRuntime_SubmitSupportLog(
+    JNIEnv* env,
+    jlong handle,
+    const JavaRef<jstring>& file_id,
+    const JavaRef<jstring>& app_version,
+    const JavaRef<jstring>& platform,
+    const JavaRef<jstring>& note) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_SubmitSupportLog");
+  FromHandle(handle)->runtime()->SubmitSupportLog(
+      ConvertJavaStringToUTF8(env, file_id),
+      ConvertJavaStringToUTF8(env, app_version),
+      ConvertJavaStringToUTF8(env, platform),
+      ConvertJavaStringToUTF8(env, note));
+}
+
 static void JNI_VeloRuntime_ChangePassword(JNIEnv* env,
                                            jlong handle,
                                            const JavaRef<jstring>& old_password,

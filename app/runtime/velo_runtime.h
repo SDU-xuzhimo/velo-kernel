@@ -26,6 +26,7 @@ class MessageStore;
 class RoomManager;
 class SignalingClient;
 class SignalingMessageRouter;
+class SupportClient;
 class UploadManager;
 class UploadStore;
 class UploadTransport;
@@ -88,6 +89,10 @@ class VeloRuntime : public SessionManager::Observer {
   void DeleteMessage(const std::string& message_id);
   void UpdateProfile(const std::string& display_name,
                      const std::string& avatar_file_id);
+  void SubmitSupportLog(const std::string& file_id,
+                        const std::string& app_version,
+                        const std::string& platform,
+                        const std::string& note);
   uint64_t StartUpload(const std::string& file_path,
                        const std::string& display_name,
                        const std::string& mime,
@@ -132,6 +137,7 @@ class VeloRuntime : public SessionManager::Observer {
   std::unique_ptr<TokenStore> token_store_;
   std::unique_ptr<AuthClient> auth_client_;
   std::unique_ptr<SessionManager> session_manager_;
+  std::unique_ptr<SupportClient> support_client_;
   std::unique_ptr<MessageStore> message_store_;
   std::unique_ptr<UploadStore> upload_store_;
   std::unique_ptr<UploadTransport> upload_transport_;

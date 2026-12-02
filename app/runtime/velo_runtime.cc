@@ -21,6 +21,7 @@
 #include "velo/core/services/net/download_transport.h"
 #include "velo/core/services/net/upload_transport.h"
 #include "velo/features/room/room_manager.h"
+#include "velo/features/support/support_client.h"
 #include "base/files/file_path.h"
 
 namespace velo {
@@ -60,6 +61,7 @@ void VeloRuntime::InitializeAuth(
   download_store_.reset();
   signaling_client_.reset();
   signaling_transport_.reset();
+  support_client_.reset();
   session_manager_.reset();
   auth_client_.reset();
   token_store_.reset();
@@ -67,10 +69,14 @@ void VeloRuntime::InitializeAuth(
 
   http_transport_ = std::move(http_transport);
   token_store_ = std::move(token_store);
+  const std::string support_base_url = base_url;
   auth_client_ = std::make_unique<AuthClient>(http_transport_.get(),
                                               std::move(base_url));
   session_manager_ = std::make_unique<SessionManager>(
       auth_client_.get(), token_store_.get(), &event_dispatcher_);
+  support_client_ = std::make_unique<SupportClient>(
+      http_transport_.get(), session_manager_.get(), &event_dispatcher_,
+      support_base_url);
 }
 
 void VeloRuntime::InitializeSignaling(
@@ -373,6 +379,15 @@ void VeloRuntime::UpdateProfile(const std::string& display_name,
                                 const std::string& avatar_file_id) {
   if (session_manager_) {
     session_manager_->UpdateProfile(display_name, avatar_file_id);
+  }
+}
+
+void VeloRuntime::SubmitSupportLog(const std::string& file_id,
+                                   const std::string& app_version,
+                                   const std::string& platform,
+                                   const std::string& note) {
+  if (support_client_) {
+    support_client_->SubmitLog(file_id, app_version, platform, note);
   }
 }
 
