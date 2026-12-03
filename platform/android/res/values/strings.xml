@@ -5,4 +5,6 @@
     <string name="login_subtitle">登录后继续你的频道和游戏库</string>
     <string name="home_channels">频道</string>
     <string name="home_profile">我的</string>
+    <string name="about_version">版本 %1$s</string>
+    <string name="profile_version">SKTalk v%1$s</string>
 </resources>

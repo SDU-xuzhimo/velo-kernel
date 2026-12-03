@@ -16,7 +16,7 @@ std::string BuildVeloUserAgent() {
   std::string ua = embedder_support::GetUserAgent();
   const std::string& version = base::android::apk_info::package_version_name();
   if (!version.empty()) {
-    ua += " Velo/";
+    ua += " SKTalk/";
     ua += version;
   }
   return ua;

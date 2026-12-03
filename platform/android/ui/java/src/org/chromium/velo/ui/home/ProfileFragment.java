@@ -21,6 +21,7 @@ import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory;
 import org.chromium.velo.R;
 import org.chromium.velo.VeloLog;
 import org.chromium.velo.VeloRuntime;
+import org.chromium.velo.VeloVersion;
 import org.chromium.velo.ui.BaseFragment;
 import org.chromium.velo.ui.NewPageActivity;
 import org.chromium.velo.ui.SessionExitState;
@@ -60,6 +61,8 @@ public class ProfileFragment extends BaseFragment {
         mHandle = root.findViewById(R.id.profile_handle);
         mGameHint = root.findViewById(R.id.profile_game_hint);
         mMenuContainer = root.findViewById(R.id.profile_menu_container);
+        TextView version = root.findViewById(R.id.profile_version);
+        version.setText(getString(R.string.profile_version, VeloVersion.get()));
 
         root.findViewById(R.id.profile_header)
                 .setOnClickListener(
