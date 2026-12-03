@@ -7,6 +7,7 @@ package org.chromium.velo.crash;
 import android.os.Build;
 
 import org.chromium.velo.DeviceInfo;
+import org.chromium.velo.VeloVersion;
 
 import org.json.JSONObject;
 
@@ -14,7 +15,6 @@ import java.io.File;
 
 /** Shared crash package constants and device metadata. */
 final class CrashReport {
-    static final String APP_VERSION = "1.0.0";
     static final String CRASH_DIR = "crash";
     static final String PENDING_DIR = "pending";
     static final String UPLOADED_DIR = "uploaded";
@@ -49,7 +49,7 @@ final class CrashReport {
     static String deviceText(String process, String username) {
         return "SKTalk crash report\n"
                 + "app_version="
-                + APP_VERSION
+                + VeloVersion.get()
                 + "\n"
                 + "package="
                 + "org.chromium.velo"
@@ -78,7 +78,7 @@ final class CrashReport {
         try {
             json.put("kind", kind);
             json.put("timestamp_ms", timestampMs);
-            json.put("app_version", APP_VERSION);
+            json.put("app_version", VeloVersion.get());
             json.put("platform", DeviceInfo.getPlatform());
             json.put("device", deviceName());
             json.put("process", process);

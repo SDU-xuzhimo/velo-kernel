@@ -28,6 +28,7 @@ android_library("velo_java") {
     "platform/android/jni/java/src/org/chromium/velo/VeloRuntime.java",
     "platform/android/config/java/src/org/chromium/velo/VeloConfig.java",
     "platform/android/config/java/src/org/chromium/velo/VeloConfigDebug.java",
+    "platform/android/config/java/src/org/chromium/velo/VeloVersion.java",
     "platform/android/identity/java/src/org/chromium/velo/DeviceInfo.java",
     "platform/android/secure_storage/java/src/org/chromium/velo/SecureTokenStore.java",
     "platform/android/ui/java/src/org/chromium/velo/ui/BaseActivity.java",

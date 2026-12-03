@@ -6,6 +6,7 @@
 
 #include <string>
 
+#include "base/android/apk_info.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/logging.h"
@@ -20,7 +21,11 @@ namespace velo {
 namespace {
 
 constexpr char kProductName[] = "SKTalk";
-constexpr char kProductVersion[] = "1.0.0";
+
+std::string ProductVersion() {
+  const std::string& version = base::android::apk_info::package_version_name();
+  return version.empty() ? "1.0alpha" : version;
+}
 
 base::FilePath CrashpadDir() {
   base::FilePath app_data;
@@ -65,7 +70,7 @@ bool VeloCrashReporterClient::GetCrashMetricsLocation(
 
 void VeloCrashReporterClient::GetProductInfo(ProductInfo* product_info) {
   product_info->product_name = kProductName;
-  product_info->version = kProductVersion;
+  product_info->version = ProductVersion();
   product_info->channel = "developer";
 }
 
@@ -167,7 +172,7 @@ void InitializeVeloCrashpad(const std::string& process_type) {
 
   std::map<std::string, std::string> annotations;
   annotations["prod"] = kProductName;
-  annotations["ver"] = kProductVersion;
+  annotations["ver"] = ProductVersion();
   annotations["ptype"] = "browser";
   annotations["plat"] = "Android";
 
