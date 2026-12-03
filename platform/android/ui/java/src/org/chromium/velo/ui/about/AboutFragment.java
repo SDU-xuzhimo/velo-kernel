@@ -20,6 +20,7 @@ import androidx.annotation.Nullable;
 import org.chromium.velo.DeviceInfo;
 import org.chromium.velo.R;
 import org.chromium.velo.VeloLog;
+import org.chromium.velo.VeloVersion;
 import org.chromium.velo.VeloRuntime;
 import org.chromium.velo.ui.BaseFragment;
 
@@ -45,7 +46,6 @@ import java.util.zip.ZipOutputStream;
 /** 关于 SKTalk。静态信息、项目主页和诊断日志上传。 */
 public class AboutFragment extends BaseFragment {
     private static final String TAG = "Velo";
-    private static final String APP_VERSION = "1.0.0";
     private static final String PROJECT_URL =
             "https://github.com/SDU-xuzhimo/velo-kernel";
     private static final long DAY_MS = 24 * 60 * 60 * 1000L;
@@ -78,6 +78,11 @@ public class AboutFragment extends BaseFragment {
                 .setOnClickListener(v -> toast("暂时由管理员分发"));
         root.findViewById(R.id.about_project_row)
                 .setOnClickListener(v -> openProjectPage());
+
+        TextView version = root.findViewById(R.id.about_version);
+        version.setText(getString(R.string.about_version, VeloVersion.get()));
+        TextView updateVersion = root.findViewById(R.id.about_update_version);
+        updateVersion.setText(VeloVersion.get());
 
         mUploadLogs = root.findViewById(R.id.about_upload_logs);
         mLogProgressRow = root.findViewById(R.id.about_log_progress_row);
@@ -233,7 +238,7 @@ public class AboutFragment extends BaseFragment {
         }
         return "SKTalk support log\n"
                 + "app_version="
-                + APP_VERSION
+                + VeloVersion.get()
                 + "\n"
                 + "package_version="
                 + versionName
@@ -347,7 +352,7 @@ public class AboutFragment extends BaseFragment {
             }
             showBusy("正在登记日志…");
             runtime.submitSupportLog(
-                    fileId, APP_VERSION, DeviceInfo.getPlatform(), "");
+                    fileId, VeloVersion.get(), DeviceInfo.getPlatform(), "");
         } catch (JSONException e) {
             finishWithError("日志上传失败，请重试");
         }

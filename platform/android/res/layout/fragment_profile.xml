@@ -230,7 +230,6 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="10dp"
             android:gravity="center"
-            android:text="SKTalk v1.0.0"
             android:textColor="@color/sk_muted_light"
             android:textSize="10sp" />
     </LinearLayout>

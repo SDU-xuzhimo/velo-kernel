@@ -13,7 +13,7 @@ struct WebPreferences;
 
 namespace velo {
 
-// 构建 Velo 的移动端 UA：默认移动 UA + " Velo/<app_version>"。
+// 构建 SKTalk 的移动端 UA：默认移动 UA + " SKTalk/<app_version>"。
 std::string BuildVeloUserAgent();
 
 // 应用移动端渲染相关的 WebPreferences（viewport / 文字放大 / 图片 / 宽视口）。

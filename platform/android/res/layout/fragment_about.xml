@@ -51,7 +51,6 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
                 android:gravity="center"
-                android:text="版本 1.0.0"
                 android:textColor="@color/sk_muted"
                 android:textSize="11sp" />
 
@@ -84,10 +83,10 @@
                         android:textSize="13sp" />
 
                     <TextView
+                        android:id="@+id/about_update_version"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginEnd="10dp"
-                        android:text="1.0.0"
                         android:textColor="@color/sk_muted_light"
                         android:textSize="9sp" />
 

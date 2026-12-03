@@ -61,8 +61,8 @@ public class VeloRuntime {
                 VeloRuntimeJni.get()
                         .create(
                                 this,
-                                VeloConfigDebug.getAuthBaseUrl(),
-                                VeloConfigDebug.getSignalingUrl(),
+                                VeloConfig.getAuthBaseUrl(),
+                                VeloConfig.getSignalingUrl(),
                                 storageDir);
     }
 
