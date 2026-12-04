@@ -217,36 +217,25 @@ public class TextChannelFragment extends BaseFragment {
     }
 
     private void applyComposerInsets(View root) {
-        View composer = root.findViewById(R.id.text_channel_composer);
-        composer.setOnApplyWindowInsetsListener(
+        View spacer = root.findViewById(R.id.text_channel_ime_spacer);
+        spacer.setOnApplyWindowInsetsListener(
                 (view, insets) -> {
                     int bottom;
-                    boolean imeVisible = false;
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
                         Insets ime = insets.getInsets(WindowInsets.Type.ime());
                         bottom = Math.max(bars.bottom, ime.bottom);
-                        imeVisible = ime.bottom > bars.bottom;
                     } else {
                         bottom = insets.getSystemWindowInsetBottom();
                     }
                     ViewGroup.LayoutParams params = view.getLayoutParams();
-                    int target = dp(64) + bottom;
-                    if (params.height != target) {
-                        params.height = target;
+                    if (params.height != bottom) {
+                        params.height = bottom;
                         view.setLayoutParams(params);
-                    }
-                    view.setPadding(
-                            view.getPaddingLeft(),
-                            view.getPaddingTop(),
-                            view.getPaddingRight(),
-                            bottom);
-                    if (imeVisible) {
-                        scrollToBottom();
                     }
                     return insets;
                 });
-        composer.requestApplyInsets();
+        spacer.requestApplyInsets();
     }
 
     @Override
@@ -1239,9 +1228,16 @@ public class TextChannelFragment extends BaseFragment {
     }
 
     private void scrollToBottom() {
-        if (mScroll != null) {
-            mScroll.post(() -> mScroll.fullScroll(View.FOCUS_DOWN));
+        if (mScroll == null) {
+            return;
         }
+        mScroll.post(
+                () -> {
+                    View child = mScroll.getChildAt(0);
+                    if (child != null) {
+                        mScroll.scrollTo(0, child.getHeight());
+                    }
+                });
     }
 
     private void showUploadStatus(String text) {
