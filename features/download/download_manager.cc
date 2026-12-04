@@ -449,6 +449,10 @@ void DownloadManager::PrepareDownload(DownloadId download_id) {
   if (!job || job->canceled) {
     return;
   }
+  // 准备路径（建目录、续传检查、校验缓存）在后台线程完成前，任务不能被
+  // ScheduleNext 当成可直接下载的 queued 任务启动，否则同一任务会同时存在
+  // 网络请求和缓存命中完成，导致并发槽位泄漏。
+  job->status = "preparing";
   base::ThreadPool::PostTaskAndReplyWithResult(
       FROM_HERE, {base::MayBlock(), base::TaskPriority::USER_VISIBLE},
       base::BindOnce(&PreparePaths, job->request.destination_path,
@@ -845,6 +849,13 @@ void DownloadManager::Complete(DownloadId download_id) {
   if (!job) {
     return;
   }
+  // 正常情况下 Complete 发生在 OnResponse 释放槽位之后；这里再兜底一次，
+  // 防止缓存命中完成与在途网络请求重叠时永久占用并发槽位。
+  if (job->active_request_id != 0 && download_transport_) {
+    download_transport_->Cancel(job->active_request_id);
+    job->active_request_id = 0;
+  }
+  ReleaseActiveSlot(job);
   DownloadedFile file;
   file.file_id = job->request.file_id;
   file.mime = job->request.mime;
@@ -1095,9 +1106,12 @@ void DownloadManager::Fail(DownloadId download_id,
   if (!job || job->failed) {
     return;
   }
+  if (job->active_request_id != 0 && download_transport_) {
+    download_transport_->Cancel(job->active_request_id);
+    job->active_request_id = 0;
+  }
   ReleaseActiveSlot(job);
   job->failed = true;
-  job->active_request_id = 0;
   job->status = "failed";
   PersistJob(download_id, "failed");
   EmitFailed(download_id, code, message);
@@ -1198,6 +1212,9 @@ void DownloadManager::LoadCacheMetadata(DownloadId download_id) {
   if (!job || job->canceled) {
     return;
   }
+  // 元数据读取完成前同样保持 preparing，避免被其他任务的 ScheduleNext
+  // 提前以 size_bytes == 0 启动。
+  job->status = "preparing";
   const base::FilePath metadata_path =
       CacheMetadataPath(job->request.destination_path);
   base::ThreadPool::PostTaskAndReplyWithResult(
