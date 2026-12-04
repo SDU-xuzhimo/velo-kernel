@@ -181,4 +181,9 @@
             android:src="@drawable/ic_send"
             android:tint="#FFFFFF" />
     </LinearLayout>
+
+    <View
+        android:id="@+id/text_channel_ime_spacer"
+        android:layout_width="match_parent"
+        android:layout_height="0dp" />
 </LinearLayout>

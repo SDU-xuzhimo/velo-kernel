@@ -40,6 +40,11 @@ class MessageStore {
   virtual void DeleteMessage(const std::string& channel_id,
                              const std::string& message_id) = 0;
 
+  // 资料更新后批量刷新本地缓存里的发送者快照。
+  virtual void UpdateSenderProfile(const std::string& sender_id,
+                                   const std::string& display_name,
+                                   const std::string& avatar_file_id) = 0;
+
   // 退出登录时清除本地消息，避免账号切换后读到上一个账号的数据。
   virtual void ClearAll() = 0;
 };

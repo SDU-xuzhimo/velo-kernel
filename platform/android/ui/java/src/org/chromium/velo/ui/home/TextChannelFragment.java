@@ -43,6 +43,8 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.FileProvider;
+import androidx.core.graphics.drawable.RoundedBitmapDrawable;
+import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory;
 
 import org.chromium.velo.R;
 import org.chromium.velo.VeloLog;
@@ -87,6 +89,9 @@ public class TextChannelFragment extends BaseFragment {
     private final Map<String, List<ImageView>> mThumbViews = new HashMap<>();
     private final Map<String, String> mThumbPaths = new HashMap<>();
     private final Set<String> mThumbRequested = new HashSet<>();
+    private final Map<String, List<TextView>> mAvatarViews = new HashMap<>();
+    private final Map<String, String> mAvatarPaths = new HashMap<>();
+    private final Set<String> mAvatarRequested = new HashSet<>();
     private final Map<Long, DownloadTask> mDownloads = new HashMap<>();
     private final ExecutorService mImageExecutor = Executors.newSingleThreadExecutor();
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
@@ -217,36 +222,25 @@ public class TextChannelFragment extends BaseFragment {
     }
 
     private void applyComposerInsets(View root) {
-        View composer = root.findViewById(R.id.text_channel_composer);
-        composer.setOnApplyWindowInsetsListener(
+        View spacer = root.findViewById(R.id.text_channel_ime_spacer);
+        spacer.setOnApplyWindowInsetsListener(
                 (view, insets) -> {
                     int bottom;
-                    boolean imeVisible = false;
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
                         Insets ime = insets.getInsets(WindowInsets.Type.ime());
                         bottom = Math.max(bars.bottom, ime.bottom);
-                        imeVisible = ime.bottom > bars.bottom;
                     } else {
                         bottom = insets.getSystemWindowInsetBottom();
                     }
                     ViewGroup.LayoutParams params = view.getLayoutParams();
-                    int target = dp(64) + bottom;
-                    if (params.height != target) {
-                        params.height = target;
+                    if (params.height != bottom) {
+                        params.height = bottom;
                         view.setLayoutParams(params);
-                    }
-                    view.setPadding(
-                            view.getPaddingLeft(),
-                            view.getPaddingTop(),
-                            view.getPaddingRight(),
-                            bottom);
-                    if (imeVisible) {
-                        scrollToBottom();
                     }
                     return insets;
                 });
-        composer.requestApplyInsets();
+        spacer.requestApplyInsets();
     }
 
     @Override
@@ -258,6 +252,9 @@ public class TextChannelFragment extends BaseFragment {
                 break;
             case "chat.message.deleted":
                 handleMessageDeleted(payload);
+                break;
+            case "chat.sender.updated":
+                handleSenderUpdated(payload);
                 break;
             case "chat.history.loaded":
                 if (matchesChannel(payload)) {
@@ -409,6 +406,38 @@ public class TextChannelFragment extends BaseFragment {
         }
     }
 
+    private void handleSenderUpdated(@Nullable String payload) {
+        if (payload == null) {
+            return;
+        }
+        try {
+            JSONObject json = new JSONObject(payload);
+            String userId = json.optString("user_id", "");
+            String displayName = json.optString("display_name", "");
+            String avatarFileId = json.optString("avatar_file_id", "");
+            if (userId.isEmpty()) {
+                return;
+            }
+            boolean changed = false;
+            for (Message message : mMessages) {
+                if (!userId.equals(message.senderId)) {
+                    continue;
+                }
+                if (!displayName.equals(message.senderName)
+                        || !avatarFileId.equals(message.senderAvatarFileId)) {
+                    message.senderName = displayName;
+                    message.senderAvatarFileId = avatarFileId;
+                    changed = true;
+                }
+            }
+            if (changed) {
+                renderMessages(false);
+            }
+        } catch (JSONException e) {
+            VeloLog.w(TAG, "[velo.ui] bad chat.sender.updated payload");
+        }
+    }
+
     private boolean upsertMessage(Message message) {
         for (int i = 0; i < mMessages.size(); i++) {
             if (mMessages.get(i).id.equals(message.id)) {
@@ -439,6 +468,7 @@ public class TextChannelFragment extends BaseFragment {
         message.channelId = json.optString("channel_id", "");
         message.senderId = json.optString("sender_id", "");
         message.senderName = json.optString("sender_name", "");
+        message.senderAvatarFileId = json.optString("sender_avatar_file_id", "");
         message.body = json.optString("body", "");
         message.status = json.optString("status", "sent");
         message.createdAtMs = (long) json.optDouble("created_at_ms", 0);
@@ -475,6 +505,7 @@ public class TextChannelFragment extends BaseFragment {
         int previousScrollY = mScroll == null ? 0 : mScroll.getScrollY();
         mMessagesView.removeAllViews();
         mThumbViews.clear();
+        mAvatarViews.clear();
 
         if (mMessages.isEmpty()) {
             TextView empty = new TextView(requireContext());
@@ -589,7 +620,58 @@ public class TextChannelFragment extends BaseFragment {
         background.setShape(GradientDrawable.OVAL);
         background.setColor(avatarColor(message.senderId));
         avatar.setBackground(background);
+
+        if (!TextUtils.isEmpty(message.senderAvatarFileId)) {
+            mAvatarViews
+                    .computeIfAbsent(message.senderAvatarFileId, key -> new ArrayList<>())
+                    .add(avatar);
+            String path = mAvatarPaths.get(message.senderAvatarFileId);
+            if (path != null) {
+                loadAvatarBitmap(avatar, path);
+            } else {
+                requestAvatar(message.senderAvatarFileId);
+            }
+        }
         return avatar;
+    }
+
+    private void requestAvatar(String fileId) {
+        if (TextUtils.isEmpty(fileId) || mAvatarRequested.contains(fileId)) {
+            return;
+        }
+        VeloRuntime runtime = runtime();
+        if (runtime == null) {
+            return;
+        }
+        mAvatarRequested.add(fileId);
+        long downloadId = runtime.startCachedDownload(fileId, "avatar");
+        if (downloadId <= 0) {
+            mAvatarRequested.remove(fileId);
+            return;
+        }
+        mDownloads.put(downloadId, new DownloadTask(fileId, null, DownloadPurpose.AVATAR));
+    }
+
+    private void loadAvatarBitmap(TextView view, String path) {
+        mImageExecutor.execute(
+                () -> {
+                    Bitmap bitmap = decodeSampled(path, 96);
+                    if (bitmap == null) {
+                        return;
+                    }
+                    mMainHandler.post(
+                            () -> {
+                                if (view.getParent() == null) {
+                                    return;
+                                }
+                                RoundedBitmapDrawable drawable =
+                                        RoundedBitmapDrawableFactory.create(
+                                                getResources(), bitmap);
+                                drawable.setCircular(true);
+                                view.setText("");
+                                view.setBackground(drawable);
+                            });
+                });
     }
 
     private View buildTextBubble(Message message, boolean mine) {
@@ -1088,7 +1170,15 @@ public class TextChannelFragment extends BaseFragment {
             if (path.isEmpty()) {
                 return;
             }
-            if (task.purpose == DownloadPurpose.THUMBNAIL) {
+            if (task.purpose == DownloadPurpose.AVATAR) {
+                mAvatarPaths.put(task.fileId, path);
+                List<TextView> views = mAvatarViews.get(task.fileId);
+                if (views != null) {
+                    for (TextView view : views) {
+                        loadAvatarBitmap(view, path);
+                    }
+                }
+            } else if (task.purpose == DownloadPurpose.THUMBNAIL) {
                 mThumbPaths.put(task.fileId, path);
                 List<ImageView> views = mThumbViews.get(task.fileId);
                 if (views != null) {
@@ -1113,7 +1203,9 @@ public class TextChannelFragment extends BaseFragment {
         try {
             long downloadId = (long) new JSONObject(payload).optDouble("download_id", 0);
             DownloadTask task = mDownloads.remove(downloadId);
-            if (task != null && task.purpose == DownloadPurpose.OPEN) {
+            if (task != null && task.purpose == DownloadPurpose.AVATAR) {
+                mAvatarRequested.remove(task.fileId);
+            } else if (task != null && task.purpose == DownloadPurpose.OPEN) {
                 hideUploadStatus();
                 toast("附件下载失败");
             }
@@ -1239,9 +1331,16 @@ public class TextChannelFragment extends BaseFragment {
     }
 
     private void scrollToBottom() {
-        if (mScroll != null) {
-            mScroll.post(() -> mScroll.fullScroll(View.FOCUS_DOWN));
+        if (mScroll == null) {
+            return;
         }
+        mScroll.post(
+                () -> {
+                    View child = mScroll.getChildAt(0);
+                    if (child != null) {
+                        mScroll.scrollTo(0, child.getHeight());
+                    }
+                });
     }
 
     private void showUploadStatus(String text) {
@@ -1451,6 +1550,7 @@ public class TextChannelFragment extends BaseFragment {
         String channelId = "";
         String senderId = "";
         String senderName = "";
+        String senderAvatarFileId = "";
         String body = "";
         String status = "sent";
         long createdAtMs;
@@ -1477,6 +1577,7 @@ public class TextChannelFragment extends BaseFragment {
 
     private enum DownloadPurpose {
         THUMBNAIL,
+        AVATAR,
         OPEN
     }
 

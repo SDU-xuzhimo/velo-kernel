@@ -69,6 +69,7 @@ struct Message {
   std::string channel_id;
   std::string sender_id;
   std::string sender_name;
+  std::string sender_avatar_file_id;
   std::string body;
   MessageKind kind = MessageKind::kText;
   std::vector<Attachment> attachments;

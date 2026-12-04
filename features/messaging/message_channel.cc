@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <optional>
+#include <set>
 #include <utility>
 
 #include "base/functional/bind.h"
@@ -102,6 +103,7 @@ base::Value::Dict MessageToDict(const Message& message) {
   dict.Set("channel_id", message.channel_id);
   dict.Set("sender_id", message.sender_id);
   dict.Set("sender_name", message.sender_name);
+  dict.Set("sender_avatar_file_id", message.sender_avatar_file_id);
   dict.Set("body", message.body);
   dict.Set("kind", MessageKindToString(message.kind));
   base::Value::List attachments;
@@ -181,6 +183,7 @@ void MessageChannel::OnLocalMessagesLoaded(std::vector<Message> local,
   if (!messages_.empty()) {
     EmitHistoryLoaded(static_cast<int>(messages_.size()), false);
   }
+  RequestSenderProfiles();
   FlushPending();
   RequestHistory();
 }
@@ -199,6 +202,7 @@ void MessageChannel::SyncFromLastSeq() {
     Open();
     return;
   }
+  RequestSenderProfiles();
   FlushPending();
   RequestHistory();
 }
@@ -276,6 +280,7 @@ void MessageChannel::SendMessage(const MessageDraft& draft) {
   message.sender_name = session_->user().display_name.empty()
                             ? session_->user().username
                             : session_->user().display_name;
+  message.sender_avatar_file_id = session_->user().avatar_file_id;
   message.body = draft.body;
   message.kind = draft.kind;
   if (message.kind == MessageKind::kText && !draft.attachments.empty()) {
@@ -321,6 +326,29 @@ void MessageChannel::OnSignalingMessage(const std::string& type,
   } else if (type == "msg.deleted") {
     HandleDeleted(data);
   }
+}
+
+bool MessageChannel::ApplySenderProfile(const std::string& sender_id,
+                                        const std::string& display_name,
+                                        const std::string& avatar_file_id) {
+  if (sender_id.empty()) {
+    return false;
+  }
+  bool changed = false;
+  for (Message& message : messages_) {
+    if (message.sender_id != sender_id) {
+      continue;
+    }
+    if (message.sender_name != display_name) {
+      message.sender_name = display_name;
+      changed = true;
+    }
+    if (message.sender_avatar_file_id != avatar_file_id) {
+      message.sender_avatar_file_id = avatar_file_id;
+      changed = true;
+    }
+  }
+  return changed;
 }
 
 void MessageChannel::DeleteMessage(const std::string& message_id) {
@@ -370,6 +398,30 @@ void MessageChannel::RequestHistory() {
   signaling_->SendMessage("msg.history", std::move(data));
 }
 
+void MessageChannel::RequestSenderProfiles() {
+  if (!signaling_ || messages_.empty()) {
+    return;
+  }
+  std::set<std::string> seen;
+  base::Value::List user_ids;
+  for (const Message& message : messages_) {
+    if (message.sender_id.empty() ||
+        !seen.insert(message.sender_id).second) {
+      continue;
+    }
+    user_ids.Append(message.sender_id);
+    if (user_ids.size() >= 200) {
+      break;
+    }
+  }
+  if (user_ids.empty()) {
+    return;
+  }
+  base::Value::Dict data;
+  data.Set("user_ids", std::move(user_ids));
+  signaling_->SendMessage("users.profiles", std::move(data));
+}
+
 void MessageChannel::HandleAck(const base::Value::Dict& data) {
   const std::string* client_id = data.FindString("client_msg_id");
   std::optional<double> server_seq = data.FindDouble("server_seq");
@@ -405,6 +457,7 @@ void MessageChannel::HandleNew(const base::Value::Dict& data) {
     existing->server_seq = incoming.server_seq;
     existing->sender_id = incoming.sender_id;
     existing->sender_name = incoming.sender_name;
+    existing->sender_avatar_file_id = incoming.sender_avatar_file_id;
     existing->body = incoming.body;
     existing->kind = incoming.kind;
     existing->attachments = incoming.attachments;
@@ -468,8 +521,18 @@ void MessageChannel::HandleHistory(const base::Value::Dict& data) {
     if (!ParseMessage(*dict, &message) || message.channel_id != channel_id_) {
       continue;
     }
-    if (FindByServerSeq(message.server_seq) ||
-        (!message.id.empty() && FindByClientId(message.id))) {
+    Message* existing = FindByServerSeq(message.server_seq);
+    if (!existing && !message.id.empty()) {
+      existing = FindByClientId(message.id);
+    }
+    if (existing) {
+      *existing = std::move(message);
+      last_seq_ = std::max(last_seq_, existing->server_seq);
+      if (store_) {
+        store_->UpsertMessage(*existing);
+        store_->SetLastSeq(channel_id_, last_seq_);
+      }
+      EmitUpdated(*existing);
       continue;
     }
     messages_.push_back(message);
@@ -500,6 +563,8 @@ bool MessageChannel::ParseMessage(const base::Value::Dict& data,
     id = data.FindString("id");
   }
   const std::string* sender_name = data.FindString("sender_name");
+  const std::string* sender_avatar_file_id =
+      data.FindString("sender_avatar_file_id");
   const std::string* domain_id = data.FindString("domain_id");
   const std::string* room_id = data.FindString("room_id");
   const std::string* channel_id = data.FindString("channel_id");
@@ -510,6 +575,8 @@ bool MessageChannel::ParseMessage(const base::Value::Dict& data,
   message->channel_id = channel_id ? *channel_id : channel_id_;
   message->sender_id = *sender_id;
   message->sender_name = sender_name ? *sender_name : *sender_id;
+  message->sender_avatar_file_id =
+      sender_avatar_file_id ? *sender_avatar_file_id : std::string();
   message->body = *body;
   if (const std::string* kind = data.FindString("kind")) {
     message->kind = MessageKindFromString(*kind);

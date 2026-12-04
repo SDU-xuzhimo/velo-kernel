@@ -52,6 +52,7 @@ CREATE TABLE IF NOT EXISTS messages (
   channel_id TEXT NOT NULL,
   sender_id TEXT NOT NULL,
   sender_name TEXT NOT NULL,
+  sender_avatar_file_id TEXT NOT NULL DEFAULT '',
   body TEXT NOT NULL,
   kind TEXT NOT NULL DEFAULT 'text',
   attachments TEXT NOT NULL DEFAULT '[]',
@@ -107,8 +108,9 @@ ORDER BY created_at_ms, id
 )";
 
 constexpr char kLoadMessagesSql[] = R"(
-SELECT id, domain_id, room_id, channel_id, sender_id, sender_name, body,
-       kind, attachments, created_at_ms, server_seq, status
+SELECT id, domain_id, room_id, channel_id, sender_id, sender_name,
+       sender_avatar_file_id, body, kind, attachments, created_at_ms,
+       server_seq, status
 FROM messages
 WHERE channel_id = ? AND server_seq > 0
 ORDER BY server_seq DESC
@@ -116,8 +118,9 @@ LIMIT ?
 )";
 
 constexpr char kLoadPendingMessagesSql[] = R"(
-SELECT id, domain_id, room_id, channel_id, sender_id, sender_name, body,
-       kind, attachments, created_at_ms, server_seq, status
+SELECT id, domain_id, room_id, channel_id, sender_id, sender_name,
+       sender_avatar_file_id, body, kind, attachments, created_at_ms,
+       server_seq, status
 FROM messages
 WHERE channel_id = ? AND server_seq = 0
 ORDER BY created_at_ms
@@ -134,9 +137,10 @@ WHERE id = ?
 
 constexpr char kUpsertMessageSql[] = R"(
 INSERT OR REPLACE INTO messages
-  (id, domain_id, room_id, channel_id, sender_id, sender_name, body, kind,
-   attachments, created_at_ms, server_seq, status)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  (id, domain_id, room_id, channel_id, sender_id, sender_name,
+   sender_avatar_file_id, body, kind, attachments, created_at_ms, server_seq,
+   status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 )";
 
 constexpr char kDeleteMessageSql[] =
@@ -249,13 +253,14 @@ bool ReadMessage(sql::Statement* statement, Message* message) {
   message->channel_id = statement->ColumnString(3);
   message->sender_id = statement->ColumnString(4);
   message->sender_name = statement->ColumnString(5);
-  message->body = statement->ColumnString(6);
-  message->kind = MessageKindFromString(statement->ColumnString(7));
+  message->sender_avatar_file_id = statement->ColumnString(6);
+  message->body = statement->ColumnString(7);
+  message->kind = MessageKindFromString(statement->ColumnString(8));
   message->attachments.clear();
-  AttachmentsFromJson(statement->ColumnString(8), &message->attachments);
-  message->created_at_ms = statement->ColumnInt64(9);
-  message->server_seq = statement->ColumnInt64(10);
-  message->status = StatusFromString(statement->ColumnString(11));
+  AttachmentsFromJson(statement->ColumnString(9), &message->attachments);
+  message->created_at_ms = statement->ColumnInt64(10);
+  message->server_seq = statement->ColumnInt64(11);
+  message->status = StatusFromString(statement->ColumnString(12));
   return !message->id.empty();
 }
 
@@ -279,6 +284,9 @@ class SQLiteMessageStore::Core
   void UpsertMessage(Message message);
   void DeleteMessage(const std::string& channel_id,
                      const std::string& message_id);
+  void UpdateSenderProfile(const std::string& sender_id,
+                           const std::string& display_name,
+                           const std::string& avatar_file_id);
   void ClearAll();
 
  private:
@@ -287,6 +295,7 @@ class SQLiteMessageStore::Core
 
   bool InitializeSync();
   bool CreateSchema();
+  bool EnsureMessageColumns();
   std::vector<Channel> LoadChannelsSync(const std::string& room_id);
   std::vector<Message> LoadMessagesSync(const std::string& channel_id,
                                         int limit);
@@ -325,6 +334,9 @@ bool SQLiteMessageStore::Core::InitializeSync() {
   if (!CreateSchema()) {
     return false;
   }
+  if (!EnsureMessageColumns()) {
+    return false;
+  }
   initialized_ = true;
   LOG(INFO) << "[velo.store] message db ready " << db_path_.value();
   PruneMessages();
@@ -347,6 +359,30 @@ bool SQLiteMessageStore::Core::CreateSchema() {
   if (!db_.Execute(kMessagesSentCreatedIndex)) {
     LOG(ERROR) << "[velo.store] create sent-created index failed";
     return false;
+  }
+  return true;
+}
+
+bool SQLiteMessageStore::Core::EnsureMessageColumns() {
+  sql::Statement statement(db_.GetUniqueStatement("PRAGMA table_info(messages)"));
+  if (!statement.is_valid()) {
+    LOG(ERROR) << "[velo.store] cannot inspect messages schema";
+    return false;
+  }
+  bool has_avatar_file_id = false;
+  while (statement.Step()) {
+    if (statement.ColumnString(1) == "sender_avatar_file_id") {
+      has_avatar_file_id = true;
+      break;
+    }
+  }
+  if (!has_avatar_file_id) {
+    if (!db_.Execute(
+            "ALTER TABLE messages ADD COLUMN sender_avatar_file_id TEXT NOT "
+            "NULL DEFAULT ''")) {
+      LOG(ERROR) << "[velo.store] add messages sender_avatar_file_id failed";
+      return false;
+    }
   }
   return true;
 }
@@ -543,12 +579,13 @@ void SQLiteMessageStore::Core::UpsertMessage(Message message) {
   statement.BindString(3, message.channel_id);
   statement.BindString(4, message.sender_id);
   statement.BindString(5, message.sender_name);
-  statement.BindString(6, message.body);
-  statement.BindString(7, MessageKindToString(message.kind));
-  statement.BindString(8, AttachmentsToJson(message.attachments));
-  statement.BindInt64(9, message.created_at_ms);
-  statement.BindInt64(10, message.server_seq);
-  statement.BindString(11, StatusToString(message.status));
+  statement.BindString(6, message.sender_avatar_file_id);
+  statement.BindString(7, message.body);
+  statement.BindString(8, MessageKindToString(message.kind));
+  statement.BindString(9, AttachmentsToJson(message.attachments));
+  statement.BindInt64(10, message.created_at_ms);
+  statement.BindInt64(11, message.server_seq);
+  statement.BindString(12, StatusToString(message.status));
   if (!statement.Run()) {
     LOG(ERROR) << "[velo.store] upsert message failed " << message.id;
   }
@@ -638,6 +675,27 @@ void SQLiteMessageStore::Core::DeleteMessage(const std::string& channel_id,
   }
   statement.BindString(0, channel_id);
   statement.BindString(1, message_id);
+  statement.Run();
+}
+
+void SQLiteMessageStore::Core::UpdateSenderProfile(
+    const std::string& sender_id,
+    const std::string& display_name,
+    const std::string& avatar_file_id) {
+  if (sender_id.empty() || !InitializeSync()) {
+    return;
+  }
+  sql::Statement statement(db_.GetUniqueStatement(
+      "UPDATE messages SET sender_name = ?, sender_avatar_file_id = ? "
+      "WHERE sender_id = ?"));
+  if (!statement.is_valid()) {
+    LOG(ERROR) << "[velo.store] invalid update sender profile SQL: "
+               << db_.GetErrorMessage();
+    return;
+  }
+  statement.BindString(0, display_name);
+  statement.BindString(1, avatar_file_id);
+  statement.BindString(2, sender_id);
   statement.Run();
 }
 
@@ -757,6 +815,21 @@ void SQLiteMessageStore::DeleteMessage(const std::string& channel_id,
             core->DeleteMessage(channel_id, message_id);
           },
           std::move(core), channel_id, message_id));
+}
+
+void SQLiteMessageStore::UpdateSenderProfile(
+    const std::string& sender_id,
+    const std::string& display_name,
+    const std::string& avatar_file_id) {
+  scoped_refptr<Core> core = core_;
+  task_runner_->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](scoped_refptr<Core> core, std::string sender_id,
+             std::string display_name, std::string avatar_file_id) {
+            core->UpdateSenderProfile(sender_id, display_name, avatar_file_id);
+          },
+          std::move(core), sender_id, display_name, avatar_file_id));
 }
 
 void SQLiteMessageStore::ClearAll() {

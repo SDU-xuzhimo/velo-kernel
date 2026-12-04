@@ -26,7 +26,7 @@
         <activity
             android:name="org.chromium.velo.ui.NewPageActivity"
             android:theme="@style/Theme.SKTalk"
-            android:windowSoftInputMode="adjustResize|stateAlwaysHidden"
+            android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -37,7 +37,7 @@
         <activity
             android:name="org.chromium.velo.ui.HomeActivity"
             android:theme="@style/Theme.SKTalk"
-            android:windowSoftInputMode="adjustResize|stateAlwaysHidden"
+            android:windowSoftInputMode="adjustResize"
             android:exported="false" />
 
         <!-- Renderer child processes. -->
