@@ -102,6 +102,7 @@ base::Value::Dict MessageToDict(const Message& message) {
   dict.Set("channel_id", message.channel_id);
   dict.Set("sender_id", message.sender_id);
   dict.Set("sender_name", message.sender_name);
+  dict.Set("sender_avatar_file_id", message.sender_avatar_file_id);
   dict.Set("body", message.body);
   dict.Set("kind", MessageKindToString(message.kind));
   base::Value::List attachments;
@@ -276,6 +277,7 @@ void MessageChannel::SendMessage(const MessageDraft& draft) {
   message.sender_name = session_->user().display_name.empty()
                             ? session_->user().username
                             : session_->user().display_name;
+  message.sender_avatar_file_id = session_->user().avatar_file_id;
   message.body = draft.body;
   message.kind = draft.kind;
   if (message.kind == MessageKind::kText && !draft.attachments.empty()) {
@@ -405,6 +407,7 @@ void MessageChannel::HandleNew(const base::Value::Dict& data) {
     existing->server_seq = incoming.server_seq;
     existing->sender_id = incoming.sender_id;
     existing->sender_name = incoming.sender_name;
+    existing->sender_avatar_file_id = incoming.sender_avatar_file_id;
     existing->body = incoming.body;
     existing->kind = incoming.kind;
     existing->attachments = incoming.attachments;
@@ -500,6 +503,8 @@ bool MessageChannel::ParseMessage(const base::Value::Dict& data,
     id = data.FindString("id");
   }
   const std::string* sender_name = data.FindString("sender_name");
+  const std::string* sender_avatar_file_id =
+      data.FindString("sender_avatar_file_id");
   const std::string* domain_id = data.FindString("domain_id");
   const std::string* room_id = data.FindString("room_id");
   const std::string* channel_id = data.FindString("channel_id");
@@ -510,6 +515,8 @@ bool MessageChannel::ParseMessage(const base::Value::Dict& data,
   message->channel_id = channel_id ? *channel_id : channel_id_;
   message->sender_id = *sender_id;
   message->sender_name = sender_name ? *sender_name : *sender_id;
+  message->sender_avatar_file_id =
+      sender_avatar_file_id ? *sender_avatar_file_id : std::string();
   message->body = *body;
   if (const std::string* kind = data.FindString("kind")) {
     message->kind = MessageKindFromString(*kind);
