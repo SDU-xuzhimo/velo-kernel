@@ -171,7 +171,7 @@ public class ProfileFragment extends BaseFragment {
     }
 
     private void handleAvatarDownload(@Nullable String payload) {
-        if (payload == null) {
+        if (payload == null || !isAdded() || getContext() == null) {
             return;
         }
         try {

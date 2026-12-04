@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
+import android.content.res.Resources;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -653,6 +654,13 @@ public class TextChannelFragment extends BaseFragment {
     }
 
     private void loadAvatarBitmap(TextView view, String path) {
+        Context context = getContext();
+        if (context == null) {
+            return;
+        }
+        // Fragment 可能在上传/下载回调到达前被 detach；Resources 提前捕获，
+        // 回调里再做 isAdded 检查，避免 requireContext() 抛 IllegalStateException。
+        Resources resources = context.getResources();
         mImageExecutor.execute(
                 () -> {
                     Bitmap bitmap = decodeSampled(path, 96);
@@ -661,12 +669,13 @@ public class TextChannelFragment extends BaseFragment {
                     }
                     mMainHandler.post(
                             () -> {
-                                if (view.getParent() == null) {
+                                if (!isAdded() || getContext() == null
+                                        || view.getParent() == null) {
                                     return;
                                 }
                                 RoundedBitmapDrawable drawable =
                                         RoundedBitmapDrawableFactory.create(
-                                                getResources(), bitmap);
+                                                resources, bitmap);
                                 drawable.setCircular(true);
                                 view.setText("");
                                 view.setBackground(drawable);
