@@ -81,6 +81,14 @@ void MessageChannelManager::CloseActiveChannel() {
   opened_channel_id_.clear();
 }
 
+void MessageChannelManager::LoadOlderMessages(
+    const std::string& channel_id) {
+  MessageChannel* channel = GetChannel(channel_id);
+  if (channel) {
+    channel->LoadOlderHistory();
+  }
+}
+
 void MessageChannelManager::SendText(const std::string& body) {
   if (active_channel_id_.empty()) {
     return;

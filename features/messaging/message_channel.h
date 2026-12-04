@@ -38,6 +38,7 @@ class MessageChannel : public SignalingClient::Handler {
   void Open();
   void ReplayMessages();
   void SyncFromLastSeq();
+  void LoadOlderHistory();
   void DeleteMessage(const std::string& message_id);
   void SendText(const std::string& body);
   void SendAttachment(const Attachment& attachment);
@@ -63,8 +64,11 @@ class MessageChannel : public SignalingClient::Handler {
   void FlushPending();
   bool SendStoredMessage(const Message& message);
   void RequestHistory();
+  void RequestLatestHistory();
+  void RequestOlderHistory();
   void AdvanceLoadedSeq();
   void MaybeRequestGapFill();
+  void UpdateOldestSeq();
   void RequestSenderProfiles();
   void HandleAck(const base::Value::Dict& data);
   void HandleNew(const base::Value::Dict& data);
@@ -89,11 +93,21 @@ class MessageChannel : public SignalingClient::Handler {
   std::string channel_id_;
   std::string room_id_;
   std::string domain_id_;
+  enum class HistoryRequestMode {
+    kAfter,
+    kLatest,
+    kBefore,
+  };
+
   // 本地已经连续加载到的最大 server_seq。
   int64_t last_seq_ = 0;
+  // 本地已经加载到的最小 server_seq。
+  int64_t oldest_seq_ = 0;
   // 通过实时消息或 ACK 看到过的最大 server_seq，可能大于 last_seq_。
   int64_t highest_seen_seq_ = 0;
   bool history_request_in_flight_ = false;
+  bool has_more_older_ = false;
+  HistoryRequestMode history_mode_ = HistoryRequestMode::kAfter;
   bool opened_ = false;
   std::vector<Message> messages_;
   // 必须是最后一个成员。

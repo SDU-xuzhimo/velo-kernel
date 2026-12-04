@@ -258,6 +258,12 @@ void VeloRuntime::CloseChannel() {
   }
 }
 
+void VeloRuntime::LoadOlderMessages(const std::string& channel_id) {
+  if (message_channels_) {
+    message_channels_->LoadOlderMessages(channel_id);
+  }
+}
+
 void VeloRuntime::CreateChannel(const std::string& name,
                                 const std::string& kind) {
   if (room_manager_) {

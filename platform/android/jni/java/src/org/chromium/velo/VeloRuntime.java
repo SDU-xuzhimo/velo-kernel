@@ -233,6 +233,11 @@ public class VeloRuntime {
         VeloRuntimeJni.get().closeChannel(mNativeVeloRuntime);
     }
 
+    /** 用户主动上滑查看更早消息时调用。 */
+    public void loadOlderMessages(String channelId) {
+        VeloRuntimeJni.get().loadOlderMessages(mNativeVeloRuntime, channelId);
+    }
+
     /** 创建频道；kind 为 text 或 voice。 */
     public void createChannel(String name, String kind) {
         VeloRuntimeJni.get().createChannel(mNativeVeloRuntime, name, kind);
@@ -631,6 +636,8 @@ public class VeloRuntime {
         void openChannel(long handle, String channelId);
 
         void closeChannel(long handle);
+
+        void loadOlderMessages(long handle, String channelId);
 
         void createChannel(long handle, String name, String kind);
 

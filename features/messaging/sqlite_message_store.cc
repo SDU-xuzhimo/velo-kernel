@@ -370,7 +370,9 @@ bool SQLiteMessageStore::Core::InitializeSync() {
     user_version = version.ColumnInt64(0);
   }
   if (user_version < 1) {
-    if (!db_.Execute("UPDATE channels SET last_seq = 0") ||
+    // 旧缓存可能带着不连续的历史；清理服务端消息，首次打开从最新页重新加载。
+    if (!db_.Execute("DELETE FROM messages WHERE server_seq > 0") ||
+        !db_.Execute("UPDATE channels SET last_seq = 0") ||
         !db_.Execute("PRAGMA user_version = 1")) {
       LOG(ERROR) << "[velo.store] reset channel sync cursor failed";
       return false;

@@ -111,6 +111,8 @@ public class TextChannelFragment extends BaseFragment {
 
     private PendingUpload mPendingUpload;
     private boolean mLoading = true;
+    private boolean mLoadingOlder;
+    private boolean mHasOlder;
     private boolean mRedirecting;
     private boolean mDebugMessageSent;
 
@@ -260,6 +262,13 @@ public class TextChannelFragment extends BaseFragment {
             case "chat.history.loaded":
                 if (matchesChannel(payload)) {
                     mLoading = false;
+                    mLoadingOlder = false;
+                    try {
+                        mHasOlder =
+                                new JSONObject(payload).optBoolean("has_older", false);
+                    } catch (JSONException e) {
+                        VeloLog.w(TAG, "[velo.ui] bad chat.history.loaded payload");
+                    }
                     renderMessages(false);
                 }
                 break;
@@ -377,9 +386,14 @@ public class TextChannelFragment extends BaseFragment {
             if (message == null || !mChannelId.equals(message.channelId)) {
                 return;
             }
+            long maxSeq = 0;
+            for (Message existing : mMessages) {
+                maxSeq = Math.max(maxSeq, existing.serverSeq);
+            }
             boolean added = upsertMessage(message);
+            boolean newest = message.serverSeq == 0 || message.serverSeq >= maxSeq;
             mLoading = false;
-            renderMessages(added);
+            renderMessages(added && newest);
         } catch (JSONException e) {
             VeloLog.w(TAG, "[velo.ui] bad chat.message payload");
         }
@@ -507,6 +521,24 @@ public class TextChannelFragment extends BaseFragment {
         mMessagesView.removeAllViews();
         mThumbViews.clear();
         mAvatarViews.clear();
+
+        if (!mMessages.isEmpty() && mHasOlder) {
+            TextView loadMore = new TextView(requireContext());
+            loadMore.setText(
+                    mLoadingOlder ? "正在加载更早的消息…" : "加载更早的消息");
+            loadMore.setTextColor(requireContext().getColor(R.color.sk_primary));
+            loadMore.setTextSize(11);
+            loadMore.setGravity(Gravity.CENTER);
+            loadMore.setPadding(0, dp(8), 0, dp(8));
+            loadMore.setClickable(true);
+            loadMore.setFocusable(true);
+            loadMore.setOnClickListener(v -> loadOlderMessages());
+            mMessagesView.addView(
+                    loadMore,
+                    new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
 
         if (mMessages.isEmpty()) {
             TextView empty = new TextView(requireContext());
@@ -896,6 +928,19 @@ public class TextChannelFragment extends BaseFragment {
         mDownloads.put(
                 downloadId,
                 new DownloadTask(fileId, null, DownloadPurpose.THUMBNAIL));
+    }
+
+    private void loadOlderMessages() {
+        if (mLoadingOlder || !mHasOlder || TextUtils.isEmpty(mChannelId)) {
+            return;
+        }
+        VeloRuntime runtime = runtime();
+        if (runtime == null) {
+            return;
+        }
+        mLoadingOlder = true;
+        renderMessages(false);
+        runtime.loadOlderMessages(mChannelId);
     }
 
     private void sendMessage() {
