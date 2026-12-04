@@ -361,6 +361,21 @@ bool SQLiteMessageStore::Core::InitializeSync() {
   if (!EnsureChannelColumns()) {
     return false;
   }
+  // 旧版本的 last_seq 可能已经跳到过实时消息，留下未补齐的中间缺口。
+  // 升级后重算一次连续加载游标，避免继续从错误的 after_seq 开始同步。
+  int64_t user_version = 0;
+  sql::Statement version(
+      db_.GetUniqueStatement("PRAGMA user_version"));
+  if (version.is_valid() && version.Step()) {
+    user_version = version.ColumnInt64(0);
+  }
+  if (user_version < 1) {
+    if (!db_.Execute("UPDATE channels SET last_seq = 0") ||
+        !db_.Execute("PRAGMA user_version = 1")) {
+      LOG(ERROR) << "[velo.store] reset channel sync cursor failed";
+      return false;
+    }
+  }
   initialized_ = true;
   LOG(INFO) << "[velo.store] message db ready " << db_path_.value();
   PruneMessages();

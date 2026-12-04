@@ -162,6 +162,7 @@ void MessageChannel::OnLocalMessagesLoaded(std::vector<Message> local,
   std::vector<Message> existing = std::move(messages_);
   messages_ = std::move(local);
   last_seq_ = std::max(last_seq_, last_seq);
+  highest_seen_seq_ = std::max(highest_seen_seq_, last_seq_);
   for (Message& message : existing) {
     bool found = false;
     for (const Message& stored : messages_) {
@@ -202,6 +203,8 @@ void MessageChannel::SyncFromLastSeq() {
     Open();
     return;
   }
+  // 重连后旧连接上的历史请求不会再有响应，清掉 in-flight 标记。
+  history_request_in_flight_ = false;
   RequestSenderProfiles();
   FlushPending();
   RequestHistory();
@@ -304,6 +307,8 @@ void MessageChannel::Clear() {
   }
   messages_.clear();
   last_seq_ = 0;
+  highest_seen_seq_ = 0;
+  history_request_in_flight_ = false;
   opened_ = false;
   base::Value::Dict payload;
   payload.Set("channel_id", channel_id_);
@@ -387,7 +392,8 @@ void MessageChannel::DeleteMessage(const std::string& message_id) {
 }
 
 void MessageChannel::RequestHistory() {
-  if (!signaling_ || channel_id_.empty() || room_id_.empty()) {
+  if (!signaling_ || channel_id_.empty() || room_id_.empty() ||
+      history_request_in_flight_) {
     return;
   }
   base::Value::Dict data;
@@ -395,7 +401,30 @@ void MessageChannel::RequestHistory() {
   data.Set("channel_id", channel_id_);
   data.Set("after_seq", static_cast<double>(last_seq_));
   data.Set("limit", 50);
-  signaling_->SendMessage("msg.history", std::move(data));
+  history_request_in_flight_ = true;
+  if (!signaling_->SendMessage("msg.history", std::move(data))) {
+    history_request_in_flight_ = false;
+  }
+}
+
+void MessageChannel::AdvanceLoadedSeq() {
+  const int64_t previous = last_seq_;
+  while (FindByServerSeq(last_seq_ + 1)) {
+    ++last_seq_;
+  }
+  if (last_seq_ != previous && store_) {
+    store_->SetLastSeq(channel_id_, last_seq_);
+  }
+  highest_seen_seq_ = std::max(highest_seen_seq_, last_seq_);
+}
+
+void MessageChannel::MaybeRequestGapFill() {
+  if (history_request_in_flight_) {
+    return;
+  }
+  if (highest_seen_seq_ > last_seq_) {
+    RequestHistory();
+  }
 }
 
 void MessageChannel::RequestSenderProfiles() {
@@ -434,13 +463,20 @@ void MessageChannel::HandleAck(const base::Value::Dict& data) {
   }
   message->server_seq = static_cast<int64_t>(*server_seq);
   message->status = MessageStatus::kSent;
-  last_seq_ = std::max(last_seq_, message->server_seq);
+  highest_seen_seq_ = std::max(highest_seen_seq_, message->server_seq);
+  if (message->server_seq == last_seq_ + 1) {
+    last_seq_ = message->server_seq;
+    if (store_) {
+      store_->SetLastSeq(channel_id_, last_seq_);
+    }
+  }
   if (store_) {
     store_->UpsertMessage(*message);
-    store_->SetLastSeq(channel_id_, last_seq_);
   }
   EmitUpdated(*message);
   SortMessages();
+  AdvanceLoadedSeq();
+  MaybeRequestGapFill();
 }
 
 void MessageChannel::HandleNew(const base::Value::Dict& data) {
@@ -449,6 +485,7 @@ void MessageChannel::HandleNew(const base::Value::Dict& data) {
     return;
   }
 
+  highest_seen_seq_ = std::max(highest_seen_seq_, incoming.server_seq);
   Message* existing = FindByServerSeq(incoming.server_seq);
   if (!existing && !incoming.id.empty()) {
     existing = FindByClientId(incoming.id);
@@ -465,22 +502,29 @@ void MessageChannel::HandleNew(const base::Value::Dict& data) {
       existing->created_at_ms = incoming.created_at_ms;
     }
     existing->status = MessageStatus::kSent;
-    last_seq_ = std::max(last_seq_, existing->server_seq);
     if (store_) {
       store_->UpsertMessage(*existing);
-      store_->SetLastSeq(channel_id_, last_seq_);
     }
-    EmitUpdated(*existing);
   } else {
     messages_.push_back(incoming);
-    last_seq_ = std::max(last_seq_, incoming.server_seq);
     if (store_) {
       store_->UpsertMessage(incoming);
+    }
+  }
+  if (incoming.server_seq == last_seq_ + 1) {
+    last_seq_ = incoming.server_seq;
+    if (store_) {
       store_->SetLastSeq(channel_id_, last_seq_);
     }
+  }
+  if (existing) {
+    EmitUpdated(*existing);
+  } else {
     EmitAdded(incoming);
   }
   SortMessages();
+  AdvanceLoadedSeq();
+  MaybeRequestGapFill();
 }
 
 void MessageChannel::HandleDeleted(const base::Value::Dict& data) {
@@ -507,10 +551,14 @@ void MessageChannel::RemoveMessage(const std::string& message_id) {
 }
 
 void MessageChannel::HandleHistory(const base::Value::Dict& data) {
+  history_request_in_flight_ = false;
   const base::Value::List* list = data.FindList("messages");
   if (!list) {
+    MaybeRequestGapFill();
     return;
   }
+  const int64_t before = last_seq_;
+  int64_t page_max_seq = 0;
   int added = 0;
   for (const base::Value& item : *list) {
     const base::Value::Dict* dict = item.GetIfDict();
@@ -521,32 +569,46 @@ void MessageChannel::HandleHistory(const base::Value::Dict& data) {
     if (!ParseMessage(*dict, &message) || message.channel_id != channel_id_) {
       continue;
     }
+    page_max_seq = std::max(page_max_seq, message.server_seq);
+    highest_seen_seq_ = std::max(highest_seen_seq_, message.server_seq);
     Message* existing = FindByServerSeq(message.server_seq);
     if (!existing && !message.id.empty()) {
       existing = FindByClientId(message.id);
     }
     if (existing) {
       *existing = std::move(message);
-      last_seq_ = std::max(last_seq_, existing->server_seq);
       if (store_) {
         store_->UpsertMessage(*existing);
-        store_->SetLastSeq(channel_id_, last_seq_);
       }
       EmitUpdated(*existing);
       continue;
     }
     messages_.push_back(message);
-    last_seq_ = std::max(last_seq_, message.server_seq);
     if (store_) {
       store_->UpsertMessage(message);
-      store_->SetLastSeq(channel_id_, last_seq_);
     }
     EmitAdded(message);
     ++added;
   }
+  if (page_max_seq > last_seq_) {
+    // 服务端可能删过消息，seq 不连续；以本页最大 seq 作为新的历史游标，
+    // 避免被一个已删除的 seq 永久卡住。
+    last_seq_ = page_max_seq;
+    if (store_) {
+      store_->SetLastSeq(channel_id_, last_seq_);
+    }
+  }
   SortMessages();
+  AdvanceLoadedSeq();
 
-  EmitHistoryLoaded(added, data.FindBool("has_more").value_or(false));
+  const bool has_more = data.FindBool("has_more").value_or(false);
+  EmitHistoryLoaded(added, has_more);
+
+  // 自动翻页，直到没有更多历史，或者实时消息留下的缺口也被补上。
+  // 如果这一页没有推进 last_seq_，就停止，避免服务端异常时死循环。
+  if ((has_more || highest_seen_seq_ > last_seq_) && last_seq_ > before) {
+    RequestHistory();
+  }
 }
 
 bool MessageChannel::ParseMessage(const base::Value::Dict& data,
