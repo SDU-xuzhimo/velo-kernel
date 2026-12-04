@@ -6,6 +6,7 @@
 
 #include "velo/features/messaging/message_store.h"
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -63,6 +64,10 @@ void MessageChannelManager::OpenChannel(const std::string& channel_id) {
     message_channel->ReplayMessages();
     opened_channel_id_ = channel->id;
     NotifyOpened(*channel);
+    if (channel->last_message_seq > channel->last_read_seq) {
+      SendChannelRead(channel->id, channel->last_message_seq);
+      room_manager_->ApplyChannelRead(channel->id, channel->last_message_seq);
+    }
   } else {
     room_manager_->JoinChannel(channel_id);
   }
@@ -111,6 +116,7 @@ void MessageChannelManager::ClearAll() {
     entry.second->Clear();
   }
   channels_.clear();
+  reported_read_seq_.clear();
   if (!active_channel_id_.empty()) {
     NotifyClosed(active_channel_id_);
   }
@@ -184,6 +190,34 @@ void MessageChannelManager::OnSignalingMessage(
     return;
   }
 
+  if (type == "channel.read") {
+    const std::string* channel_id = data.FindString("channel_id");
+    std::optional<double> last_read_seq = data.FindDouble("last_read_seq");
+    if (!channel_id || !last_read_seq || !room_manager_) {
+      return;
+    }
+    const int64_t seq = static_cast<int64_t>(*last_read_seq);
+    auto it = reported_read_seq_.find(*channel_id);
+    if (it == reported_read_seq_.end() || seq > it->second) {
+      reported_read_seq_[*channel_id] = seq;
+    }
+    room_manager_->ApplyChannelRead(*channel_id, seq);
+    base::Value::Dict payload;
+    payload.Set("channel_id", *channel_id);
+    payload.Set("last_read_seq", static_cast<double>(seq));
+    dispatcher_->Dispatch("chat.channel.read", WriteJson(payload));
+    return;
+  }
+
+  if (type == "msg.new") {
+    HandleChannelActivity(data);
+    const std::string* channel_id = data.FindString("channel_id");
+    std::optional<double> server_seq = data.FindDouble("server_seq");
+    if (channel_id && server_seq && *channel_id == active_channel_id_) {
+      SendChannelRead(*channel_id, static_cast<int64_t>(*server_seq));
+    }
+  }
+
   const std::string* channel_id = data.FindString("channel_id");
   if (!channel_id) {
     return;
@@ -199,9 +233,10 @@ void MessageChannelManager::OnRoomJoined(const Room& room) {
   if (!room_manager_) {
     return;
   }
-  // 重连后把所有已加入的文字频道都打开一次：本地加载会补同步并 flush pending。
+  // 重连后只补同步当前打开的频道；未打开频道的未读由 channels.list 提供。
   for (const Channel& channel : room_manager_->channels()) {
-    if (channel.kind == ChannelKind::kText && channel.joined) {
+    if (channel.kind == ChannelKind::kText && channel.joined &&
+        channel.id == active_channel_id_) {
       MessageChannel* message_channel = EnsureChannel(channel);
       if (message_channel->opened()) {
         message_channel->SyncFromLastSeq();
@@ -286,6 +321,85 @@ void MessageChannelManager::OpenJoinedChannel(const Channel& channel) {
     opened_channel_id_ = channel.id;
     NotifyOpened(channel);
   }
+}
+
+void MessageChannelManager::HandleChannelActivity(
+    const base::Value::Dict& data) {
+  if (!room_manager_) {
+    return;
+  }
+  const std::string* channel_id = data.FindString("channel_id");
+  const std::string* sender_id = data.FindString("sender_id");
+  std::optional<double> server_seq = data.FindDouble("server_seq");
+  if (!channel_id || !sender_id || !server_seq) {
+    return;
+  }
+  const std::string* message_id = data.FindString("id");
+  if (!message_id) {
+    message_id = data.FindString("client_msg_id");
+  }
+  const std::string* sender_name = data.FindString("sender_name");
+  const std::string* kind = data.FindString("kind");
+  const std::string* body = data.FindString("body");
+  std::optional<double> created_at_ms = data.FindDouble("created_at_ms");
+
+  std::string preview;
+  if (kind && *kind == "image") {
+    preview = "[图片]";
+  } else if (kind && *kind == "video") {
+    preview = "[视频]";
+  } else if (kind && *kind == "file") {
+    preview = "[文件]";
+  } else {
+    preview = body ? *body : std::string();
+  }
+
+  const bool mine = session_ && session_->IsLoggedIn() &&
+                    session_->user().id == *sender_id;
+  const bool active = *channel_id == active_channel_id_;
+  room_manager_->ApplyChannelActivity(
+      *channel_id, message_id ? *message_id : std::string(), *sender_id,
+      sender_name ? *sender_name : std::string(),
+      kind ? *kind : "text", preview,
+      created_at_ms ? static_cast<int64_t>(*created_at_ms) : 0,
+      static_cast<int64_t>(*server_seq), !mine && !active);
+
+  const Channel* channel = room_manager_->FindChannel(*channel_id);
+  base::Value::Dict payload;
+  payload.Set("channel_id", *channel_id);
+  payload.Set("channel_name", channel ? channel->name : std::string());
+  payload.Set("sender_id", *sender_id);
+  payload.Set("sender_name",
+              sender_name ? *sender_name : std::string());
+  payload.Set("preview", preview);
+  payload.Set("server_seq", static_cast<double>(*server_seq));
+  payload.Set("created_at_ms",
+              created_at_ms ? *created_at_ms : 0.0);
+  payload.Set("unread_count", channel ? channel->unread_count : 0);
+  payload.Set("should_notify", !mine && !active);
+  dispatcher_->Dispatch("chat.channel.activity", WriteJson(payload));
+}
+
+void MessageChannelManager::SendChannelRead(const std::string& channel_id,
+                                            int64_t last_read_seq) {
+  if (!signaling_ || !room_manager_ || last_read_seq <= 0) {
+    return;
+  }
+  const Channel* channel = room_manager_->FindChannel(channel_id);
+  if (!channel || channel->kind != ChannelKind::kText ||
+      last_read_seq <= channel->last_read_seq) {
+    return;
+  }
+  auto it = reported_read_seq_.find(channel_id);
+  if (it != reported_read_seq_.end() && last_read_seq <= it->second) {
+    return;
+  }
+  reported_read_seq_[channel_id] = last_read_seq;
+  base::Value::Dict data;
+  data.Set("room_id", channel->room_id);
+  data.Set("channel_id", channel_id);
+  data.Set("last_read_seq", static_cast<double>(last_read_seq));
+  signaling_->SendMessage("channel.read", std::move(data));
 }
 
 void MessageChannelManager::NotifyOpened(const Channel& channel) {

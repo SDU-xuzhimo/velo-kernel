@@ -108,6 +108,50 @@ void RoomManager::RestoreChannels(std::vector<Channel> channels) {
   NotifyChannels();
 }
 
+void RoomManager::ApplyChannelActivity(const std::string& channel_id,
+                                       const std::string& message_id,
+                                       const std::string& sender_id,
+                                       const std::string& sender_name,
+                                       const std::string& kind,
+                                       const std::string& preview,
+                                       int64_t created_at_ms,
+                                       int64_t server_seq,
+                                       bool increment_unread) {
+  for (Channel& channel : channels_) {
+    if (channel.id != channel_id) {
+      continue;
+    }
+    channel.last_message_id = message_id;
+    channel.last_message_seq = server_seq;
+    channel.last_message_sender_id = sender_id;
+    channel.last_message_sender_name = sender_name;
+    channel.last_message_kind = kind;
+    channel.last_message_preview = preview;
+    channel.last_message_at_ms = created_at_ms;
+    if (increment_unread) {
+      ++channel.unread_count;
+    }
+    NotifyChannels();
+    return;
+  }
+}
+
+void RoomManager::ApplyChannelRead(const std::string& channel_id,
+                                   int64_t last_read_seq) {
+  for (Channel& channel : channels_) {
+    if (channel.id != channel_id) {
+      continue;
+    }
+    if (last_read_seq > channel.last_read_seq) {
+      channel.last_read_seq = last_read_seq;
+    }
+    channel.unread_count = 0;
+    channel.mention_count = 0;
+    NotifyChannels();
+    return;
+  }
+}
+
 void RoomManager::AddObserver(Observer* observer) {
   if (observer &&
       std::find(observers_.begin(), observers_.end(), observer) ==

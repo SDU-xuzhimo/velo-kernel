@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <optional>
+#include <set>
+#include <string>
 #include <utility>
 
 #include "base/files/file_util.h"
@@ -41,7 +43,14 @@ CREATE TABLE IF NOT EXISTS channels (
   can_share_screen INTEGER NOT NULL DEFAULT 0,
   can_manage INTEGER NOT NULL DEFAULT 0,
   created_at_ms INTEGER NOT NULL DEFAULT 0,
-  last_seq INTEGER NOT NULL DEFAULT 0
+  last_seq INTEGER NOT NULL DEFAULT 0,
+  unread_count INTEGER NOT NULL DEFAULT 0,
+  mention_count INTEGER NOT NULL DEFAULT 0,
+  last_read_seq INTEGER NOT NULL DEFAULT 0,
+  last_message_preview TEXT NOT NULL DEFAULT '',
+  last_message_sender TEXT NOT NULL DEFAULT '',
+  last_message_at_ms INTEGER NOT NULL DEFAULT 0,
+  last_message_seq INTEGER NOT NULL DEFAULT 0
 ))";
 
 constexpr char kMessagesSchema[] = R"(
@@ -77,8 +86,10 @@ constexpr int kPruneBatchSize = 200;
 constexpr char kInsertChannelSql[] = R"(
 INSERT OR IGNORE INTO channels
   (id, domain_id, room_id, name, kind, capacity, member_count, joined,
-   can_send_text, can_join_voice, can_share_screen, can_manage, created_at_ms)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+   can_send_text, can_join_voice, can_share_screen, can_manage, created_at_ms,
+   unread_count, mention_count, last_read_seq, last_message_preview,
+   last_message_sender, last_message_at_ms, last_message_seq)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 )";
 
 constexpr char kUpdateChannelSql[] = R"(
@@ -94,14 +105,23 @@ UPDATE channels SET
   can_join_voice = ?,
   can_share_screen = ?,
   can_manage = ?,
-  created_at_ms = ?
+  created_at_ms = ?,
+  unread_count = ?,
+  mention_count = ?,
+  last_read_seq = ?,
+  last_message_preview = ?,
+  last_message_sender = ?,
+  last_message_at_ms = ?,
+  last_message_seq = ?
 WHERE id = ?
 )";
 
 constexpr char kLoadChannelsSql[] = R"(
 SELECT id, domain_id, room_id, name, kind, capacity, member_count, joined,
        can_send_text, can_join_voice, can_share_screen, can_manage,
-       created_at_ms
+       created_at_ms, unread_count, mention_count, last_read_seq,
+       last_message_preview, last_message_sender, last_message_at_ms,
+       last_message_seq
 FROM channels
 WHERE room_id = ?
 ORDER BY created_at_ms, id
@@ -296,6 +316,7 @@ class SQLiteMessageStore::Core
   bool InitializeSync();
   bool CreateSchema();
   bool EnsureMessageColumns();
+  bool EnsureChannelColumns();
   std::vector<Channel> LoadChannelsSync(const std::string& room_id);
   std::vector<Message> LoadMessagesSync(const std::string& channel_id,
                                         int limit);
@@ -335,6 +356,9 @@ bool SQLiteMessageStore::Core::InitializeSync() {
     return false;
   }
   if (!EnsureMessageColumns()) {
+    return false;
+  }
+  if (!EnsureChannelColumns()) {
     return false;
   }
   initialized_ = true;
@@ -387,6 +411,43 @@ bool SQLiteMessageStore::Core::EnsureMessageColumns() {
   return true;
 }
 
+bool SQLiteMessageStore::Core::EnsureChannelColumns() {
+  sql::Statement statement(db_.GetUniqueStatement("PRAGMA table_info(channels)"));
+  if (!statement.is_valid()) {
+    LOG(ERROR) << "[velo.store] cannot inspect channels schema";
+    return false;
+  }
+  std::set<std::string> columns;
+  while (statement.Step()) {
+    columns.insert(statement.ColumnString(1));
+  }
+  const struct {
+    const char* name;
+    const char* definition;
+  } kColumns[] = {
+      {"unread_count", "INTEGER NOT NULL DEFAULT 0"},
+      {"mention_count", "INTEGER NOT NULL DEFAULT 0"},
+      {"last_read_seq", "INTEGER NOT NULL DEFAULT 0"},
+      {"last_message_preview", "TEXT NOT NULL DEFAULT ''"},
+      {"last_message_sender", "TEXT NOT NULL DEFAULT ''"},
+      {"last_message_at_ms", "INTEGER NOT NULL DEFAULT 0"},
+      {"last_message_seq", "INTEGER NOT NULL DEFAULT 0"},
+  };
+  for (const auto& column : kColumns) {
+    if (columns.contains(column.name)) {
+      continue;
+    }
+    const std::string sql =
+        std::string("ALTER TABLE channels ADD COLUMN ") + column.name + " " +
+        column.definition;
+    if (!db_.Execute(sql)) {
+      LOG(ERROR) << "[velo.store] add channels column failed: " << column.name;
+      return false;
+    }
+  }
+  return true;
+}
+
 void SQLiteMessageStore::Core::LoadChannels(const std::string& room_id,
                                             ChannelsCallback callback) {
   std::move(callback).Run(LoadChannelsSync(room_id));
@@ -418,6 +479,13 @@ std::vector<Channel> SQLiteMessageStore::Core::LoadChannelsSync(
     channel.permissions.can_share_screen = statement.ColumnInt(10) != 0;
     channel.permissions.can_manage = statement.ColumnInt(11) != 0;
     channel.created_at_ms = statement.ColumnInt64(12);
+    channel.unread_count = statement.ColumnInt(13);
+    channel.mention_count = statement.ColumnInt(14);
+    channel.last_read_seq = statement.ColumnInt64(15);
+    channel.last_message_preview = statement.ColumnString(16);
+    channel.last_message_sender_name = statement.ColumnString(17);
+    channel.last_message_at_ms = statement.ColumnInt64(18);
+    channel.last_message_seq = statement.ColumnInt64(19);
     channels.push_back(std::move(channel));
   }
   return channels;
@@ -459,6 +527,13 @@ void SQLiteMessageStore::Core::SaveChannels(
     insert.BindInt(10, channel.permissions.can_share_screen ? 1 : 0);
     insert.BindInt(11, channel.permissions.can_manage ? 1 : 0);
     insert.BindInt64(12, channel.created_at_ms);
+    insert.BindInt(13, channel.unread_count);
+    insert.BindInt(14, channel.mention_count);
+    insert.BindInt64(15, channel.last_read_seq);
+    insert.BindString(16, channel.last_message_preview);
+    insert.BindString(17, channel.last_message_sender_name);
+    insert.BindInt64(18, channel.last_message_at_ms);
+    insert.BindInt64(19, channel.last_message_seq);
     if (!insert.Run()) {
       LOG(ERROR) << "[velo.store] insert channel failed " << channel.id;
       continue;
@@ -482,7 +557,14 @@ void SQLiteMessageStore::Core::SaveChannels(
     update.BindInt(9, channel.permissions.can_share_screen ? 1 : 0);
     update.BindInt(10, channel.permissions.can_manage ? 1 : 0);
     update.BindInt64(11, channel.created_at_ms);
-    update.BindString(12, channel.id);
+    update.BindInt(12, channel.unread_count);
+    update.BindInt(13, channel.mention_count);
+    update.BindInt64(14, channel.last_read_seq);
+    update.BindString(15, channel.last_message_preview);
+    update.BindString(16, channel.last_message_sender_name);
+    update.BindInt64(17, channel.last_message_at_ms);
+    update.BindInt64(18, channel.last_message_seq);
+    update.BindString(19, channel.id);
     if (!update.Run()) {
       LOG(ERROR) << "[velo.store] update channel failed " << channel.id;
     }

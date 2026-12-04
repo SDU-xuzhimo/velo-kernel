@@ -5,6 +5,7 @@
 #ifndef VELO_FEATURES_MESSAGING_MESSAGE_CHANNEL_MANAGER_H_
 #define VELO_FEATURES_MESSAGING_MESSAGE_CHANNEL_MANAGER_H_
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <string>
@@ -63,6 +64,8 @@ class MessageChannelManager : public SignalingClient::Handler,
   void OpenJoinedChannel(const Channel& channel);
   void NotifyOpened(const Channel& channel);
   void NotifyClosed(const std::string& channel_id);
+  void HandleChannelActivity(const base::Value::Dict& data);
+  void SendChannelRead(const std::string& channel_id, int64_t last_read_seq);
 
   raw_ptr<SignalingClient> signaling_;
   raw_ptr<RoomManager> room_manager_;
@@ -70,6 +73,7 @@ class MessageChannelManager : public SignalingClient::Handler,
   raw_ptr<EventDispatcher> dispatcher_;
   raw_ptr<MessageStore> store_;
   std::map<std::string, std::unique_ptr<MessageChannel>> channels_;
+  std::map<std::string, int64_t> reported_read_seq_;
   std::string active_channel_id_;
   std::string opened_channel_id_;
 };

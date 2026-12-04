@@ -48,6 +48,7 @@ class MessageChannel : public SignalingClient::Handler {
                           const std::string& avatar_file_id);
 
   bool opened() const { return opened_; }
+  int64_t last_seq() const { return last_seq_; }
   const std::string& channel_id() const { return channel_id_; }
   const std::string& room_id() const { return room_id_; }
   const std::string& domain_id() const { return domain_id_; }

@@ -21,6 +21,7 @@ android_library("velo_java") {
   resources_package = "org.chromium.velo"
   sources = [
     "platform/android/ui/java/src/org/chromium/velo/VeloApplication.java",
+    "platform/android/ui/java/src/org/chromium/velo/MessageNotifier.java",
     "platform/android/ui/java/src/org/chromium/velo/crash/CrashReport.java",
     "platform/android/ui/java/src/org/chromium/velo/crash/CrashReporter.java",
     "platform/android/ui/java/src/org/chromium/velo/crash/CrashUploader.java",
@@ -244,6 +245,7 @@ android_resources("velo_resources") {
     "platform/android/res/drawable/ic_launcher_foreground.xml",
     "platform/android/res/drawable/ic_launcher_monochrome.xml",
     "platform/android/res/drawable/ic_lock.xml",
+    "platform/android/res/drawable/ic_notification.xml",
     "platform/android/res/drawable/ic_logo.xml",
     "platform/android/res/drawable/ic_logout.xml",
     "platform/android/res/drawable/ic_mic.xml",

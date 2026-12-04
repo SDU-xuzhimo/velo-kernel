@@ -5,6 +5,7 @@
 #ifndef VELO_FEATURES_ROOM_ROOM_MANAGER_H_
 #define VELO_FEATURES_ROOM_ROOM_MANAGER_H_
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -45,6 +46,19 @@ class RoomManager : public SignalingClient::Handler,
   void LeaveChannel(const std::string& channel_id);
   // 离线启动时恢复本地频道目录，不改变服务端状态。
   void RestoreChannels(std::vector<Channel> channels);
+
+  // 收到新消息时更新频道列表里的未读与最后消息快照。
+  void ApplyChannelActivity(const std::string& channel_id,
+                            const std::string& message_id,
+                            const std::string& sender_id,
+                            const std::string& sender_name,
+                            const std::string& kind,
+                            const std::string& preview,
+                            int64_t created_at_ms,
+                            int64_t server_seq,
+                            bool increment_unread);
+  // 已读位推进；只允许变大。
+  void ApplyChannelRead(const std::string& channel_id, int64_t last_read_seq);
 
   void AddObserver(Observer* observer);
   void RemoveObserver(Observer* observer);

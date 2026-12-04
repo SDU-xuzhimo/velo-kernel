@@ -50,6 +50,18 @@ struct Channel {
   bool joined = false;
   ChannelPermissions permissions;
   int64_t created_at_ms = 0;
+
+  // 公共文字频道的未读与最后消息快照，由服务端下发。
+  int unread_count = 0;
+  int mention_count = 0;
+  int64_t last_read_seq = 0;
+  std::string last_message_id;
+  int64_t last_message_seq = 0;
+  std::string last_message_sender_id;
+  std::string last_message_sender_name;
+  std::string last_message_kind;
+  std::string last_message_preview;
+  int64_t last_message_at_ms = 0;
 };
 
 base::Value::Dict ChannelToValue(const Channel& channel);

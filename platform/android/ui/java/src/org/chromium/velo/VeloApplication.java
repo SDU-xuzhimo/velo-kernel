@@ -4,11 +4,13 @@
 
 package org.chromium.velo;
 
+import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -51,6 +53,7 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
     private ConnectivityManager.NetworkCallback mNetworkCallback;
     private boolean mNetworkAvailable = true;
     private boolean mAuthDebugCommandExecuted;
+    private int mStartedActivities;
 
     private final CopyOnWriteArrayList<Runnable> mRuntimeReadyCallbacks =
             new CopyOnWriteArrayList<>();
@@ -92,9 +95,44 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
                         + " platform="
                         + DeviceInfo.getPlatform());
         initCommandLine();
+        MessageNotifier.initialize(this);
+        registerActivityLifecycleCallbacks(
+                new Application.ActivityLifecycleCallbacks() {
+                    @Override
+                    public void onActivityCreated(Activity activity, Bundle bundle) {}
+
+                    @Override
+                    public void onActivityStarted(Activity activity) {
+                        mStartedActivities++;
+                    }
+
+                    @Override
+                    public void onActivityResumed(Activity activity) {}
+
+                    @Override
+                    public void onActivityPaused(Activity activity) {}
+
+                    @Override
+                    public void onActivityStopped(Activity activity) {
+                        if (mStartedActivities > 0) {
+                            mStartedActivities--;
+                        }
+                    }
+
+                    @Override
+                    public void onActivitySaveInstanceState(Activity activity, Bundle bundle) {}
+
+                    @Override
+                    public void onActivityDestroyed(Activity activity) {}
+                });
         startNetworkMonitor();
         LibraryLoader.getInstance().ensureInitialized();
         startBrowserProcesses();
+    }
+
+    /** App 是否有可见 Activity；用于决定显示本地通知还是只更新未读 badge。 */
+    public boolean isAppForeground() {
+        return mStartedActivities > 0;
     }
 
     /** Must be called before the native library is loaded. */
@@ -262,6 +300,7 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
         } else if ("chat.channel.closed".equals(type)) {
             mLastOpenedChannelJson = "";
         }
+        MessageNotifier.onEvent(this, type, payload, isAppForeground());
         for (VeloRuntime.EventListener listener : mEventListeners) {
             listener.onEvent(type, payload);
         }

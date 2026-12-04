@@ -268,8 +268,24 @@ public class ChannelListFragment extends BaseFragment {
         View item = inflater.inflate(R.layout.item_text_channel, mTextContainer, false);
         TextView title = item.findViewById(R.id.text_channel_title);
         TextView subtitle = item.findViewById(R.id.text_channel_subtitle);
+        TextView badge = item.findViewById(R.id.text_channel_badge);
         title.setText(channel.name);
-        subtitle.setText("文字频道");
+        if (!channel.lastMessagePreview.isEmpty()) {
+            String sender = channel.lastMessageSender.isEmpty()
+                    ? "新消息"
+                    : channel.lastMessageSender;
+            subtitle.setText(sender + "：" + channel.lastMessagePreview);
+        } else {
+            subtitle.setText("文字频道");
+        }
+        if (channel.unreadCount > 0) {
+            badge.setVisibility(View.VISIBLE);
+            badge.setText(channel.unreadCount > 99
+                    ? "99+"
+                    : String.valueOf(channel.unreadCount));
+        } else {
+            badge.setVisibility(View.GONE);
+        }
         item.setOnClickListener(v -> openTextChannel(channel));
         return item;
     }
@@ -471,12 +487,25 @@ public class ChannelListFragment extends BaseFragment {
         final String name;
         final boolean voice;
         final int memberCount;
+        final int unreadCount;
+        final String lastMessagePreview;
+        final String lastMessageSender;
 
         Channel(JSONObject source) {
             id = source.optString("id", "");
             name = source.optString("name", id);
             voice = "voice".equals(source.optString("kind", "text"));
             memberCount = source.optInt("member_count", 0);
+            unreadCount = source.optInt("unread_count", 0);
+            JSONObject lastMessage = source.optJSONObject("last_message");
+            lastMessagePreview =
+                    lastMessage == null
+                            ? ""
+                            : lastMessage.optString("preview", "");
+            lastMessageSender =
+                    lastMessage == null
+                            ? ""
+                            : lastMessage.optString("sender_name", "");
         }
     }
 }
