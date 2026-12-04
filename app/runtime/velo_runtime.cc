@@ -118,6 +118,8 @@ void VeloRuntime::InitializeSignaling(
   signaling_router_->RegisterHandler("msg.history", message_channels_.get());
   signaling_router_->RegisterHandler("msg.deleted", message_channels_.get());
   signaling_router_->RegisterHandler("error", message_channels_.get());
+  signaling_router_->RegisterHandler("user.updated", message_channels_.get());
+  signaling_router_->RegisterHandler("users.profiles", message_channels_.get());
 
   signaling_client_->SetHandler(signaling_router_.get());
   signaling_client_->SetObserver(room_manager_.get());

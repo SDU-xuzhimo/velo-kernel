@@ -43,6 +43,9 @@ class MessageChannel : public SignalingClient::Handler {
   void SendAttachment(const Attachment& attachment);
   void SendMessage(const MessageDraft& draft);
   void Clear();
+  bool ApplySenderProfile(const std::string& sender_id,
+                          const std::string& display_name,
+                          const std::string& avatar_file_id);
 
   bool opened() const { return opened_; }
   const std::string& channel_id() const { return channel_id_; }
@@ -59,6 +62,7 @@ class MessageChannel : public SignalingClient::Handler {
   void FlushPending();
   bool SendStoredMessage(const Message& message);
   void RequestHistory();
+  void RequestSenderProfiles();
   void HandleAck(const base::Value::Dict& data);
   void HandleNew(const base::Value::Dict& data);
   void HandleHistory(const base::Value::Dict& data);

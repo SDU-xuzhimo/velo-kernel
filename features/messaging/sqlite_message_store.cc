@@ -284,6 +284,9 @@ class SQLiteMessageStore::Core
   void UpsertMessage(Message message);
   void DeleteMessage(const std::string& channel_id,
                      const std::string& message_id);
+  void UpdateSenderProfile(const std::string& sender_id,
+                           const std::string& display_name,
+                           const std::string& avatar_file_id);
   void ClearAll();
 
  private:
@@ -675,6 +678,27 @@ void SQLiteMessageStore::Core::DeleteMessage(const std::string& channel_id,
   statement.Run();
 }
 
+void SQLiteMessageStore::Core::UpdateSenderProfile(
+    const std::string& sender_id,
+    const std::string& display_name,
+    const std::string& avatar_file_id) {
+  if (sender_id.empty() || !InitializeSync()) {
+    return;
+  }
+  sql::Statement statement(db_.GetUniqueStatement(
+      "UPDATE messages SET sender_name = ?, sender_avatar_file_id = ? "
+      "WHERE sender_id = ?"));
+  if (!statement.is_valid()) {
+    LOG(ERROR) << "[velo.store] invalid update sender profile SQL: "
+               << db_.GetErrorMessage();
+    return;
+  }
+  statement.BindString(0, display_name);
+  statement.BindString(1, avatar_file_id);
+  statement.BindString(2, sender_id);
+  statement.Run();
+}
+
 void SQLiteMessageStore::Core::ClearAll() {
   if (!InitializeSync()) {
     return;
@@ -791,6 +815,21 @@ void SQLiteMessageStore::DeleteMessage(const std::string& channel_id,
             core->DeleteMessage(channel_id, message_id);
           },
           std::move(core), channel_id, message_id));
+}
+
+void SQLiteMessageStore::UpdateSenderProfile(
+    const std::string& sender_id,
+    const std::string& display_name,
+    const std::string& avatar_file_id) {
+  scoped_refptr<Core> core = core_;
+  task_runner_->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](scoped_refptr<Core> core, std::string sender_id,
+             std::string display_name, std::string avatar_file_id) {
+            core->UpdateSenderProfile(sender_id, display_name, avatar_file_id);
+          },
+          std::move(core), sender_id, display_name, avatar_file_id));
 }
 
 void SQLiteMessageStore::ClearAll() {

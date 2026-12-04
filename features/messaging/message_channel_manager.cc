@@ -127,6 +127,49 @@ MessageChannel* MessageChannelManager::GetChannel(
 void MessageChannelManager::OnSignalingMessage(
     const std::string& type,
     const base::Value::Dict& data) {
+  if (type == "user.updated" || type == "users.profiles") {
+    auto apply_user = [this](const base::Value::Dict& user) {
+      const std::string* id = user.FindString("id");
+      if (!id || id->empty()) {
+        return;
+      }
+      const std::string* display_name = user.FindString("display_name");
+      const std::string* username = user.FindString("username");
+      const std::string* avatar_file_id = user.FindString("avatar_file_id");
+      const std::string name =
+          display_name && !display_name->empty()
+              ? *display_name
+              : (username ? *username : std::string());
+      const std::string avatar =
+          avatar_file_id ? *avatar_file_id : std::string();
+      if (store_) {
+        store_->UpdateSenderProfile(*id, name, avatar);
+      }
+      for (auto& entry : channels_) {
+        entry.second->ApplySenderProfile(*id, name, avatar);
+      }
+      base::Value::Dict payload;
+      payload.Set("user_id", *id);
+      payload.Set("display_name", name);
+      payload.Set("avatar_file_id", avatar);
+      dispatcher_->Dispatch("chat.sender.updated", WriteJson(payload));
+    };
+
+    if (type == "user.updated") {
+      const base::Value::Dict* user = data.FindDict("user");
+      if (user) {
+        apply_user(*user);
+      }
+    } else if (const base::Value::List* users = data.FindList("users")) {
+      for (const base::Value& item : *users) {
+        if (const base::Value::Dict* user = item.GetIfDict()) {
+          apply_user(*user);
+        }
+      }
+    }
+    return;
+  }
+
   if (type == "error") {
     base::Value::Dict payload;
     const std::string* code = data.FindString("code");

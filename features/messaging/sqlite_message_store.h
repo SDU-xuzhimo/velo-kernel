@@ -36,6 +36,9 @@ class SQLiteMessageStore : public MessageStore {
   void UpsertMessage(Message message) override;
   void DeleteMessage(const std::string& channel_id,
                      const std::string& message_id) override;
+  void UpdateSenderProfile(const std::string& sender_id,
+                           const std::string& display_name,
+                           const std::string& avatar_file_id) override;
   void ClearAll() override;
 
  private:

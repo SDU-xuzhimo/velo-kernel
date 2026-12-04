@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <optional>
+#include <set>
 #include <utility>
 
 #include "base/functional/bind.h"
@@ -182,6 +183,7 @@ void MessageChannel::OnLocalMessagesLoaded(std::vector<Message> local,
   if (!messages_.empty()) {
     EmitHistoryLoaded(static_cast<int>(messages_.size()), false);
   }
+  RequestSenderProfiles();
   FlushPending();
   RequestHistory();
 }
@@ -200,6 +202,7 @@ void MessageChannel::SyncFromLastSeq() {
     Open();
     return;
   }
+  RequestSenderProfiles();
   FlushPending();
   RequestHistory();
 }
@@ -325,6 +328,29 @@ void MessageChannel::OnSignalingMessage(const std::string& type,
   }
 }
 
+bool MessageChannel::ApplySenderProfile(const std::string& sender_id,
+                                        const std::string& display_name,
+                                        const std::string& avatar_file_id) {
+  if (sender_id.empty()) {
+    return false;
+  }
+  bool changed = false;
+  for (Message& message : messages_) {
+    if (message.sender_id != sender_id) {
+      continue;
+    }
+    if (message.sender_name != display_name) {
+      message.sender_name = display_name;
+      changed = true;
+    }
+    if (message.sender_avatar_file_id != avatar_file_id) {
+      message.sender_avatar_file_id = avatar_file_id;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 void MessageChannel::DeleteMessage(const std::string& message_id) {
   if (message_id.empty()) {
     return;
@@ -370,6 +396,30 @@ void MessageChannel::RequestHistory() {
   data.Set("after_seq", static_cast<double>(last_seq_));
   data.Set("limit", 50);
   signaling_->SendMessage("msg.history", std::move(data));
+}
+
+void MessageChannel::RequestSenderProfiles() {
+  if (!signaling_ || messages_.empty()) {
+    return;
+  }
+  std::set<std::string> seen;
+  base::Value::List user_ids;
+  for (const Message& message : messages_) {
+    if (message.sender_id.empty() ||
+        !seen.insert(message.sender_id).second) {
+      continue;
+    }
+    user_ids.Append(message.sender_id);
+    if (user_ids.size() >= 200) {
+      break;
+    }
+  }
+  if (user_ids.empty()) {
+    return;
+  }
+  base::Value::Dict data;
+  data.Set("user_ids", std::move(user_ids));
+  signaling_->SendMessage("users.profiles", std::move(data));
 }
 
 void MessageChannel::HandleAck(const base::Value::Dict& data) {
@@ -471,8 +521,18 @@ void MessageChannel::HandleHistory(const base::Value::Dict& data) {
     if (!ParseMessage(*dict, &message) || message.channel_id != channel_id_) {
       continue;
     }
-    if (FindByServerSeq(message.server_seq) ||
-        (!message.id.empty() && FindByClientId(message.id))) {
+    Message* existing = FindByServerSeq(message.server_seq);
+    if (!existing && !message.id.empty()) {
+      existing = FindByClientId(message.id);
+    }
+    if (existing) {
+      *existing = std::move(message);
+      last_seq_ = std::max(last_seq_, existing->server_seq);
+      if (store_) {
+        store_->UpsertMessage(*existing);
+        store_->SetLastSeq(channel_id_, last_seq_);
+      }
+      EmitUpdated(*existing);
       continue;
     }
     messages_.push_back(message);

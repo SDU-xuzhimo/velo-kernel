@@ -253,6 +253,9 @@ public class TextChannelFragment extends BaseFragment {
             case "chat.message.deleted":
                 handleMessageDeleted(payload);
                 break;
+            case "chat.sender.updated":
+                handleSenderUpdated(payload);
+                break;
             case "chat.history.loaded":
                 if (matchesChannel(payload)) {
                     mLoading = false;
@@ -400,6 +403,38 @@ public class TextChannelFragment extends BaseFragment {
             renderMessages(false);
         } catch (JSONException e) {
             VeloLog.w(TAG, "[velo.ui] bad chat.message.deleted payload");
+        }
+    }
+
+    private void handleSenderUpdated(@Nullable String payload) {
+        if (payload == null) {
+            return;
+        }
+        try {
+            JSONObject json = new JSONObject(payload);
+            String userId = json.optString("user_id", "");
+            String displayName = json.optString("display_name", "");
+            String avatarFileId = json.optString("avatar_file_id", "");
+            if (userId.isEmpty()) {
+                return;
+            }
+            boolean changed = false;
+            for (Message message : mMessages) {
+                if (!userId.equals(message.senderId)) {
+                    continue;
+                }
+                if (!displayName.equals(message.senderName)
+                        || !avatarFileId.equals(message.senderAvatarFileId)) {
+                    message.senderName = displayName;
+                    message.senderAvatarFileId = avatarFileId;
+                    changed = true;
+                }
+            }
+            if (changed) {
+                renderMessages(false);
+            }
+        } catch (JSONException e) {
+            VeloLog.w(TAG, "[velo.ui] bad chat.sender.updated payload");
         }
     }
 
