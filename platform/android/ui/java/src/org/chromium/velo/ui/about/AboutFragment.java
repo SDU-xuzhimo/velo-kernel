@@ -43,11 +43,10 @@ import java.util.concurrent.Executors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
-/** 关于 SKTalk。静态信息、项目主页和诊断日志上传。 */
+/** 关于 SKTalk。静态信息、作者主页和诊断日志上传。 */
 public class AboutFragment extends BaseFragment {
     private static final String TAG = "Velo";
-    private static final String PROJECT_URL =
-            "https://github.com/SDU-xuzhimo/velo-kernel";
+    private static final String AUTHOR_URL = "https://orixie-blog.pages.dev/";
     private static final long DAY_MS = 24 * 60 * 60 * 1000L;
     private static final long MAX_LOG_FILE_BYTES = 2 * 1024 * 1024;
     private static final long MAX_LOG_TOTAL_BYTES = 8 * 1024 * 1024;
@@ -77,7 +76,7 @@ public class AboutFragment extends BaseFragment {
         root.findViewById(R.id.about_update_row)
                 .setOnClickListener(v -> toast("暂时由管理员分发"));
         root.findViewById(R.id.about_project_row)
-                .setOnClickListener(v -> openProjectPage());
+                .setOnClickListener(v -> openAuthorPage());
 
         TextView version = root.findViewById(R.id.about_version);
         version.setText(getString(R.string.about_version, VeloVersion.get()));
@@ -98,9 +97,9 @@ public class AboutFragment extends BaseFragment {
         super.onDestroy();
     }
 
-    private void openProjectPage() {
+    private void openAuthorPage() {
         try {
-            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(PROJECT_URL)));
+            startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(AUTHOR_URL)));
         } catch (ActivityNotFoundException e) {
             toast("没有可以打开链接的应用");
         }

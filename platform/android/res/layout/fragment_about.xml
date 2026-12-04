@@ -152,7 +152,7 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="项目主页"
+                            android:text="作者主页"
                             android:textColor="@color/sk_ink"
                             android:textSize="13sp" />
 
@@ -163,7 +163,7 @@
                             android:layout_marginTop="5dp"
                             android:ellipsize="middle"
                             android:maxLines="1"
-                            android:text="https://github.com/SDU-xuzhimo/velo-kernel"
+                            android:text="https://orixie-blog.pages.dev/"
                             android:textColor="@color/sk_primary"
                             android:textSize="9sp" />
                     </LinearLayout>
@@ -273,6 +273,15 @@
                 android:layout_marginTop="4dp"
                 android:gravity="center"
                 android:text="基于 Velo 内核 · Chromium 开源项目"
+                android:textColor="@color/sk_muted_light"
+                android:textSize="9sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:gravity="center"
+                android:text="Velo 期待大家的贡献"
                 android:textColor="@color/sk_muted_light"
                 android:textSize="9sp" />
         </LinearLayout>
