@@ -394,12 +394,14 @@ void MessageChannelManager::SendChannelRead(const std::string& channel_id,
   if (it != reported_read_seq_.end() && last_read_seq <= it->second) {
     return;
   }
-  reported_read_seq_[channel_id] = last_read_seq;
   base::Value::Dict data;
   data.Set("room_id", channel->room_id);
   data.Set("channel_id", channel_id);
   data.Set("last_read_seq", static_cast<double>(last_read_seq));
-  signaling_->SendMessage("channel.read", std::move(data));
+  if (!signaling_->SendMessage("channel.read", std::move(data))) {
+    return;
+  }
+  reported_read_seq_[channel_id] = last_read_seq;
 }
 
 void MessageChannelManager::NotifyOpened(const Channel& channel) {

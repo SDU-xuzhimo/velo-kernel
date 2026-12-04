@@ -27,6 +27,7 @@ import org.chromium.velo.ui.BaseFragment;
 import org.chromium.velo.ui.NewPageActivity;
 import org.chromium.velo.ui.SessionExitState;
 
+import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -51,6 +52,7 @@ public class HomeFragment extends BaseFragment {
     private ImageView mProfileIcon;
     private TextView mChannelsLabel;
     private TextView mProfileLabel;
+    private TextView mChannelsBadge;
 
     private void applyBottomNavInsets(View root) {
         View nav = root.findViewById(R.id.home_bottom_nav);
@@ -109,6 +111,7 @@ public class HomeFragment extends BaseFragment {
         mProfileIcon = root.findViewById(R.id.tab_profile_icon);
         mChannelsLabel = root.findViewById(R.id.tab_channels_label);
         mProfileLabel = root.findViewById(R.id.tab_profile_label);
+        mChannelsBadge = root.findViewById(R.id.tab_channels_badge);
 
         root.findViewById(R.id.tab_channels).setOnClickListener(v -> selectTab(TAB_CHANNELS));
         root.findViewById(R.id.tab_profile).setOnClickListener(v -> selectTab(TAB_PROFILE));
@@ -155,6 +158,7 @@ public class HomeFragment extends BaseFragment {
     public void onStart() {
         super.onStart();
         handleSignalingState(app().getLastSignalingStateJson());
+        updateChannelBadge(app().getLastRoomChannelsJson());
         if ("logged_out".equals(currentAuthState())) {
             scheduleRedirectToLogin();
         }
@@ -257,8 +261,42 @@ public class HomeFragment extends BaseFragment {
                     scheduleRedirectToLogin();
                 }
                 break;
+            case "room.channels":
+                updateChannelBadge(payload);
+                break;
             default:
                 break;
+        }
+    }
+
+    private void updateChannelBadge(@Nullable String payload) {
+        if (mChannelsBadge == null) {
+            return;
+        }
+        int unread = 0;
+        if (payload != null && !payload.isEmpty()) {
+            try {
+                JSONArray channels = new JSONObject(payload).optJSONArray("channels");
+                if (channels != null) {
+                    for (int i = 0; i < channels.length(); i++) {
+                        JSONObject channel = channels.optJSONObject(i);
+                        if (channel == null) {
+                            continue;
+                        }
+                        if ("text".equals(channel.optString("kind", "text"))) {
+                            unread += channel.optInt("unread_count", 0);
+                        }
+                    }
+                }
+            } catch (JSONException e) {
+                VeloLog.w(TAG, "[velo.ui] bad room.channels payload");
+            }
+        }
+        if (unread > 0) {
+            mChannelsBadge.setVisibility(View.VISIBLE);
+            mChannelsBadge.setText(unread > 99 ? "99+" : String.valueOf(unread));
+        } else {
+            mChannelsBadge.setVisibility(View.GONE);
         }
     }
 

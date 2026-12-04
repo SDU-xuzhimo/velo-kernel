@@ -201,6 +201,7 @@ android_resources("velo_resources") {
     "platform/android/res/drawable/bg_chip.xml",
     "platform/android/res/drawable/bg_chip_neutral.xml",
     "platform/android/res/drawable/bg_chip_voice.xml",
+    "platform/android/res/drawable/bg_unread_badge.xml",
     "platform/android/res/drawable/bg_danger_card.xml",
     "platform/android/res/drawable/bg_danger_icon.xml",
     "platform/android/res/drawable/bg_field.xml",
