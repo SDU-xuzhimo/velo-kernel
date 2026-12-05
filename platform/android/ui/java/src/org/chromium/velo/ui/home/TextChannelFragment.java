@@ -174,6 +174,21 @@ public class TextChannelFragment extends BaseFragment {
         mRootView = root;
         mEmojiPanel = root.findViewById(R.id.text_channel_emoji_panel);
 
+        // 用户触摸/拖动消息列表时收起键盘和表情面板，给翻消息留出完整高度。
+        mScroll.setOnTouchListener(
+                (v, event) -> {
+                    if (event.getAction() == MotionEvent.ACTION_DOWN) {
+                        dismissInputSurfaces();
+                    }
+                    return false;
+                });
+        mScroll.setOnScrollChangeListener(
+                (v, scrollX, scrollY, oldScrollX, oldScrollY) -> {
+                    if (scrollY != oldScrollY && v.isPressed()) {
+                        dismissInputSurfaces();
+                    }
+                });
+
         root.findViewById(R.id.text_channel_back)
                 .setOnClickListener(v -> requireActivity().finish());
         root.findViewById(R.id.text_channel_more).setOnClickListener(v -> showMoreMenu());
@@ -354,7 +369,6 @@ public class TextChannelFragment extends BaseFragment {
     private void toggleEmojiPanel() {
         if (mEmojiPanelVisible) {
             hideEmojiPanel();
-            showKeyboard();
         } else {
             showEmojiPanel();
         }
@@ -393,6 +407,17 @@ public class TextChannelFragment extends BaseFragment {
         if (mRootView != null) {
             ViewCompat.requestApplyInsets(mRootView);
         }
+    }
+
+    /** 用户开始浏览消息时收起输入法/表情面板，让消息区域占满屏幕。 */
+    private void dismissInputSurfaces() {
+        if (mEmojiPanelVisible) {
+            hideEmojiPanel();
+        }
+        if (mInput != null) {
+            mInput.clearFocus();
+        }
+        hideKeyboard();
     }
 
     private void hideKeyboard() {
@@ -1437,6 +1462,7 @@ public class TextChannelFragment extends BaseFragment {
         if (mLoadingOlder || !mHasOlder || TextUtils.isEmpty(mChannelId)) {
             return;
         }
+        dismissInputSurfaces();
         VeloRuntime runtime = runtime();
         if (runtime == null) {
             return;
