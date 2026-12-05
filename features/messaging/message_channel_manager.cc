@@ -7,6 +7,8 @@
 #include "velo/features/messaging/message_store.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <iterator>
 #include <optional>
 #include <utility>
 
@@ -15,6 +17,11 @@
 namespace velo {
 
 namespace {
+
+// 最多保留几个已打开的频道消息对象；active 频道不会被淘汰。
+constexpr size_t kMaxRetainedMessageChannels = 6;
+// 频道关闭后只保留最近 200 条消息，其余从内存释放。
+constexpr size_t kMaxInactiveMessages = 200;
 
 std::string WriteJson(const base::Value::Dict& dict) {
   std::optional<std::string> json = base::WriteJson(dict);
@@ -60,14 +67,18 @@ void MessageChannelManager::OpenChannel(const std::string& channel_id) {
     // 显式点击必须重新通知 UI；Activity 重建后管理器仍记得已打开，
     // 不能因为 opened_channel_id_ 相同就吞掉这次打开请求。
     MessageChannel* message_channel = EnsureChannel(*channel);
-    message_channel->Open();
+    TouchChannel(channel->id);
+    if (!message_channel->opened()) {
+      message_channel->Open();
+    } else if (channel->last_message_seq > message_channel->last_seq()) {
+      // 频道对象还在，但关闭期间可能漏了消息；重新打开时先补缺口。
+      message_channel->SyncFromLastSeq();
+    }
     message_channel->ReplayMessages();
     opened_channel_id_ = channel->id;
     NotifyOpened(*channel);
-    if (channel->last_message_seq > channel->last_read_seq) {
-      SendChannelRead(channel->id, channel->last_message_seq);
-      room_manager_->ApplyChannelRead(channel->id, channel->last_message_seq);
-    }
+    MaybeSendReadForActiveChannel();
+    EvictChannelsIfNeeded();
   } else {
     room_manager_->JoinChannel(channel_id);
   }
@@ -75,10 +86,16 @@ void MessageChannelManager::OpenChannel(const std::string& channel_id) {
 
 void MessageChannelManager::CloseActiveChannel() {
   if (!active_channel_id_.empty()) {
+    MessageChannel* channel = GetChannel(active_channel_id_);
+    if (channel) {
+      channel->TrimMessages(kMaxInactiveMessages);
+    }
+    TouchChannel(active_channel_id_);
     NotifyClosed(active_channel_id_);
   }
   active_channel_id_.clear();
   opened_channel_id_.clear();
+  EvictChannelsIfNeeded();
 }
 
 void MessageChannelManager::LoadOlderMessages(
@@ -125,6 +142,7 @@ void MessageChannelManager::ClearAll() {
   }
   channels_.clear();
   reported_read_seq_.clear();
+  lru_channels_.clear();
   if (!active_channel_id_.empty()) {
     NotifyClosed(active_channel_id_);
   }
@@ -219,11 +237,6 @@ void MessageChannelManager::OnSignalingMessage(
 
   if (type == "msg.new") {
     HandleChannelActivity(data);
-    const std::string* channel_id = data.FindString("channel_id");
-    std::optional<double> server_seq = data.FindDouble("server_seq");
-    if (channel_id && server_seq && *channel_id == active_channel_id_) {
-      SendChannelRead(*channel_id, static_cast<int64_t>(*server_seq));
-    }
   }
 
   const std::string* channel_id = data.FindString("channel_id");
@@ -234,7 +247,14 @@ void MessageChannelManager::OnSignalingMessage(
   if (!channel) {
     return;
   }
+  if (type == "msg.new" || type == "msg.history") {
+    TouchChannel(*channel_id);
+  }
   channel->OnSignalingMessage(type, data);
+  if ((type == "msg.new" || type == "msg.history") &&
+      *channel_id == active_channel_id_) {
+    MaybeSendReadForActiveChannel();
+  }
 }
 
 void MessageChannelManager::OnRoomJoined(const Room& room) {
@@ -297,6 +317,7 @@ void MessageChannelManager::OnChannelLeft(const Channel& channel) {
     it->second->Clear();
     channels_.erase(it);
   }
+  lru_channels_.remove(channel.id);
   if (channel.id == active_channel_id_) {
     NotifyClosed(channel.id);
     active_channel_id_.clear();
@@ -310,7 +331,9 @@ MessageChannel* MessageChannelManager::EnsureChannel(const Channel& channel) {
     if (it->second->room_id() != channel.room_id ||
         it->second->domain_id() != channel.domain_id) {
       channels_.erase(it);
+      lru_channels_.remove(channel.id);
     } else {
+      TouchChannel(channel.id);
       return it->second.get();
     }
   }
@@ -319,6 +342,7 @@ MessageChannel* MessageChannelManager::EnsureChannel(const Channel& channel) {
       std::make_unique<MessageChannel>(signaling_, session_, dispatcher_, store_,
                                        channel.id, channel.room_id,
                                        channel.domain_id));
+  TouchChannel(channel.id);
   return inserted.first->second.get();
 }
 
@@ -410,6 +434,55 @@ void MessageChannelManager::SendChannelRead(const std::string& channel_id,
     return;
   }
   reported_read_seq_[channel_id] = last_read_seq;
+}
+
+void MessageChannelManager::MaybeSendReadForActiveChannel() {
+  if (active_channel_id_.empty() || !room_manager_) {
+    return;
+  }
+  const Channel* channel = room_manager_->FindChannel(active_channel_id_);
+  MessageChannel* message_channel = GetChannel(active_channel_id_);
+  if (!channel || !message_channel || channel->kind != ChannelKind::kText) {
+    return;
+  }
+  if (channel->last_message_seq <= channel->last_read_seq ||
+      message_channel->last_seq() < channel->last_message_seq) {
+    return;
+  }
+  SendChannelRead(channel->id, channel->last_message_seq);
+  room_manager_->ApplyChannelRead(channel->id, channel->last_message_seq);
+}
+
+void MessageChannelManager::TouchChannel(const std::string& channel_id) {
+  if (channel_id.empty()) {
+    return;
+  }
+  lru_channels_.remove(channel_id);
+  lru_channels_.push_front(channel_id);
+}
+
+void MessageChannelManager::EvictChannelsIfNeeded() {
+  while (channels_.size() > kMaxRetainedMessageChannels) {
+    bool removed = false;
+    for (auto it = lru_channels_.rbegin(); it != lru_channels_.rend(); ++it) {
+      if (*it == active_channel_id_) {
+        continue;
+      }
+      const auto channel = channels_.find(*it);
+      if (channel == channels_.end()) {
+        lru_channels_.erase(std::next(it).base());
+        removed = true;
+        break;
+      }
+      channels_.erase(channel);
+      lru_channels_.erase(std::next(it).base());
+      removed = true;
+      break;
+    }
+    if (!removed) {
+      break;
+    }
+  }
 }
 
 void MessageChannelManager::NotifyOpened(const Channel& channel) {

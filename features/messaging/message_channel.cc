@@ -370,6 +370,31 @@ bool MessageChannel::ApplySenderProfile(const std::string& sender_id,
   return changed;
 }
 
+void MessageChannel::TrimMessages(size_t max_messages) {
+  if (messages_.size() <= max_messages) {
+    return;
+  }
+  std::vector<Message> kept;
+  kept.reserve(std::min(messages_.size(), max_messages + 8));
+  size_t server_messages = 0;
+  for (auto it = messages_.rbegin(); it != messages_.rend(); ++it) {
+    if (it->server_seq <= 0) {
+      // pending 消息必须保留，重连后还要重发。
+      kept.push_back(std::move(*it));
+      continue;
+    }
+    if (server_messages < max_messages) {
+      kept.push_back(std::move(*it));
+      ++server_messages;
+    }
+  }
+  std::reverse(kept.begin(), kept.end());
+  messages_ = std::move(kept);
+  SortMessages();
+  UpdateOldestSeq();
+  has_more_older_ = true;
+}
+
 void MessageChannel::DeleteMessage(const std::string& message_id) {
   if (message_id.empty()) {
     return;

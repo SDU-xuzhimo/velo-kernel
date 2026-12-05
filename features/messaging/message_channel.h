@@ -5,6 +5,7 @@
 #ifndef VELO_FEATURES_MESSAGING_MESSAGE_CHANNEL_H_
 #define VELO_FEATURES_MESSAGING_MESSAGE_CHANNEL_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -39,6 +40,8 @@ class MessageChannel : public SignalingClient::Handler {
   void ReplayMessages();
   void SyncFromLastSeq();
   void LoadOlderHistory();
+  // 仅保留最近的若干条消息，用于离开频道后释放内存。
+  void TrimMessages(size_t max_messages);
   void DeleteMessage(const std::string& message_id);
   void SendText(const std::string& body);
   void SendAttachment(const Attachment& attachment);
