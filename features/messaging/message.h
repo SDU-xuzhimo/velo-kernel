@@ -44,6 +44,8 @@ struct Attachment {
   std::string thumbnail_url;
   std::string download_url;
   std::string sha256;
+  // 图片表情 / 收藏表情：不按普通文件展示名称和大小。
+  bool sticker = false;
 };
 
 struct MessageDraft {

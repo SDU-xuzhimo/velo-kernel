@@ -4,6 +4,7 @@
 
 package org.chromium.velo.ui.home;
 
+import android.app.AlertDialog;
 import android.content.ContentResolver;
 import android.content.Context;
 import android.content.Intent;
@@ -13,8 +14,11 @@ import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.ImageDecoder;
 import android.graphics.Insets;
 import android.graphics.Typeface;
+import android.graphics.drawable.AnimatedImageDrawable;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -32,6 +36,7 @@ import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
@@ -83,6 +88,21 @@ public class TextChannelFragment extends BaseFragment {
 
     private static final int MAX_BUBBLE_WIDTH_DP = 252;
     private static final int ATTACHMENT_CARD_WIDTH_DP = 236;
+    private static final String[] YELLOW_FACE_EMOJIS = {
+        "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣",
+        "😊", "😇", "🙂", "🙃", "😉", "😌", "😍", "🥰",
+        "😘", "😋", "😛", "😝", "😜", "🤪", "🤨", "🧐",
+        "🤓", "😎", "🥳", "😏", "😒", "😞", "😔", "😟",
+        "😕", "🙁", "☹️", "😣", "😖", "😫", "😩", "🥺",
+        "😢", "😭", "😤", "😠", "😡", "🤬", "🤯", "😳",
+        "🥵", "🥶", "😱", "😨", "😰", "😥", "😓", "🤗",
+        "🤔", "🤭", "🤫", "🤥", "😶", "😐", "😑", "😬",
+        "🙄", "😯", "😦", "😧", "😮", "😲", "🥱", "😴",
+        "🤤", "😪", "😵", "🤐", "🥴", "🤢", "🤮", "🤧",
+        "😷", "🤒", "🤕", "🤑", "🤠", "😈", "👿", "🤡",
+        "💩", "👻", "💀", "👽", "👾", "🤖", "🎃", "😺",
+        "😸", "😹", "😻", "😼", "😽", "🙀", "😿", "😾",
+    };
     private static final String LOCAL_ATTACHMENT_PREFS = "velo_local_attachments";
 
     private final List<Message> mMessages = new ArrayList<>();
@@ -161,7 +181,7 @@ public class TextChannelFragment extends BaseFragment {
                 .setOnClickListener(v -> requireActivity().finish());
         root.findViewById(R.id.text_channel_more).setOnClickListener(v -> showMoreMenu());
         root.findViewById(R.id.text_channel_emoji)
-                .setOnClickListener(v -> toast("表情功能即将上线"));
+                .setOnClickListener(v -> showEmojiPicker());
         mAttach.setOnClickListener(v -> showAttachMenu());
         mSend.setOnClickListener(v -> sendMessage());
 
@@ -512,6 +532,7 @@ public class TextChannelFragment extends BaseFragment {
         attachment.name = json.optString("name", "");
         attachment.mime = json.optString("mime", "");
         attachment.sizeBytes = (long) json.optDouble("size", 0);
+        attachment.sticker = json.optBoolean("sticker", false);
         return attachment;
     }
 
@@ -581,20 +602,17 @@ public class TextChannelFragment extends BaseFragment {
         row.setGravity(mine ? Gravity.END : Gravity.START);
         row.setPadding(0, dp(5), 0, dp(5));
 
-        if (!mine) {
-            row.addView(buildAvatar(message));
-        }
-
         LinearLayout column = new LinearLayout(requireContext());
         column.setOrientation(LinearLayout.VERTICAL);
         column.setGravity(mine ? Gravity.END : Gravity.START);
 
-        if (!mine && !message.senderName.isEmpty()) {
+        if (!message.senderName.isEmpty()) {
             TextView name = new TextView(requireContext());
             name.setText(message.senderName);
             name.setTextColor(requireContext().getColor(R.color.sk_muted));
             name.setTextSize(10);
             name.setTypeface(null, Typeface.BOLD);
+            name.setGravity(mine ? Gravity.END : Gravity.START);
             name.setPadding(dp(4), 0, dp(4), dp(3));
             column.addView(name);
         }
@@ -603,7 +621,11 @@ public class TextChannelFragment extends BaseFragment {
             column.addView(buildTextBubble(message, mine));
         }
         for (Attachment attachment : message.attachments) {
-            column.addView(buildAttachmentCard(attachment));
+            if (attachment.sticker) {
+                column.addView(buildStickerView(attachment));
+            } else {
+                column.addView(buildAttachmentCard(attachment));
+            }
         }
 
         LinearLayout meta = new LinearLayout(requireContext());
@@ -633,18 +655,28 @@ public class TextChannelFragment extends BaseFragment {
             meta.addView(status);
         }
         column.addView(meta);
-        row.addView(column);
+        if (mine) {
+            row.addView(column);
+            row.addView(buildAvatar(message, /* mine= */ true));
+        } else {
+            row.addView(buildAvatar(message, /* mine= */ false));
+            row.addView(column);
+        }
         return row;
     }
 
-    private View buildAvatar(Message message) {
+    private View buildAvatar(Message message, boolean mine) {
         TextView avatar = new TextView(requireContext());
         int size = dp(32);
         LinearLayout.LayoutParams params =
                 new LinearLayout.LayoutParams(size, size);
         params.gravity = Gravity.TOP;
         params.topMargin = dp(2);
-        params.rightMargin = dp(8);
+        if (mine) {
+            params.leftMargin = dp(8);
+        } else {
+            params.rightMargin = dp(8);
+        }
         avatar.setLayoutParams(params);
         avatar.setGravity(Gravity.CENTER);
         avatar.setText(initialOf(message.senderName, message.senderId));
@@ -749,6 +781,24 @@ public class TextChannelFragment extends BaseFragment {
         drawable.setCircular(true);
         view.setText("");
         view.setBackground(drawable);
+    }
+
+    private View buildStickerView(Attachment attachment) {
+        ImageView image = new ImageView(requireContext());
+        int size = dp(120);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(size, size);
+        params.topMargin = dp(4);
+        params.bottomMargin = dp(2);
+        image.setLayoutParams(params);
+        image.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        image.setContentDescription("表情");
+        bindImage(image, attachment);
+        image.setOnLongClickListener(
+                v -> {
+                    showFavoriteDialog(attachment);
+                    return true;
+                });
+        return image;
     }
 
     private View buildTextBubble(Message message, boolean mine) {
@@ -868,6 +918,13 @@ public class TextChannelFragment extends BaseFragment {
         }
 
         card.setOnClickListener(v -> downloadAttachment(attachment, /* openAfter= */ true));
+        if ("image".equals(attachment.kind)) {
+            card.setOnLongClickListener(
+                    v -> {
+                        showFavoriteDialog(attachment);
+                        return true;
+                    });
+        }
         return card;
     }
 
@@ -897,12 +954,137 @@ public class TextChannelFragment extends BaseFragment {
     }
 
     private void bindImage(ImageView image, Attachment attachment) {
+        boolean animated = isAnimatedImage(attachment);
         String localUri = localUriFor(attachment.fileId);
         if (localUri != null) {
-            loadImageFromUri(image, attachment, Uri.parse(localUri));
+            if (animated) {
+                loadAnimatedFromUri(image, Uri.parse(localUri));
+            } else {
+                loadImageFromUri(image, attachment, Uri.parse(localUri));
+            }
             return;
         }
-        bindThumbnail(image, attachment);
+        if (animated) {
+            bindAnimatedImage(image, attachment);
+        } else {
+            bindThumbnail(image, attachment);
+        }
+    }
+
+    private static boolean isAnimatedImage(Attachment attachment) {
+        if (!"image".equals(attachment.kind)) {
+            return false;
+        }
+        String mime = attachment.mime == null ? "" : attachment.mime.toLowerCase(Locale.ROOT);
+        String name = attachment.name == null ? "" : attachment.name.toLowerCase(Locale.ROOT);
+        return mime.equals("image/gif") || name.endsWith(".gif");
+    }
+
+    private void bindAnimatedImage(ImageView image, Attachment attachment) {
+        String key = attachment.fileId + ":original";
+        mThumbViews.computeIfAbsent(key, unused -> new ArrayList<>()).add(image);
+        String path = mThumbPaths.get(key);
+        if (path != null) {
+            loadAnimatedImage(image, path);
+        } else {
+            requestAnimatedImage(attachment.fileId, key);
+        }
+    }
+
+    private void requestAnimatedImage(String fileId, String key) {
+        if (TextUtils.isEmpty(fileId) || mThumbRequested.contains(key)) {
+            return;
+        }
+        VeloRuntime runtime = runtime();
+        if (runtime == null) {
+            return;
+        }
+        mThumbRequested.add(key);
+        long downloadId = runtime.startCachedDownload(fileId, "original");
+        mDownloads.put(
+                downloadId,
+                new DownloadTask(
+                        fileId, null, DownloadPurpose.THUMBNAIL, key, /* animated= */ true));
+    }
+
+    private void loadAnimatedFromUri(ImageView image, Uri uri) {
+        ContentResolver resolver = requireContext().getContentResolver();
+        mImageExecutor.execute(
+                () -> {
+                    Drawable drawable = decodeAnimated(resolver, uri);
+                    if (drawable == null) {
+                        Bitmap bitmap = decodeSampled(resolver, uri, 480);
+                        if (bitmap != null) {
+                            mMainHandler.post(
+                                    () -> {
+                                        if (image.getParent() != null) {
+                                            image.setImageBitmap(bitmap);
+                                        }
+                                    });
+                        }
+                        return;
+                    }
+                    mMainHandler.post(
+                            () -> {
+                                if (image.getParent() != null) {
+                                    image.setImageDrawable(startAnimated(drawable));
+                                }
+                            });
+                });
+    }
+
+    private void loadAnimatedImage(ImageView image, String path) {
+        mImageExecutor.execute(
+                () -> {
+                    Drawable drawable = decodeAnimated(path);
+                    if (drawable == null) {
+                        Bitmap bitmap = decodeSampled(path, 480);
+                        if (bitmap != null) {
+                            mMainHandler.post(
+                                    () -> {
+                                        if (image.getParent() != null) {
+                                            image.setImageBitmap(bitmap);
+                                        }
+                                    });
+                        }
+                        return;
+                    }
+                    mMainHandler.post(
+                            () -> {
+                                if (image.getParent() != null) {
+                                    image.setImageDrawable(startAnimated(drawable));
+                                }
+                            });
+                });
+    }
+
+    @Nullable
+    private static Drawable decodeAnimated(String path) {
+        try {
+            ImageDecoder.Source source = ImageDecoder.createSource(new File(path));
+            return ImageDecoder.decodeDrawable(source);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @Nullable
+    private static Drawable decodeAnimated(ContentResolver resolver, Uri uri) {
+        try {
+            ImageDecoder.Source source = ImageDecoder.createSource(resolver, uri);
+            return ImageDecoder.decodeDrawable(source);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static Drawable startAnimated(Drawable drawable) {
+        if (drawable instanceof AnimatedImageDrawable) {
+            AnimatedImageDrawable animated = (AnimatedImageDrawable) drawable;
+            animated.setRepeatCount(AnimatedImageDrawable.REPEAT_INFINITE);
+            animated.start();
+        }
+        return drawable;
     }
 
     private void loadImageFromUri(ImageView image, Attachment attachment, Uri uri) {
@@ -1031,6 +1213,161 @@ public class TextChannelFragment extends BaseFragment {
                         new String[] {"刷新消息"},
                         (dialog, which) -> openChannel())
                 .setNegativeButton("关闭", null)
+                .show();
+    }
+
+    private void showEmojiPicker() {
+        Context context = requireContext();
+        AlertDialog dialog =
+                new AlertDialog.Builder(context)
+                        .setTitle("表情")
+                        .setNegativeButton("关闭", null)
+                        .create();
+
+        LinearLayout content = new LinearLayout(context);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(12), dp(4), dp(12), dp(4));
+
+        TextView emojiTitle = new TextView(context);
+        emojiTitle.setText("黄豆表情");
+        emojiTitle.setTextColor(context.getColor(R.color.sk_muted));
+        emojiTitle.setTextSize(11);
+        emojiTitle.setTypeface(null, Typeface.BOLD);
+        emojiTitle.setPadding(dp(4), dp(8), dp(4), dp(4));
+        content.addView(emojiTitle);
+
+        GridLayout emojiGrid = new GridLayout(context);
+        emojiGrid.setColumnCount(8);
+        for (String emoji : YELLOW_FACE_EMOJIS) {
+            TextView item = new TextView(context);
+            item.setText(emoji);
+            item.setTextSize(24);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(2), dp(2), dp(2), dp(2));
+            item.setOnClickListener(v -> insertEmoji(emoji));
+            GridLayout.LayoutParams params = new GridLayout.LayoutParams();
+            params.width = 0;
+            params.height = dp(42);
+            params.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
+            params.setMargins(dp(1), dp(1), dp(1), dp(1));
+            emojiGrid.addView(item, params);
+        }
+        content.addView(emojiGrid);
+
+        TextView favoriteTitle = new TextView(context);
+        favoriteTitle.setText("收藏表情");
+        favoriteTitle.setTextColor(context.getColor(R.color.sk_muted));
+        favoriteTitle.setTextSize(11);
+        favoriteTitle.setTypeface(null, Typeface.BOLD);
+        favoriteTitle.setPadding(dp(4), dp(16), dp(4), dp(6));
+        content.addView(favoriteTitle);
+
+        List<StickerStore.Sticker> favorites = StickerStore.load(context);
+        if (favorites.isEmpty()) {
+            TextView hint = new TextView(context);
+            hint.setText("在频道图片上长按，即可收藏为表情");
+            hint.setTextColor(context.getColor(R.color.sk_muted));
+            hint.setTextSize(11);
+            hint.setPadding(dp(4), dp(4), dp(4), dp(12));
+            content.addView(hint);
+        } else {
+            GridLayout favoriteGrid = new GridLayout(context);
+            favoriteGrid.setColumnCount(5);
+            for (StickerStore.Sticker sticker : favorites) {
+                ImageView image = new ImageView(context);
+                int size = dp(58);
+                GridLayout.LayoutParams params = new GridLayout.LayoutParams();
+                params.width = size;
+                params.height = size;
+                params.setMargins(dp(3), dp(3), dp(3), dp(3));
+                image.setLayoutParams(params);
+                image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                image.setBackgroundResource(R.drawable.bg_image_placeholder);
+                Attachment attachment = new Attachment();
+                attachment.fileId = sticker.fileId;
+                attachment.kind = "image";
+                attachment.name = sticker.name;
+                attachment.mime = sticker.mime;
+                attachment.sizeBytes = sticker.sizeBytes;
+                attachment.sticker = true;
+                bindImage(image, attachment);
+                image.setOnClickListener(
+                        v -> {
+                            sendSticker(sticker);
+                            dialog.dismiss();
+                        });
+                image.setOnLongClickListener(
+                        v -> {
+                            StickerStore.remove(context, sticker.fileId);
+                            toast("已取消收藏");
+                            dialog.dismiss();
+                            showEmojiPicker();
+                            return true;
+                        });
+                favoriteGrid.addView(image, params);
+            }
+            content.addView(favoriteGrid);
+        }
+
+        ScrollView scroll = new ScrollView(context);
+        scroll.addView(content);
+        dialog.setView(scroll);
+        dialog.show();
+    }
+
+    private void insertEmoji(String emoji) {
+        if (mInput == null) {
+            return;
+        }
+        int start = Math.max(mInput.getSelectionStart(), 0);
+        int end = Math.max(mInput.getSelectionEnd(), start);
+        mInput.getText().replace(start, end, emoji);
+        mInput.requestFocus();
+        updateSendState();
+    }
+
+    private void sendSticker(StickerStore.Sticker sticker) {
+        VeloRuntime runtime = runtime();
+        if (runtime == null) {
+            toast("正在启动，请稍候");
+            return;
+        }
+        runtime.sendChatAttachment(
+                sticker.fileId,
+                "image",
+                sticker.name,
+                sticker.mime,
+                sticker.sizeBytes,
+                /* sticker= */ true);
+        scrollToBottom();
+    }
+
+    private void showFavoriteDialog(Attachment attachment) {
+        if (attachment == null || !"image".equals(attachment.kind)) {
+            return;
+        }
+        Context context = requireContext();
+        boolean saved = StickerStore.contains(context, attachment.fileId);
+        String action = saved ? "取消收藏" : "收藏为表情";
+        new AlertDialog.Builder(context)
+                .setTitle("表情")
+                .setItems(
+                        new String[] {action},
+                        (dialog, which) -> {
+                            if (saved) {
+                                StickerStore.remove(context, attachment.fileId);
+                                toast("已取消收藏");
+                                return;
+                            }
+                            StickerStore.Sticker sticker = new StickerStore.Sticker();
+                            sticker.fileId = attachment.fileId;
+                            sticker.name = attachment.name;
+                            sticker.mime = attachment.mime;
+                            sticker.sizeBytes = attachment.sizeBytes;
+                            StickerStore.add(context, sticker);
+                            toast("已收藏为表情");
+                        })
+                .setNegativeButton("取消", null)
                 .show();
     }
 
@@ -1264,11 +1601,16 @@ public class TextChannelFragment extends BaseFragment {
                 mAvatarPaths.put(task.fileId, path);
                 loadAvatarBitmap(task.fileId, path);
             } else if (task.purpose == DownloadPurpose.THUMBNAIL) {
-                mThumbPaths.put(task.fileId, path);
-                List<ImageView> views = mThumbViews.get(task.fileId);
+                String key = TextUtils.isEmpty(task.imageKey) ? task.fileId : task.imageKey;
+                mThumbPaths.put(key, path);
+                List<ImageView> views = mThumbViews.get(key);
                 if (views != null) {
                     for (ImageView view : views) {
-                        loadThumbnail(view, path);
+                        if (task.animated) {
+                            loadAnimatedImage(view, path);
+                        } else {
+                            loadThumbnail(view, path);
+                        }
                     }
                 }
             } else {
@@ -1666,6 +2008,7 @@ public class TextChannelFragment extends BaseFragment {
         String name = "";
         String mime = "";
         long sizeBytes;
+        boolean sticker;
     }
 
     private static final class PendingUpload {
@@ -1687,11 +2030,24 @@ public class TextChannelFragment extends BaseFragment {
         final String fileId;
         final Attachment attachment;
         final DownloadPurpose purpose;
+        final String imageKey;
+        final boolean animated;
 
         DownloadTask(String fileId, Attachment attachment, DownloadPurpose purpose) {
+            this(fileId, attachment, purpose, fileId, false);
+        }
+
+        DownloadTask(
+                String fileId,
+                Attachment attachment,
+                DownloadPurpose purpose,
+                String imageKey,
+                boolean animated) {
             this.fileId = fileId;
             this.attachment = attachment;
             this.purpose = purpose;
+            this.imageKey = imageKey;
+            this.animated = animated;
         }
     }
 }

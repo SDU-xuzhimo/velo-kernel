@@ -365,7 +365,8 @@ void VeloRuntime::SendChatAttachment(const std::string& file_id,
                                      const std::string& kind,
                                      const std::string& name,
                                      const std::string& mime,
-                                     int64_t size_bytes) {
+                                     int64_t size_bytes,
+                                     bool sticker) {
   if (!message_channels_ || file_id.empty()) {
     return;
   }
@@ -375,6 +376,7 @@ void VeloRuntime::SendChatAttachment(const std::string& file_id,
   attachment.name = name;
   attachment.mime = mime;
   attachment.size_bytes = size_bytes;
+  attachment.sticker = sticker;
   message_channels_->SendAttachment(attachment);
 }
 

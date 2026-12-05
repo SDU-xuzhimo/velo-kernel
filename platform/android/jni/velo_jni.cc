@@ -463,14 +463,15 @@ static void JNI_VeloRuntime_SendChatAttachment(
     const JavaRef<jstring>& kind,
     const JavaRef<jstring>& name,
     const JavaRef<jstring>& mime,
-    jlong size_bytes) {
+    jlong size_bytes,
+    jboolean sticker) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_SendChatAttachment");
   FromHandle(handle)->runtime()->SendChatAttachment(
       ConvertJavaStringToUTF8(env, file_id),
       ConvertJavaStringToUTF8(env, kind),
       ConvertJavaStringToUTF8(env, name),
       ConvertJavaStringToUTF8(env, mime),
-      static_cast<int64_t>(size_bytes));
+      static_cast<int64_t>(size_bytes), sticker == JNI_TRUE);
 }
 
 static void JNI_VeloRuntime_UpdateProfile(JNIEnv* env,

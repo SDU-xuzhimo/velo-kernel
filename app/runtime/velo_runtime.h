@@ -86,7 +86,8 @@ class VeloRuntime : public SessionManager::Observer {
                           const std::string& kind,
                           const std::string& name,
                           const std::string& mime,
-                          int64_t size_bytes);
+                          int64_t size_bytes,
+                          bool sticker);
   void DeleteMessage(const std::string& message_id);
   void UpdateProfile(const std::string& display_name,
                      const std::string& avatar_file_id);

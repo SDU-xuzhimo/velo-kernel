@@ -531,6 +531,17 @@ public class VeloRuntime {
     /** 发送已上传文件作为聊天附件。 */
     public void sendChatAttachment(
             String fileId, String kind, String name, String mime, long sizeBytes) {
+        sendChatAttachment(fileId, kind, name, mime, sizeBytes, false);
+    }
+
+    /** 发送已上传文件作为聊天附件；sticker=true 时按图片表情渲染。 */
+    public void sendChatAttachment(
+            String fileId,
+            String kind,
+            String name,
+            String mime,
+            long sizeBytes,
+            boolean sticker) {
         VeloRuntimeJni.get()
                 .sendChatAttachment(
                         mNativeVeloRuntime,
@@ -538,7 +549,8 @@ public class VeloRuntime {
                         kind == null ? "file" : kind,
                         name == null ? "" : name,
                         mime == null ? "" : mime,
-                        sizeBytes);
+                        sizeBytes,
+                        sticker);
     }
 
     /** 当前登录态，如 logged_out / restoring / logged_in。 */
@@ -649,7 +661,8 @@ public class VeloRuntime {
                 String kind,
                 String name,
                 String mime,
-                long sizeBytes);
+                long sizeBytes,
+                boolean sticker);
 
         void deleteMessage(long handle, String messageId);
 

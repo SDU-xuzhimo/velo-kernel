@@ -46,6 +46,7 @@ android_library("velo_java") {
     "platform/android/ui/java/src/org/chromium/velo/ui/home/AvatarCache.java",
     "platform/android/ui/java/src/org/chromium/velo/ui/home/HomeFragment.java",
     "platform/android/ui/java/src/org/chromium/velo/ui/home/ProfileFragment.java",
+    "platform/android/ui/java/src/org/chromium/velo/ui/home/StickerStore.java",
     "platform/android/ui/java/src/org/chromium/velo/ui/home/TextChannelFragment.java",
     "platform/android/ui/java/src/org/chromium/velo/ui/login/LoginFragment.java",
     "platform/android/ui/java/src/org/chromium/velo/ui/profile/ProfileEditFragment.java",

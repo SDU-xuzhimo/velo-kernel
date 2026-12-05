@@ -53,6 +53,7 @@ base::Value::Dict AttachmentToDict(const Attachment& attachment) {
   dict.Set("thumbnail_url", attachment.thumbnail_url);
   dict.Set("download_url", attachment.download_url);
   dict.Set("sha256", attachment.sha256);
+  dict.Set("sticker", attachment.sticker);
   return dict;
 }
 
@@ -92,6 +93,7 @@ bool ParseAttachment(const base::Value::Dict& dict, Attachment* attachment) {
   if (const std::string* sha256 = dict.FindString("sha256")) {
     attachment->sha256 = *sha256;
   }
+  attachment->sticker = dict.FindBool("sticker").value_or(false);
   return true;
 }
 
