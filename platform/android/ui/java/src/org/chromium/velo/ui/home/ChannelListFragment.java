@@ -7,6 +7,7 @@ package org.chromium.velo.ui.home;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.text.Editable;
@@ -45,6 +46,7 @@ import java.util.Locale;
 /** 频道列表。数据来自 Runtime 的 room.state / room.channels 事件。 */
 public class ChannelListFragment extends BaseFragment {
     private static final String TAG = "Velo";
+    private static final long OPEN_CHANNEL_DEBOUNCE_MS = 600;
 
     private final List<Channel> mChannels = new ArrayList<>();
 
@@ -59,6 +61,7 @@ public class ChannelListFragment extends BaseFragment {
     private String mFilter = "";
     private String mAvatarFileId = "";
     private String mLoadedAvatarFileId = "";
+    private long mLastOpenChannelAt;
 
     @Override
     protected int getLayoutId() {
@@ -118,6 +121,8 @@ public class ChannelListFragment extends BaseFragment {
     @Override
     public void onStart() {
         super.onStart();
+        // 从频道页返回后允许立即再次进入，避免防抖误伤正常操作。
+        mLastOpenChannelAt = 0;
         applyUser(app().getLastAuthUserJson());
         applyRoomState(app().getLastRoomStateJson());
         applyChannelsPayload(app().getLastRoomChannelsJson());
@@ -412,6 +417,11 @@ public class ChannelListFragment extends BaseFragment {
     }
 
     private void openTextChannel(Channel channel) {
+        long now = SystemClock.elapsedRealtime();
+        if (now - mLastOpenChannelAt < OPEN_CHANNEL_DEBOUNCE_MS) {
+            return;
+        }
+        mLastOpenChannelAt = now;
         Bundle args = new Bundle();
         args.putString(TextChannelFragment.ARG_CHANNEL_ID, channel.id);
         args.putString(TextChannelFragment.ARG_CHANNEL_NAME, channel.name);

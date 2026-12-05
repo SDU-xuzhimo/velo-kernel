@@ -76,7 +76,7 @@ class VeloRuntime : public SessionManager::Observer {
 
   // 打开文字频道（服务端 join 后由 chat.channel.opened 通知 UI）。
   void OpenChannel(const std::string& channel_id);
-  void CloseChannel();
+  void CloseChannel(const std::string& channel_id);
   void LoadOlderMessages(const std::string& channel_id);
   void CreateChannel(const std::string& name, const std::string& kind);
 

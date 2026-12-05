@@ -322,9 +322,13 @@ static void JNI_VeloRuntime_OpenChannel(JNIEnv* env,
       ConvertJavaStringToUTF8(env, channel_id));
 }
 
-static void JNI_VeloRuntime_CloseChannel(JNIEnv* env, jlong handle) {
+static void JNI_VeloRuntime_CloseChannel(
+    JNIEnv* env,
+    jlong handle,
+    const JavaRef<jstring>& channel_id) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_CloseChannel");
-  FromHandle(handle)->runtime()->CloseChannel();
+  FromHandle(handle)->runtime()->CloseChannel(
+      ConvertJavaStringToUTF8(env, channel_id));
 }
 
 static void JNI_VeloRuntime_LoadOlderMessages(

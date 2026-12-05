@@ -91,15 +91,18 @@ void MessageChannelManager::OpenChannel(const std::string& channel_id) {
   }
 }
 
-void MessageChannelManager::CloseActiveChannel() {
-  if (!active_channel_id_.empty()) {
-    MessageChannel* channel = GetChannel(active_channel_id_);
-    if (channel) {
-      channel->TrimMessages(kMaxInactiveMessages);
-    }
-    TouchChannel(active_channel_id_);
-    NotifyClosed(active_channel_id_);
+void MessageChannelManager::CloseChannel(const std::string& channel_id) {
+  // 旧页面可能在新页面打开后才销毁；只允许关闭自己打开的频道，
+  // 否则会把当前 active 频道误关掉。
+  if (channel_id.empty() || active_channel_id_ != channel_id) {
+    return;
   }
+  MessageChannel* channel = GetChannel(active_channel_id_);
+  if (channel) {
+    channel->TrimMessages(kMaxInactiveMessages);
+  }
+  TouchChannel(active_channel_id_);
+  NotifyClosed(active_channel_id_);
   active_channel_id_.clear();
   opened_channel_id_.clear();
   EvictChannelsIfNeeded();
