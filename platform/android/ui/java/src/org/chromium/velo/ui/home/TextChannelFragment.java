@@ -209,7 +209,7 @@ public class TextChannelFragment extends BaseFragment {
         if (runtime != null
                 && getActivity() != null
                 && !getActivity().isChangingConfigurations()) {
-            runtime.closeChannel();
+            runtime.closeChannel(mChannelId);
         }
         mImageExecutor.shutdownNow();
         super.onDestroy();
@@ -281,7 +281,9 @@ public class TextChannelFragment extends BaseFragment {
                 }
                 break;
             case "chat.error":
-                toast(chatErrorMessage(payload));
+                if (matchesChannelOrGlobal(payload)) {
+                    toast(chatErrorMessage(payload));
+                }
                 break;
             case "upload.progress":
                 handleUploadProgress(payload);
@@ -1463,6 +1465,23 @@ public class TextChannelFragment extends BaseFragment {
             return mChannelId.equals(new JSONObject(payload).optString("channel_id", ""));
         } catch (JSONException e) {
             return false;
+        }
+    }
+
+    /**
+     * 频道级错误只显示当前频道的；没有 channel_id 的错误视为全局错误。
+     * 避免旧页面延迟到达的 chat.error 串到新频道页面。
+     */
+    private boolean matchesChannelOrGlobal(@Nullable String payload) {
+        if (payload == null) {
+            return true;
+        }
+        try {
+            JSONObject root = new JSONObject(payload);
+            String channelId = root.optString("channel_id", "");
+            return channelId.isEmpty() || mChannelId.equals(channelId);
+        } catch (JSONException e) {
+            return true;
         }
     }
 

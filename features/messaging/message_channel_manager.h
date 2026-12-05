@@ -42,7 +42,7 @@ class MessageChannelManager : public SignalingClient::Handler,
   ~MessageChannelManager() override;
 
   void OpenChannel(const std::string& channel_id);
-  void CloseActiveChannel();
+  void CloseChannel(const std::string& channel_id);
   void LoadOlderMessages(const std::string& channel_id);
   void SendText(const std::string& body);
   void SendAttachment(const Attachment& attachment);

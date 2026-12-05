@@ -252,9 +252,9 @@ void VeloRuntime::OpenChannel(const std::string& channel_id) {
   }
 }
 
-void VeloRuntime::CloseChannel() {
+void VeloRuntime::CloseChannel(const std::string& channel_id) {
   if (message_channels_) {
-    message_channels_->CloseActiveChannel();
+    message_channels_->CloseChannel(channel_id);
   }
 }
 

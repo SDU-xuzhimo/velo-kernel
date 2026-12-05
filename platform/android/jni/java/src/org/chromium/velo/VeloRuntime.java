@@ -229,8 +229,8 @@ public class VeloRuntime {
     }
 
     /** 离开聊天界面（不退出频道成员关系）。 */
-    public void closeChannel() {
-        VeloRuntimeJni.get().closeChannel(mNativeVeloRuntime);
+    public void closeChannel(String channelId) {
+        VeloRuntimeJni.get().closeChannel(mNativeVeloRuntime, channelId);
     }
 
     /** 用户主动上滑查看更早消息时调用。 */
@@ -635,7 +635,7 @@ public class VeloRuntime {
 
         void openChannel(long handle, String channelId);
 
-        void closeChannel(long handle);
+        void closeChannel(long handle, String channelId);
 
         void loadOlderMessages(long handle, String channelId);
 
