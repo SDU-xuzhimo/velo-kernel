@@ -293,6 +293,9 @@ public class TextChannelFragment extends BaseFragment {
         int imeBottom = imeShown ? Math.max(ime.bottom, bars.bottom) : bars.bottom;
         if (imeBottom > bars.bottom) {
             mLastImeTotalHeight = imeBottom;
+            if (!mEmojiPanelVisible) {
+                mEmojiPanelContentHeight = imeBottom - bars.bottom;
+            }
         }
 
         int bottom = imeShown ? Math.max(0, ime.bottom - bars.bottom) : 0;
