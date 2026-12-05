@@ -41,6 +41,8 @@ class SQLiteMessageStore : public MessageStore {
                            const std::string& avatar_file_id) override;
   void LoadUserProfiles(UserProfilesCallback callback) override;
   void UpsertUserProfile(UserProfile profile) override;
+  void LoadUserStickers(UserStickersCallback callback) override;
+  void ReplaceUserStickers(std::vector<UserSticker> stickers) override;
   void ClearAll() override;
 
  private:

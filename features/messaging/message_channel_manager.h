@@ -21,6 +21,7 @@
 #include "velo/features/messaging/message.h"
 #include "velo/features/messaging/message_channel.h"
 #include "velo/features/messaging/user_profile.h"
+#include "velo/features/messaging/user_sticker.h"
 #include "velo/features/room/channel.h"
 #include "velo/features/room/room.h"
 #include "velo/features/room/room_manager.h"
@@ -82,23 +83,12 @@ class MessageChannelManager : public SignalingClient::Handler,
   void EvictChannelsIfNeeded();
   void OnUserProfilesLoaded(std::vector<UserProfile> profiles);
   void ApplyUserProfile(const base::Value::Dict& user);
+  void OnStickersLoaded(std::vector<UserSticker> stickers);
   void ApplyStickers(const base::Value::List& list);
   void DispatchStickersUpdated();
 
-  struct Sticker {
-    Sticker();
-    Sticker(const Sticker&);
-    Sticker& operator=(const Sticker&);
-    ~Sticker();
-
-    std::string id;
-    std::string file_id;
-    std::string name;
-    std::string mime;
-    int64_t size_bytes = 0;
-    int64_t created_at = 0;
-  };
-  std::vector<Sticker> stickers_;
+  std::vector<UserSticker> stickers_;
+  bool stickers_server_loaded_ = false;
 
   raw_ptr<SignalingClient> signaling_;
   raw_ptr<RoomManager> room_manager_;

@@ -33,12 +33,6 @@ std::string WriteJson(const base::Value::Dict& dict) {
 
 }  // namespace
 
-MessageChannelManager::Sticker::Sticker() = default;
-MessageChannelManager::Sticker::Sticker(const Sticker&) = default;
-MessageChannelManager::Sticker& MessageChannelManager::Sticker::operator=(
-    const Sticker&) = default;
-MessageChannelManager::Sticker::~Sticker() = default;
-
 MessageChannelManager::MessageChannelManager(SignalingClient* signaling,
                                              RoomManager* room_manager,
                                              SessionProvider* session,
@@ -55,6 +49,9 @@ MessageChannelManager::MessageChannelManager(SignalingClient* signaling,
   if (store_) {
     store_->LoadUserProfiles(
         base::BindOnce(&MessageChannelManager::OnUserProfilesLoaded,
+                       weak_factory_.GetWeakPtr()));
+    store_->LoadUserStickers(
+        base::BindOnce(&MessageChannelManager::OnStickersLoaded,
                        weak_factory_.GetWeakPtr()));
   }
 }
@@ -162,6 +159,7 @@ void MessageChannelManager::ClearAll() {
   lru_channels_.clear();
   profile_cache_.Clear();
   stickers_.clear();
+  stickers_server_loaded_ = false;
   joined_once_ = false;
   if (!active_channel_id_.empty()) {
     NotifyClosed(active_channel_id_);
@@ -366,12 +364,13 @@ void MessageChannelManager::RemoveSticker(const std::string& file_id) {
 
 void MessageChannelManager::ApplyStickers(const base::Value::List& list) {
   stickers_.clear();
+  stickers_server_loaded_ = true;
   for (const base::Value& item : list) {
     const base::Value::Dict* dict = item.GetIfDict();
     if (!dict) {
       continue;
     }
-    Sticker sticker;
+    UserSticker sticker;
     if (const std::string* id = dict->FindString("id")) {
       sticker.id = *id;
     }
@@ -394,12 +393,24 @@ void MessageChannelManager::ApplyStickers(const base::Value::List& list) {
       stickers_.push_back(std::move(sticker));
     }
   }
+  if (store_) {
+    store_->ReplaceUserStickers(stickers_);
+  }
+  DispatchStickersUpdated();
+}
+
+void MessageChannelManager::OnStickersLoaded(
+    std::vector<UserSticker> stickers) {
+  if (stickers_server_loaded_) {
+    return;
+  }
+  stickers_ = std::move(stickers);
   DispatchStickersUpdated();
 }
 
 void MessageChannelManager::DispatchStickersUpdated() {
   base::Value::List list;
-  for (const Sticker& sticker : stickers_) {
+  for (const UserSticker& sticker : stickers_) {
     base::Value::Dict item;
     item.Set("id", sticker.id);
     item.Set("file_id", sticker.file_id);
@@ -416,7 +427,7 @@ void MessageChannelManager::DispatchStickersUpdated() {
 
 std::string MessageChannelManager::GetStickersJson() const {
   base::Value::List list;
-  for (const Sticker& sticker : stickers_) {
+  for (const UserSticker& sticker : stickers_) {
     base::Value::Dict item;
     item.Set("id", sticker.id);
     item.Set("file_id", sticker.file_id);

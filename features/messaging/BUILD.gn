@@ -16,6 +16,8 @@ source_set("messaging") {
     "emoji.h",
     "user_profile.cc",
     "user_profile.h",
+    "user_sticker.cc",
+    "user_sticker.h",
   ]
 
   deps = [
