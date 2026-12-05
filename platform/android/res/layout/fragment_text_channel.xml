@@ -182,6 +182,12 @@
             android:tint="#FFFFFF" />
     </LinearLayout>
 
+    <org.chromium.velo.ui.home.EmojiPanelView
+        android:id="@+id/text_channel_emoji_panel"
+        android:layout_width="match_parent"
+        android:layout_height="280dp"
+        android:visibility="gone" />
+
     <View
         android:id="@+id/text_channel_ime_spacer"
         android:layout_width="match_parent"

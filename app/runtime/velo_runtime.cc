@@ -5,12 +5,14 @@
 #include "velo/app/runtime/velo_runtime.h"
 
 #include "base/functional/bind.h"
+#include "base/json/json_writer.h"
 #include "base/logging.h"
 #include "velo/app/session/session_manager.h"
 #include "velo/core/services/auth/auth_client.h"
 #include "velo/core/services/signaling/signaling_client.h"
 #include "velo/core/services/net/websocket_transport.h"
 #include "velo/core/services/signaling/signaling_message_router.h"
+#include "velo/features/messaging/emoji.h"
 #include "velo/features/messaging/message_channel_manager.h"
 #include "velo/features/messaging/message_store.h"
 #include "velo/features/download/download_manager.h"
@@ -121,6 +123,8 @@ void VeloRuntime::InitializeSignaling(
   signaling_router_->RegisterHandler("error", message_channels_.get());
   signaling_router_->RegisterHandler("user.updated", message_channels_.get());
   signaling_router_->RegisterHandler("users.profiles", message_channels_.get());
+  signaling_router_->RegisterHandler("stickers.list", message_channels_.get());
+  signaling_router_->RegisterHandler("stickers.updated", message_channels_.get());
 
   signaling_client_->SetHandler(signaling_router_.get());
   signaling_client_->SetObserver(room_manager_.get());
@@ -419,6 +423,38 @@ void VeloRuntime::SubmitSupportCrash(const std::string& file_id,
 std::string VeloRuntime::GetAuthState() const {
   return session_manager_ ? session_manager_->GetStateString()
                           : "uninitialized";
+}
+
+std::string VeloRuntime::GetEmojiCatalogJson() const {
+  std::optional<std::string> json =
+      base::WriteJson(EmojiCatalog::Get().ToValue());
+  return json ? *json : std::string("{\"packs\":[]}");
+}
+
+std::string VeloRuntime::GetEmojiDisplayText(const std::string& body) const {
+  return EmojiCatalog::Get().DisplayText(body);
+}
+
+std::string VeloRuntime::GetEmojiToken(const std::string& pack_id,
+                                       const std::string& item_id) const {
+  return EmojiCatalog::Get().EncodeToken(pack_id, item_id);
+}
+
+std::string VeloRuntime::GetStickersJson() const {
+  return message_channels_ ? message_channels_->GetStickersJson()
+                           : std::string("{\"stickers\":[]}");
+}
+
+void VeloRuntime::AddSticker(const std::string& file_id) {
+  if (message_channels_) {
+    message_channels_->AddSticker(file_id);
+  }
+}
+
+void VeloRuntime::RemoveSticker(const std::string& file_id) {
+  if (message_channels_) {
+    message_channels_->RemoveSticker(file_id);
+  }
 }
 
 void VeloRuntime::Start() {

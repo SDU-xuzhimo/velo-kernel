@@ -15,28 +15,27 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.ImageDecoder;
-import android.graphics.Insets;
 import android.graphics.Typeface;
 import android.graphics.drawable.AnimatedImageDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.OpenableColumns;
 import android.text.Editable;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.GridLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
@@ -50,6 +49,9 @@ import androidx.annotation.Nullable;
 import androidx.core.content.FileProvider;
 import androidx.core.graphics.drawable.RoundedBitmapDrawable;
 import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsAnimationCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import org.chromium.velo.R;
 import org.chromium.velo.VeloLog;
@@ -66,6 +68,7 @@ import java.io.File;
 import java.io.InputStream;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.Comparator;
@@ -88,21 +91,7 @@ public class TextChannelFragment extends BaseFragment {
 
     private static final int MAX_BUBBLE_WIDTH_DP = 252;
     private static final int ATTACHMENT_CARD_WIDTH_DP = 236;
-    private static final String[] YELLOW_FACE_EMOJIS = {
-        "😀", "😃", "😄", "😁", "😆", "😅", "😂", "🤣",
-        "😊", "😇", "🙂", "🙃", "😉", "😌", "😍", "🥰",
-        "😘", "😋", "😛", "😝", "😜", "🤪", "🤨", "🧐",
-        "🤓", "😎", "🥳", "😏", "😒", "😞", "😔", "😟",
-        "😕", "🙁", "☹️", "😣", "😖", "😫", "😩", "🥺",
-        "😢", "😭", "😤", "😠", "😡", "🤬", "🤯", "😳",
-        "🥵", "🥶", "😱", "😨", "😰", "😥", "😓", "🤗",
-        "🤔", "🤭", "🤫", "🤥", "😶", "😐", "😑", "😬",
-        "🙄", "😯", "😦", "😧", "😮", "😲", "🥱", "😴",
-        "🤤", "😪", "😵", "🤐", "🥴", "🤢", "🤮", "🤧",
-        "😷", "🤒", "🤕", "🤑", "🤠", "😈", "👿", "🤡",
-        "💩", "👻", "💀", "👽", "👾", "🤖", "🎃", "😺",
-        "😸", "😹", "😻", "😼", "😽", "🙀", "😿", "😾",
-    };
+    private static final int EMOJI_PANEL_FALLBACK_DP = 280;
     private static final String LOCAL_ATTACHMENT_PREFS = "velo_local_attachments";
 
     private final List<Message> mMessages = new ArrayList<>();
@@ -113,6 +102,7 @@ public class TextChannelFragment extends BaseFragment {
     private final Map<String, String> mAvatarPaths = new HashMap<>();
     private final Set<String> mAvatarRequested = new HashSet<>();
     private final Set<String> mAvatarLoading = new HashSet<>();
+    private final Set<String> mStickerFileIds = new HashSet<>();
     private final Map<Long, DownloadTask> mDownloads = new HashMap<>();
     private final ExecutorService mImageExecutor = Executors.newSingleThreadExecutor();
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
@@ -128,6 +118,11 @@ public class TextChannelFragment extends BaseFragment {
     private ImageView mSend;
     private ImageView mAttach;
     private TextView mUploadStatus;
+    private EmojiPanelView mEmojiPanel;
+    private View mRootView;
+    private boolean mEmojiPanelVisible;
+    private int mLastImeTotalHeight;
+    private int mEmojiPanelContentHeight;
 
     private PendingUpload mPendingUpload;
     private boolean mLoading = true;
@@ -176,14 +171,25 @@ public class TextChannelFragment extends BaseFragment {
         mSend = root.findViewById(R.id.text_channel_send);
         mAttach = root.findViewById(R.id.text_channel_attach);
         mUploadStatus = root.findViewById(R.id.text_channel_upload_status);
+        mRootView = root;
+        mEmojiPanel = root.findViewById(R.id.text_channel_emoji_panel);
 
         root.findViewById(R.id.text_channel_back)
                 .setOnClickListener(v -> requireActivity().finish());
         root.findViewById(R.id.text_channel_more).setOnClickListener(v -> showMoreMenu());
         root.findViewById(R.id.text_channel_emoji)
-                .setOnClickListener(v -> showEmojiPicker());
+                .setOnClickListener(v -> toggleEmojiPanel());
         mAttach.setOnClickListener(v -> showAttachMenu());
         mSend.setOnClickListener(v -> sendMessage());
+        mInput.setOnFocusChangeListener(
+                (v, hasFocus) -> {
+                    if (hasFocus) {
+                        hideEmojiPanel();
+                    }
+                });
+        mInput.setOnClickListener(v -> hideEmojiPanel());
+
+        setupEmojiPanel();
 
         mInput.addTextChangedListener(
                 new TextWatcher() {
@@ -208,7 +214,8 @@ public class TextChannelFragment extends BaseFragment {
                     return false;
                 });
 
-        applyComposerInsets(root);
+        setupInsets(root);
+        refreshEmojiPanelData();
         updateSendState();
         renderMessages(false);
     }
@@ -221,6 +228,7 @@ public class TextChannelFragment extends BaseFragment {
             return;
         }
         openChannel();
+        refreshEmojiPanelData();
     }
 
     @Override
@@ -232,6 +240,9 @@ public class TextChannelFragment extends BaseFragment {
             runtime.closeChannel(mChannelId);
         }
         mImageExecutor.shutdownNow();
+        if (mRootView != null) {
+            ViewCompat.setWindowInsetsAnimationCallback(mRootView, null);
+        }
         super.onDestroy();
     }
 
@@ -244,26 +255,278 @@ public class TextChannelFragment extends BaseFragment {
         runtime.openChannel(mChannelId);
     }
 
-    private void applyComposerInsets(View root) {
-        View spacer = root.findViewById(R.id.text_channel_ime_spacer);
-        spacer.setOnApplyWindowInsetsListener(
+    private void setupInsets(View root) {
+        ViewCompat.setOnApplyWindowInsetsListener(
+                root,
                 (view, insets) -> {
-                    int bottom;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
-                        Insets ime = insets.getInsets(WindowInsets.Type.ime());
-                        bottom = Math.max(bars.bottom, ime.bottom);
-                    } else {
-                        bottom = insets.getSystemWindowInsetBottom();
-                    }
-                    ViewGroup.LayoutParams params = view.getLayoutParams();
-                    if (params.height != bottom) {
-                        params.height = bottom;
-                        view.setLayoutParams(params);
-                    }
+                    applyBottomInset(insets);
                     return insets;
                 });
-        spacer.requestApplyInsets();
+        // 键盘/表情面板切换时逐帧更新底部占位，避免跳变。
+        ViewCompat.setWindowInsetsAnimationCallback(
+                root,
+                new WindowInsetsAnimationCompat.Callback(
+                        WindowInsetsAnimationCompat.Callback
+                                .DISPATCH_MODE_CONTINUE_ON_SUBTREE) {
+                    @NonNull
+                    @Override
+                    public WindowInsetsCompat onProgress(
+                            @NonNull WindowInsetsCompat insets,
+                            @NonNull List<WindowInsetsAnimationCompat> runningAnimations) {
+                        applyBottomInset(insets);
+                        return insets;
+                    }
+                });
+        ViewCompat.requestApplyInsets(root);
+    }
+
+    private void applyBottomInset(WindowInsetsCompat insets) {
+        if (mRootView == null) {
+            return;
+        }
+        androidx.core.graphics.Insets bars =
+                insets.getInsets(WindowInsetsCompat.Type.systemBars());
+        androidx.core.graphics.Insets ime =
+                insets.getInsets(WindowInsetsCompat.Type.ime());
+        boolean imeShown =
+                insets.isVisible(WindowInsetsCompat.Type.ime()) || ime.bottom > bars.bottom;
+        int imeBottom = imeShown ? Math.max(ime.bottom, bars.bottom) : bars.bottom;
+        if (imeBottom > bars.bottom) {
+            mLastImeTotalHeight = imeBottom;
+        }
+
+        int bottom = imeShown ? Math.max(0, ime.bottom - bars.bottom) : 0;
+        if (mEmojiPanelVisible && mEmojiPanel != null) {
+            int content = mEmojiPanelContentHeight;
+            if (content <= 0) {
+                content =
+                        mLastImeTotalHeight > bars.bottom
+                                ? mLastImeTotalHeight - bars.bottom
+                                : dp(EMOJI_PANEL_FALLBACK_DP);
+            }
+            mEmojiPanelContentHeight = content;
+            ViewGroup.LayoutParams params = mEmojiPanel.getLayoutParams();
+            if (params.height != content) {
+                params.height = content;
+                mEmojiPanel.setLayoutParams(params);
+            }
+            mEmojiPanel.setVisibility(View.VISIBLE);
+            bottom = Math.max(bottom, content);
+        } else if (mEmojiPanel != null) {
+            mEmojiPanel.setVisibility(View.GONE);
+        }
+
+        if (mRootView.getPaddingBottom() != bottom) {
+            mRootView.setPadding(0, 0, 0, bottom);
+            if (mScroll != null) {
+                mScroll.post(this::scrollToBottomIfAtBottom);
+            }
+        }
+    }
+
+    private boolean isNearBottom() {
+        if (mScroll == null) {
+            return true;
+        }
+        View child = mScroll.getChildAt(0);
+        if (child == null) {
+            return true;
+        }
+        int distance =
+                child.getBottom() - (mScroll.getHeight() + mScroll.getScrollY());
+        return distance <= dp(48);
+    }
+
+    private void scrollToBottomIfAtBottom() {
+        if (isNearBottom()) {
+            scrollToBottom();
+        }
+    }
+
+    private void toggleEmojiPanel() {
+        if (mEmojiPanelVisible) {
+            hideEmojiPanel();
+            showKeyboard();
+        } else {
+            showEmojiPanel();
+        }
+    }
+
+    private void showEmojiPanel() {
+        if (mEmojiPanel == null || mRootView == null) {
+            return;
+        }
+        hideKeyboard();
+        mInput.clearFocus();
+        mEmojiPanelVisible = true;
+        refreshEmojiPanelData();
+        ViewCompat.requestApplyInsets(mRootView);
+        if (mScroll != null) {
+            mScroll.post(this::scrollToBottomIfAtBottom);
+        }
+    }
+
+    private void hideEmojiPanel() {
+        if (!mEmojiPanelVisible) {
+            return;
+        }
+        mEmojiPanelVisible = false;
+        if (mEmojiPanel != null) {
+            mEmojiPanel.setVisibility(View.GONE);
+        }
+        if (mRootView != null) {
+            ViewCompat.requestApplyInsets(mRootView);
+        }
+    }
+
+    private void hideKeyboard() {
+        if (mInput == null) {
+            return;
+        }
+        InputMethodManager imm =
+                (InputMethodManager)
+                        requireContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.hideSoftInputFromWindow(mInput.getWindowToken(), 0);
+        }
+    }
+
+    private void showKeyboard() {
+        if (mInput == null) {
+            return;
+        }
+        mInput.requestFocus();
+        InputMethodManager imm =
+                (InputMethodManager)
+                        requireContext().getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.showSoftInput(mInput, InputMethodManager.SHOW_IMPLICIT);
+        }
+    }
+
+    private void setupEmojiPanel() {
+        if (mEmojiPanel == null) {
+            return;
+        }
+        mEmojiPanel.setListener(
+                new EmojiPanelView.Listener() {
+                    @Override
+                    public void onEmojiSelected(EmojiPanelView.EmojiItem item) {
+                        insertEmojiToken(item);
+                    }
+
+                    @Override
+                    public void onStickerSelected(EmojiPanelView.Sticker sticker) {
+                        sendSticker(sticker);
+                    }
+
+                    @Override
+                    public void onStickerLongPressed(EmojiPanelView.Sticker sticker) {
+                        VeloRuntime runtime = runtime();
+                        if (runtime != null) {
+                            runtime.removeSticker(sticker.fileId);
+                            toast("已取消收藏");
+                        }
+                    }
+
+                    @Override
+                    public void loadStickerImage(
+                            ImageView view, EmojiPanelView.Sticker sticker) {
+                        Attachment attachment = new Attachment();
+                        attachment.fileId = sticker.fileId;
+                        attachment.kind = "image";
+                        attachment.name = sticker.name;
+                        attachment.mime = sticker.mime;
+                        attachment.sizeBytes = sticker.sizeBytes;
+                        attachment.sticker = true;
+                        bindImage(view, attachment);
+                    }
+                });
+    }
+
+    private void refreshEmojiPanelData() {
+        if (mEmojiPanel == null) {
+            return;
+        }
+        VeloRuntime runtime = runtime();
+        if (runtime == null) {
+            runWhenRuntimeReady(this::refreshEmojiPanelData);
+            return;
+        }
+        mEmojiPanel.setCatalogJson(runtime.getEmojiCatalogJson());
+        List<EmojiPanelView.Sticker> stickers = new ArrayList<>();
+        mStickerFileIds.clear();
+        try {
+            JSONObject root = new JSONObject(runtime.getStickersJson());
+            JSONArray array = root.optJSONArray("stickers");
+            if (array != null) {
+                for (int i = 0; i < array.length(); i++) {
+                    JSONObject source = array.optJSONObject(i);
+                    if (source == null) {
+                        continue;
+                    }
+                    EmojiPanelView.Sticker sticker = new EmojiPanelView.Sticker();
+                    sticker.fileId = source.optString("file_id", "");
+                    sticker.name = source.optString("name", "");
+                    sticker.mime = source.optString("mime", "");
+                    sticker.sizeBytes = (long) source.optDouble("size_bytes", 0);
+                    if (!TextUtils.isEmpty(sticker.fileId)) {
+                        stickers.add(sticker);
+                        mStickerFileIds.add(sticker.fileId);
+                    }
+                }
+            }
+        } catch (JSONException e) {
+            VeloLog.w(TAG, "[velo.ui] bad stickers payload");
+        }
+        mEmojiPanel.setStickers(stickers);
+    }
+
+    private void insertEmojiToken(EmojiPanelView.EmojiItem item) {
+        VeloRuntime runtime = runtime();
+        if (runtime == null || mInput == null) {
+            return;
+        }
+        String token = runtime.getEmojiToken(item.packId, item.itemId);
+        if (TextUtils.isEmpty(token) || TextUtils.isEmpty(item.text)) {
+            return;
+        }
+        SpannableString display = new SpannableString(item.text);
+        display.setSpan(
+                new EmojiSpan(token, item.text),
+                0,
+                item.text.length(),
+                Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        int start = Math.max(mInput.getSelectionStart(), 0);
+        mInput.getText().insert(start, display);
+        mInput.setSelection(start + display.length());
+        updateSendState();
+    }
+
+    private String buildMessageBody() {
+        if (mInput == null) {
+            return "";
+        }
+        Editable editable = mInput.getText();
+        EmojiSpan[] spans = editable.getSpans(0, editable.length(), EmojiSpan.class);
+        if (spans.length == 0) {
+            return editable.toString().trim();
+        }
+        Arrays.sort(spans, (a, b) -> editable.getSpanStart(a) - editable.getSpanStart(b));
+        StringBuilder out = new StringBuilder();
+        int cursor = 0;
+        for (EmojiSpan span : spans) {
+            int start = editable.getSpanStart(span);
+            int end = editable.getSpanEnd(span);
+            if (start < cursor || end <= start) {
+                continue;
+            }
+            out.append(editable.subSequence(cursor, start));
+            out.append(span.token());
+            cursor = end;
+        }
+        out.append(editable.subSequence(cursor, editable.length()));
+        return out.toString().trim();
     }
 
     @Override
@@ -278,6 +541,9 @@ public class TextChannelFragment extends BaseFragment {
                 break;
             case "chat.sender.updated":
                 handleSenderUpdated(payload);
+                break;
+            case "stickers.updated":
+                refreshEmojiPanelData();
                 break;
             case "chat.history.loaded":
                 if (matchesChannel(payload)) {
@@ -507,6 +773,9 @@ public class TextChannelFragment extends BaseFragment {
         message.senderName = json.optString("sender_name", "");
         message.senderAvatarFileId = json.optString("sender_avatar_file_id", "");
         message.body = json.optString("body", "");
+        VeloRuntime runtime = runtime();
+        message.displayBody =
+                runtime == null ? message.body : runtime.getEmojiDisplayText(message.body);
         message.status = json.optString("status", "sent");
         message.createdAtMs = (long) json.optDouble("created_at_ms", 0);
         message.serverSeq = (long) json.optDouble("server_seq", 0);
@@ -803,7 +1072,7 @@ public class TextChannelFragment extends BaseFragment {
 
     private View buildTextBubble(Message message, boolean mine) {
         TextView bubble = new TextView(requireContext());
-        bubble.setText(message.body);
+        bubble.setText(message.displayBody);
         bubble.setTextColor(
                 mine ? Color.WHITE : requireContext().getColor(R.color.sk_ink));
         bubble.setTextSize(14);
@@ -1162,7 +1431,7 @@ public class TextChannelFragment extends BaseFragment {
     }
 
     private void sendMessage() {
-        String body = mInput.getText().toString().trim();
+        String body = buildMessageBody();
         if (body.isEmpty()) {
             return;
         }
@@ -1216,117 +1485,7 @@ public class TextChannelFragment extends BaseFragment {
                 .show();
     }
 
-    private void showEmojiPicker() {
-        Context context = requireContext();
-        AlertDialog dialog =
-                new AlertDialog.Builder(context)
-                        .setTitle("表情")
-                        .setNegativeButton("关闭", null)
-                        .create();
-
-        LinearLayout content = new LinearLayout(context);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(12), dp(4), dp(12), dp(4));
-
-        TextView emojiTitle = new TextView(context);
-        emojiTitle.setText("黄豆表情");
-        emojiTitle.setTextColor(context.getColor(R.color.sk_muted));
-        emojiTitle.setTextSize(11);
-        emojiTitle.setTypeface(null, Typeface.BOLD);
-        emojiTitle.setPadding(dp(4), dp(8), dp(4), dp(4));
-        content.addView(emojiTitle);
-
-        GridLayout emojiGrid = new GridLayout(context);
-        emojiGrid.setColumnCount(8);
-        for (String emoji : YELLOW_FACE_EMOJIS) {
-            TextView item = new TextView(context);
-            item.setText(emoji);
-            item.setTextSize(24);
-            item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(2), dp(2), dp(2), dp(2));
-            item.setOnClickListener(v -> insertEmoji(emoji));
-            GridLayout.LayoutParams params = new GridLayout.LayoutParams();
-            params.width = 0;
-            params.height = dp(42);
-            params.columnSpec = GridLayout.spec(GridLayout.UNDEFINED, 1f);
-            params.setMargins(dp(1), dp(1), dp(1), dp(1));
-            emojiGrid.addView(item, params);
-        }
-        content.addView(emojiGrid);
-
-        TextView favoriteTitle = new TextView(context);
-        favoriteTitle.setText("收藏表情");
-        favoriteTitle.setTextColor(context.getColor(R.color.sk_muted));
-        favoriteTitle.setTextSize(11);
-        favoriteTitle.setTypeface(null, Typeface.BOLD);
-        favoriteTitle.setPadding(dp(4), dp(16), dp(4), dp(6));
-        content.addView(favoriteTitle);
-
-        List<StickerStore.Sticker> favorites = StickerStore.load(context);
-        if (favorites.isEmpty()) {
-            TextView hint = new TextView(context);
-            hint.setText("在频道图片上长按，即可收藏为表情");
-            hint.setTextColor(context.getColor(R.color.sk_muted));
-            hint.setTextSize(11);
-            hint.setPadding(dp(4), dp(4), dp(4), dp(12));
-            content.addView(hint);
-        } else {
-            GridLayout favoriteGrid = new GridLayout(context);
-            favoriteGrid.setColumnCount(5);
-            for (StickerStore.Sticker sticker : favorites) {
-                ImageView image = new ImageView(context);
-                int size = dp(58);
-                GridLayout.LayoutParams params = new GridLayout.LayoutParams();
-                params.width = size;
-                params.height = size;
-                params.setMargins(dp(3), dp(3), dp(3), dp(3));
-                image.setLayoutParams(params);
-                image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-                image.setBackgroundResource(R.drawable.bg_image_placeholder);
-                Attachment attachment = new Attachment();
-                attachment.fileId = sticker.fileId;
-                attachment.kind = "image";
-                attachment.name = sticker.name;
-                attachment.mime = sticker.mime;
-                attachment.sizeBytes = sticker.sizeBytes;
-                attachment.sticker = true;
-                bindImage(image, attachment);
-                image.setOnClickListener(
-                        v -> {
-                            sendSticker(sticker);
-                            dialog.dismiss();
-                        });
-                image.setOnLongClickListener(
-                        v -> {
-                            StickerStore.remove(context, sticker.fileId);
-                            toast("已取消收藏");
-                            dialog.dismiss();
-                            showEmojiPicker();
-                            return true;
-                        });
-                favoriteGrid.addView(image, params);
-            }
-            content.addView(favoriteGrid);
-        }
-
-        ScrollView scroll = new ScrollView(context);
-        scroll.addView(content);
-        dialog.setView(scroll);
-        dialog.show();
-    }
-
-    private void insertEmoji(String emoji) {
-        if (mInput == null) {
-            return;
-        }
-        int start = Math.max(mInput.getSelectionStart(), 0);
-        int end = Math.max(mInput.getSelectionEnd(), start);
-        mInput.getText().replace(start, end, emoji);
-        mInput.requestFocus();
-        updateSendState();
-    }
-
-    private void sendSticker(StickerStore.Sticker sticker) {
+    private void sendSticker(EmojiPanelView.Sticker sticker) {
         VeloRuntime runtime = runtime();
         if (runtime == null) {
             toast("正在启动，请稍候");
@@ -1347,7 +1506,12 @@ public class TextChannelFragment extends BaseFragment {
             return;
         }
         Context context = requireContext();
-        boolean saved = StickerStore.contains(context, attachment.fileId);
+        VeloRuntime runtime = runtime();
+        if (runtime == null) {
+            toast("正在启动，请稍候");
+            return;
+        }
+        boolean saved = mStickerFileIds.contains(attachment.fileId);
         String action = saved ? "取消收藏" : "收藏为表情";
         new AlertDialog.Builder(context)
                 .setTitle("表情")
@@ -1355,16 +1519,11 @@ public class TextChannelFragment extends BaseFragment {
                         new String[] {action},
                         (dialog, which) -> {
                             if (saved) {
-                                StickerStore.remove(context, attachment.fileId);
+                                runtime.removeSticker(attachment.fileId);
                                 toast("已取消收藏");
                                 return;
                             }
-                            StickerStore.Sticker sticker = new StickerStore.Sticker();
-                            sticker.fileId = attachment.fileId;
-                            sticker.name = attachment.name;
-                            sticker.mime = attachment.mime;
-                            sticker.sizeBytes = attachment.sizeBytes;
-                            StickerStore.add(context, sticker);
+                            runtime.addSticker(attachment.fileId);
                             toast("已收藏为表情");
                         })
                 .setNegativeButton("取消", null)
@@ -1996,6 +2155,7 @@ public class TextChannelFragment extends BaseFragment {
         String senderName = "";
         String senderAvatarFileId = "";
         String body = "";
+        String displayBody = "";
         String status = "sent";
         long createdAtMs;
         long serverSeq;

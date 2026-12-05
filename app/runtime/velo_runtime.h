@@ -69,6 +69,15 @@ class VeloRuntime : public SessionManager::Observer {
   RoomManager* room_manager() { return room_manager_.get(); }
   MessageChannelManager* message_channels() { return message_channels_.get(); }
   std::string GetAuthState() const;
+  // 内置表情目录与 token 解析；由 Android/Windows 平台 UI 调用。
+  std::string GetEmojiCatalogJson() const;
+  std::string GetEmojiDisplayText(const std::string& body) const;
+  std::string GetEmojiToken(const std::string& pack_id,
+                            const std::string& item_id) const;
+  // 账号级收藏表情。
+  std::string GetStickersJson() const;
+  void AddSticker(const std::string& file_id);
+  void RemoveSticker(const std::string& file_id);
 
   // 平台网络/前台状态。
   void SetNetworkAvailable(bool available);

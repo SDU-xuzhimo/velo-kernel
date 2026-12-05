@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
@@ -49,6 +50,12 @@ class MessageChannelManager : public SignalingClient::Handler,
   void DeleteMessage(const std::string& message_id);
   void ClearAll();
 
+  // 账号级收藏表情同步。
+  void SyncStickers();
+  void AddSticker(const std::string& file_id);
+  void RemoveSticker(const std::string& file_id);
+  std::string GetStickersJson() const;
+
   const std::string& active_channel_id() const { return active_channel_id_; }
   MessageChannel* GetChannel(const std::string& channel_id);
 
@@ -75,6 +82,23 @@ class MessageChannelManager : public SignalingClient::Handler,
   void EvictChannelsIfNeeded();
   void OnUserProfilesLoaded(std::vector<UserProfile> profiles);
   void ApplyUserProfile(const base::Value::Dict& user);
+  void ApplyStickers(const base::Value::List& list);
+  void DispatchStickersUpdated();
+
+  struct Sticker {
+    Sticker();
+    Sticker(const Sticker&);
+    Sticker& operator=(const Sticker&);
+    ~Sticker();
+
+    std::string id;
+    std::string file_id;
+    std::string name;
+    std::string mime;
+    int64_t size_bytes = 0;
+    int64_t created_at = 0;
+  };
+  std::vector<Sticker> stickers_;
 
   raw_ptr<SignalingClient> signaling_;
   raw_ptr<RoomManager> room_manager_;
