@@ -91,7 +91,7 @@ public class TextChannelFragment extends BaseFragment {
 
     private static final int MAX_BUBBLE_WIDTH_DP = 252;
     private static final int ATTACHMENT_CARD_WIDTH_DP = 236;
-    private static final int EMOJI_PANEL_FALLBACK_DP = 280;
+    private static final int EMOJI_PANEL_HEIGHT_DP = 320;
     private static final String LOCAL_ATTACHMENT_PREFS = "velo_local_attachments";
 
     private final List<Message> mMessages = new ArrayList<>();
@@ -121,7 +121,6 @@ public class TextChannelFragment extends BaseFragment {
     private EmojiPanelView mEmojiPanel;
     private View mRootView;
     private boolean mEmojiPanelVisible;
-    private int mLastImeTotalHeight;
     private int mEmojiPanelContentHeight;
 
     private PendingUpload mPendingUpload;
@@ -290,22 +289,13 @@ public class TextChannelFragment extends BaseFragment {
                 insets.getInsets(WindowInsetsCompat.Type.ime());
         boolean imeShown =
                 insets.isVisible(WindowInsetsCompat.Type.ime()) || ime.bottom > bars.bottom;
-        int imeBottom = imeShown ? Math.max(ime.bottom, bars.bottom) : bars.bottom;
-        if (imeBottom > bars.bottom) {
-            mLastImeTotalHeight = imeBottom;
-            if (!mEmojiPanelVisible) {
-                mEmojiPanelContentHeight = imeBottom - bars.bottom;
-            }
-        }
 
-        int bottom = imeShown ? Math.max(0, ime.bottom - bars.bottom) : 0;
+        int bottom;
         if (mEmojiPanelVisible && mEmojiPanel != null) {
+            // 表情面板是独立区域，不再叠加 IME；键盘正在收起时也保持面板高度稳定。
             int content = mEmojiPanelContentHeight;
             if (content <= 0) {
-                content =
-                        mLastImeTotalHeight > bars.bottom
-                                ? mLastImeTotalHeight - bars.bottom
-                                : dp(EMOJI_PANEL_FALLBACK_DP);
+                content = dp(EMOJI_PANEL_HEIGHT_DP);
             }
             mEmojiPanelContentHeight = content;
             ViewGroup.LayoutParams params = mEmojiPanel.getLayoutParams();
@@ -314,9 +304,12 @@ public class TextChannelFragment extends BaseFragment {
                 mEmojiPanel.setLayoutParams(params);
             }
             mEmojiPanel.setVisibility(View.VISIBLE);
-            bottom = Math.max(bottom, content);
-        } else if (mEmojiPanel != null) {
-            mEmojiPanel.setVisibility(View.GONE);
+            bottom = content;
+        } else {
+            if (mEmojiPanel != null) {
+                mEmojiPanel.setVisibility(View.GONE);
+            }
+            bottom = imeShown ? Math.max(0, ime.bottom - bars.bottom) : 0;
         }
 
         if (mRootView.getPaddingBottom() != bottom) {
@@ -359,8 +352,10 @@ public class TextChannelFragment extends BaseFragment {
         if (mEmojiPanel == null || mRootView == null) {
             return;
         }
-        hideKeyboard();
+        // 先清除焦点再收键盘，避免 EditText 仍然获得焦点导致键盘立即弹回。
         mInput.clearFocus();
+        hideKeyboard();
+        mEmojiPanelContentHeight = dp(EMOJI_PANEL_HEIGHT_DP);
         mEmojiPanelVisible = true;
         refreshEmojiPanelData();
         ViewCompat.requestApplyInsets(mRootView);
