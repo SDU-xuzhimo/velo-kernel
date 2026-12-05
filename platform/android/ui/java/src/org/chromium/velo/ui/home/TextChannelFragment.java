@@ -30,6 +30,7 @@ import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
@@ -187,6 +188,18 @@ public class TextChannelFragment extends BaseFragment {
                     }
                 });
         mInput.setOnClickListener(v -> hideEmojiPanel());
+        mInput.setOnTouchListener(
+                (v, event) -> {
+                    if (mEmojiPanelVisible && event.getAction() == MotionEvent.ACTION_DOWN) {
+                        hideEmojiPanel();
+                        v.post(
+                                () -> {
+                                    v.requestFocus();
+                                    showKeyboard();
+                                });
+                    }
+                    return false;
+                });
 
         setupEmojiPanel();
 
@@ -290,9 +303,10 @@ public class TextChannelFragment extends BaseFragment {
         boolean imeShown =
                 insets.isVisible(WindowInsetsCompat.Type.ime()) || ime.bottom > bars.bottom;
 
-        int bottom;
+        int bottom = imeShown ? Math.max(0, ime.bottom - bars.bottom) : 0;
         if (mEmojiPanelVisible && mEmojiPanel != null) {
-            // 表情面板是独立区域，不再叠加 IME；键盘正在收起时也保持面板高度稳定。
+            // 表情面板本身是根布局的子 View，会自然把输入框顶上去；
+            // 这里只保留键盘占位，不能再按面板高度加 padding，否则底部会空一条。
             int content = mEmojiPanelContentHeight;
             if (content <= 0) {
                 content = dp(EMOJI_PANEL_HEIGHT_DP);
@@ -304,12 +318,10 @@ public class TextChannelFragment extends BaseFragment {
                 mEmojiPanel.setLayoutParams(params);
             }
             mEmojiPanel.setVisibility(View.VISIBLE);
-            bottom = content;
         } else {
             if (mEmojiPanel != null) {
                 mEmojiPanel.setVisibility(View.GONE);
             }
-            bottom = imeShown ? Math.max(0, ime.bottom - bars.bottom) : 0;
         }
 
         if (mRootView.getPaddingBottom() != bottom) {
@@ -352,7 +364,9 @@ public class TextChannelFragment extends BaseFragment {
         if (mEmojiPanel == null || mRootView == null) {
             return;
         }
-        // 先清除焦点再收键盘，避免 EditText 仍然获得焦点导致键盘立即弹回。
+        // 先让输入框彻底失去焦点，再收键盘，避免键盘立刻弹回。
+        mInput.setFocusableInTouchMode(false);
+        mInput.setFocusable(false);
         mInput.clearFocus();
         hideKeyboard();
         mEmojiPanelContentHeight = dp(EMOJI_PANEL_HEIGHT_DP);
@@ -369,6 +383,10 @@ public class TextChannelFragment extends BaseFragment {
             return;
         }
         mEmojiPanelVisible = false;
+        if (mInput != null) {
+            mInput.setFocusableInTouchMode(true);
+            mInput.setFocusable(true);
+        }
         if (mEmojiPanel != null) {
             mEmojiPanel.setVisibility(View.GONE);
         }
