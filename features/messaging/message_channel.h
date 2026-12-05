@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -17,6 +18,7 @@
 #include "velo/core/services/signaling/session_provider.h"
 #include "velo/core/services/signaling/signaling_client.h"
 #include "velo/features/messaging/message.h"
+#include "velo/features/messaging/user_profile.h"
 
 namespace velo {
 
@@ -29,6 +31,7 @@ class MessageChannel : public SignalingClient::Handler {
                  SessionProvider* session,
                  EventDispatcher* dispatcher,
                  MessageStore* store,
+                 UserProfileCache* profile_cache,
                  std::string channel_id,
                  std::string room_id,
                  std::string domain_id);
@@ -50,6 +53,10 @@ class MessageChannel : public SignalingClient::Handler {
   bool ApplySenderProfile(const std::string& sender_id,
                           const std::string& display_name,
                           const std::string& avatar_file_id);
+  // 服务端返回资料后清掉 in-flight 标记，避免同一用户重复请求。
+  void OnSenderProfilesReceived(const std::vector<std::string>& user_ids);
+  // 资料请求失败时释放 in-flight 标记，允许下一次重试。
+  void ClearProfileRequests();
 
   bool opened() const { return opened_; }
   int64_t last_seq() const { return last_seq_; }
@@ -73,6 +80,7 @@ class MessageChannel : public SignalingClient::Handler {
   void MaybeRequestGapFill();
   void UpdateOldestSeq();
   void RequestSenderProfiles();
+  void MaybeRequestSenderProfile(const std::string& sender_id);
   void HandleAck(const base::Value::Dict& data);
   void HandleNew(const base::Value::Dict& data);
   void HandleHistory(const base::Value::Dict& data);
@@ -92,6 +100,7 @@ class MessageChannel : public SignalingClient::Handler {
   raw_ptr<SessionProvider> session_;
   raw_ptr<EventDispatcher> dispatcher_;
   raw_ptr<MessageStore> store_;
+  raw_ptr<UserProfileCache> profile_cache_;
 
   std::string channel_id_;
   std::string room_id_;
@@ -113,6 +122,8 @@ class MessageChannel : public SignalingClient::Handler {
   HistoryRequestMode history_mode_ = HistoryRequestMode::kAfter;
   bool opened_ = false;
   std::vector<Message> messages_;
+  // 已经发出、尚未收到响应的 users.profiles 用户。
+  std::set<std::string> profile_requests_in_flight_;
   // 必须是最后一个成员。
   base::WeakPtrFactory<MessageChannel> weak_factory_{this};
 };

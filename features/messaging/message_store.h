@@ -11,6 +11,7 @@
 
 #include "base/functional/callback.h"
 #include "velo/features/messaging/message.h"
+#include "velo/features/messaging/user_profile.h"
 #include "velo/features/room/channel.h"
 
 namespace velo {
@@ -22,6 +23,8 @@ class MessageStore {
   using ChannelsCallback = base::OnceCallback<void(std::vector<Channel>)>;
   using MessagesCallback =
       base::OnceCallback<void(std::vector<Message>, int64_t last_seq)>;
+  using UserProfilesCallback =
+      base::OnceCallback<void(std::vector<UserProfile>)>;
 
   virtual ~MessageStore() = default;
 
@@ -44,6 +47,10 @@ class MessageStore {
   virtual void UpdateSenderProfile(const std::string& sender_id,
                                    const std::string& display_name,
                                    const std::string& avatar_file_id) = 0;
+
+  // 用户资料缓存持久化；key 是 user_id。
+  virtual void LoadUserProfiles(UserProfilesCallback callback) = 0;
+  virtual void UpsertUserProfile(UserProfile profile) = 0;
 
   // 退出登录时清除本地消息，避免账号切换后读到上一个账号的数据。
   virtual void ClearAll() = 0;

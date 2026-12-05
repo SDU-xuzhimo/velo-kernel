@@ -39,6 +39,8 @@ class SQLiteMessageStore : public MessageStore {
   void UpdateSenderProfile(const std::string& sender_id,
                            const std::string& display_name,
                            const std::string& avatar_file_id) override;
+  void LoadUserProfiles(UserProfilesCallback callback) override;
+  void UpsertUserProfile(UserProfile profile) override;
   void ClearAll() override;
 
  private:

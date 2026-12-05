@@ -79,6 +79,15 @@ constexpr char kMessagesSentCreatedIndex[] =
     "CREATE INDEX IF NOT EXISTS idx_messages_sent_created "
     "ON messages(status, created_at_ms)";
 
+constexpr char kUserProfilesSchema[] = R"(
+CREATE TABLE IF NOT EXISTS user_profiles (
+  user_id TEXT PRIMARY KEY,
+  display_name TEXT NOT NULL DEFAULT '',
+  avatar_file_id TEXT NOT NULL DEFAULT '',
+  profile_updated_at INTEGER NOT NULL DEFAULT 0,
+  last_checked_at INTEGER NOT NULL DEFAULT 0
+))";
+
 constexpr int kMaxMessagesPerChannel = 500;
 constexpr int64_t kMaxTotalMessageBytes = 16 * 1024 * 1024;
 constexpr int kPruneBatchSize = 200;
@@ -167,6 +176,19 @@ constexpr char kDeleteMessageSql[] =
     "DELETE FROM messages WHERE channel_id = ? AND id = ?";
 constexpr char kClearMessagesSql[] = "DELETE FROM messages";
 constexpr char kClearChannelsSql[] = "DELETE FROM channels";
+constexpr char kClearUserProfilesSql[] = "DELETE FROM user_profiles";
+
+constexpr char kLoadUserProfilesSql[] = R"(
+SELECT user_id, display_name, avatar_file_id, profile_updated_at,
+       last_checked_at
+FROM user_profiles
+)";
+
+constexpr char kUpsertUserProfileSql[] = R"(
+INSERT OR REPLACE INTO user_profiles
+  (user_id, display_name, avatar_file_id, profile_updated_at, last_checked_at)
+VALUES (?, ?, ?, ?, ?)
+)";
 
 std::string StatusToString(MessageStatus status) {
   switch (status) {
@@ -307,6 +329,8 @@ class SQLiteMessageStore::Core
   void UpdateSenderProfile(const std::string& sender_id,
                            const std::string& display_name,
                            const std::string& avatar_file_id);
+  void LoadUserProfiles(UserProfilesCallback callback);
+  void UpsertUserProfile(UserProfile profile);
   void ClearAll();
 
  private:
@@ -399,6 +423,10 @@ bool SQLiteMessageStore::Core::CreateSchema() {
   }
   if (!db_.Execute(kMessagesSentCreatedIndex)) {
     LOG(ERROR) << "[velo.store] create sent-created index failed";
+    return false;
+  }
+  if (!db_.Execute(kUserProfilesSchema)) {
+    LOG(ERROR) << "[velo.store] create user profiles schema failed";
     return false;
   }
   return true;
@@ -798,6 +826,45 @@ void SQLiteMessageStore::Core::UpdateSenderProfile(
   statement.Run();
 }
 
+void SQLiteMessageStore::Core::LoadUserProfiles(UserProfilesCallback callback) {
+  std::vector<UserProfile> profiles;
+  if (InitializeSync()) {
+    sql::Statement statement(db_.GetUniqueStatement(kLoadUserProfilesSql));
+    if (statement.is_valid()) {
+      while (statement.Step()) {
+        UserProfile profile;
+        profile.user_id = statement.ColumnString(0);
+        profile.display_name = statement.ColumnString(1);
+        profile.avatar_file_id = statement.ColumnString(2);
+        profile.profile_updated_at = statement.ColumnInt64(3);
+        profile.last_checked_at = statement.ColumnInt64(4);
+        profiles.push_back(std::move(profile));
+      }
+    }
+  }
+  std::move(callback).Run(std::move(profiles));
+}
+
+void SQLiteMessageStore::Core::UpsertUserProfile(UserProfile profile) {
+  if (profile.user_id.empty() || !InitializeSync()) {
+    return;
+  }
+  sql::Statement statement(db_.GetUniqueStatement(kUpsertUserProfileSql));
+  if (!statement.is_valid()) {
+    LOG(ERROR) << "[velo.store] invalid upsert user profile SQL: "
+               << db_.GetErrorMessage();
+    return;
+  }
+  statement.BindString(0, profile.user_id);
+  statement.BindString(1, profile.display_name);
+  statement.BindString(2, profile.avatar_file_id);
+  statement.BindInt64(3, profile.profile_updated_at);
+  statement.BindInt64(4, profile.last_checked_at);
+  if (!statement.Run()) {
+    LOG(ERROR) << "[velo.store] upsert user profile failed " << profile.user_id;
+  }
+}
+
 void SQLiteMessageStore::Core::ClearAll() {
   if (!InitializeSync()) {
     return;
@@ -806,7 +873,8 @@ void SQLiteMessageStore::Core::ClearAll() {
   if (!transaction.Begin()) {
     return;
   }
-  if (!db_.Execute(kClearMessagesSql) || !db_.Execute(kClearChannelsSql)) {
+  if (!db_.Execute(kClearMessagesSql) || !db_.Execute(kClearChannelsSql) ||
+      !db_.Execute(kClearUserProfilesSql)) {
     LOG(ERROR) << "[velo.store] clear message db failed";
     return;
   }
@@ -929,6 +997,30 @@ void SQLiteMessageStore::UpdateSenderProfile(
             core->UpdateSenderProfile(sender_id, display_name, avatar_file_id);
           },
           std::move(core), sender_id, display_name, avatar_file_id));
+}
+
+void SQLiteMessageStore::LoadUserProfiles(UserProfilesCallback callback) {
+  scoped_refptr<Core> core = core_;
+  task_runner_->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](scoped_refptr<Core> core, UserProfilesCallback callback) {
+            core->LoadUserProfiles(std::move(callback));
+          },
+          std::move(core),
+          base::BindPostTask(base::SequencedTaskRunner::GetCurrentDefault(),
+                             std::move(callback))));
+}
+
+void SQLiteMessageStore::UpsertUserProfile(UserProfile profile) {
+  scoped_refptr<Core> core = core_;
+  task_runner_->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](scoped_refptr<Core> core, UserProfile profile) {
+            core->UpsertUserProfile(std::move(profile));
+          },
+          std::move(core), std::move(profile)));
 }
 
 void SQLiteMessageStore::ClearAll() {

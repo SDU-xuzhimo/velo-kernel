@@ -123,6 +123,7 @@ MessageChannel::MessageChannel(SignalingClient* signaling,
                                SessionProvider* session,
                                EventDispatcher* dispatcher,
                                MessageStore* store,
+                               UserProfileCache* profile_cache,
                                std::string channel_id,
                                std::string room_id,
                                std::string domain_id)
@@ -130,6 +131,7 @@ MessageChannel::MessageChannel(SignalingClient* signaling,
       session_(session),
       dispatcher_(dispatcher),
       store_(store),
+      profile_cache_(profile_cache),
       channel_id_(std::move(channel_id)),
       room_id_(std::move(room_id)),
       domain_id_(std::move(domain_id)) {}
@@ -212,6 +214,7 @@ void MessageChannel::SyncFromLastSeq() {
   }
   // 重连后旧连接上的历史请求不会再有响应，清掉 in-flight 标记。
   history_request_in_flight_ = false;
+  profile_requests_in_flight_.clear();
   RequestSenderProfiles();
   FlushPending();
   if (oldest_seq_ == 0) {
@@ -323,6 +326,7 @@ void MessageChannel::Clear() {
   history_request_in_flight_ = false;
   has_more_older_ = false;
   history_mode_ = HistoryRequestMode::kAfter;
+  profile_requests_in_flight_.clear();
   opened_ = false;
   base::Value::Dict payload;
   payload.Set("channel_id", channel_id_);
@@ -522,24 +526,67 @@ void MessageChannel::RequestSenderProfiles() {
   if (!signaling_ || messages_.empty()) {
     return;
   }
+  const int64_t now_ms = base::Time::Now().InMillisecondsSinceUnixEpoch();
   std::set<std::string> seen;
-  base::Value::List user_ids;
+  std::vector<std::string> user_ids;
   for (const Message& message : messages_) {
-    if (message.sender_id.empty() ||
-        !seen.insert(message.sender_id).second) {
+    if (message.sender_id.empty() || !seen.insert(message.sender_id).second) {
       continue;
     }
-    user_ids.Append(message.sender_id);
-    if (user_ids.size() >= 200) {
-      break;
+    if (profile_requests_in_flight_.contains(message.sender_id)) {
+      continue;
+    }
+    if (profile_cache_ &&
+        !profile_cache_->NeedsRefresh(message.sender_id, now_ms)) {
+      continue;
+    }
+    user_ids.push_back(message.sender_id);
+  }
+  for (size_t offset = 0; offset < user_ids.size(); offset += 200) {
+    base::Value::List batch;
+    const size_t end = std::min(offset + 200, user_ids.size());
+    for (size_t i = offset; i < end; ++i) {
+      batch.Append(user_ids[i]);
+      profile_requests_in_flight_.insert(user_ids[i]);
+    }
+    base::Value::Dict data;
+    data.Set("user_ids", std::move(batch));
+    if (!signaling_->SendMessage("users.profiles", std::move(data))) {
+      for (size_t i = offset; i < end; ++i) {
+        profile_requests_in_flight_.erase(user_ids[i]);
+      }
     }
   }
-  if (user_ids.empty()) {
+}
+
+void MessageChannel::MaybeRequestSenderProfile(const std::string& sender_id) {
+  if (sender_id.empty() || !signaling_ ||
+      profile_requests_in_flight_.contains(sender_id)) {
     return;
   }
+  const int64_t now_ms = base::Time::Now().InMillisecondsSinceUnixEpoch();
+  if (profile_cache_ && !profile_cache_->NeedsRefresh(sender_id, now_ms)) {
+    return;
+  }
+  base::Value::List batch;
+  batch.Append(sender_id);
+  profile_requests_in_flight_.insert(sender_id);
   base::Value::Dict data;
-  data.Set("user_ids", std::move(user_ids));
-  signaling_->SendMessage("users.profiles", std::move(data));
+  data.Set("user_ids", std::move(batch));
+  if (!signaling_->SendMessage("users.profiles", std::move(data))) {
+    profile_requests_in_flight_.erase(sender_id);
+  }
+}
+
+void MessageChannel::OnSenderProfilesReceived(
+    const std::vector<std::string>& user_ids) {
+  for (const std::string& user_id : user_ids) {
+    profile_requests_in_flight_.erase(user_id);
+  }
+}
+
+void MessageChannel::ClearProfileRequests() {
+  profile_requests_in_flight_.clear();
 }
 
 void MessageChannel::HandleAck(const base::Value::Dict& data) {
@@ -612,6 +659,9 @@ void MessageChannel::HandleNew(const base::Value::Dict& data) {
     EmitUpdated(*existing);
   } else {
     EmitAdded(incoming);
+  }
+  if (!incoming.sender_id.empty()) {
+    MaybeRequestSenderProfile(incoming.sender_id);
   }
   SortMessages();
   AdvanceLoadedSeq();
@@ -702,6 +752,9 @@ void MessageChannel::HandleHistory(const base::Value::Dict& data) {
     has_more_older_ = has_more;
   }
   EmitHistoryLoaded(added, has_more);
+  if (added > 0) {
+    RequestSenderProfiles();
+  }
 
   if (mode == HistoryRequestMode::kAfter) {
     // 自动翻页，直到没有更多新历史，或者实时消息留下的缺口也被补上。

@@ -6,6 +6,7 @@ package org.chromium.velo;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -26,6 +27,7 @@ import org.chromium.content_public.browser.BrowserStartupController;
 import org.chromium.ui.base.ResourceBundle;
 import org.chromium.velo.crash.CrashReporter;
 import org.chromium.velo.crash.CrashUploader;
+import org.chromium.velo.ui.home.AvatarCache;
 
 /**
  * Application entry point. Runs in every process of the APK; must configure the
@@ -133,6 +135,14 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
     /** App 是否有可见 Activity；用于决定显示本地通知还是只更新未读 badge。 */
     public boolean isAppForeground() {
         return mStartedActivities > 0;
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            AvatarCache.clear();
+        }
     }
 
     /** Must be called before the native library is loaded. */
@@ -284,6 +294,7 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
                 mLastRoomStateJson = "";
                 mLastRoomChannelsJson = "";
                 mLastOpenedChannelJson = "";
+                AvatarCache.clear();
             } else if (payload != null && payload.contains("\"state\":\"logged_in\"")) {
                 mLastSignalingStateJson = "";
             }

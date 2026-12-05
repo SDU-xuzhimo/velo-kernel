@@ -12,7 +12,9 @@
 #include <optional>
 #include <utility>
 
+#include "base/functional/bind.h"
 #include "base/json/json_writer.h"
+#include "base/time/time.h"
 
 namespace velo {
 
@@ -42,6 +44,11 @@ MessageChannelManager::MessageChannelManager(SignalingClient* signaling,
       store_(store) {
   if (room_manager_) {
     room_manager_->AddObserver(this);
+  }
+  if (store_) {
+    store_->LoadUserProfiles(
+        base::BindOnce(&MessageChannelManager::OnUserProfilesLoaded,
+                       weak_factory_.GetWeakPtr()));
   }
 }
 
@@ -143,6 +150,8 @@ void MessageChannelManager::ClearAll() {
   channels_.clear();
   reported_read_seq_.clear();
   lru_channels_.clear();
+  profile_cache_.Clear();
+  joined_once_ = false;
   if (!active_channel_id_.empty()) {
     NotifyClosed(active_channel_id_);
   }
@@ -160,43 +169,32 @@ void MessageChannelManager::OnSignalingMessage(
     const std::string& type,
     const base::Value::Dict& data) {
   if (type == "user.updated" || type == "users.profiles") {
-    auto apply_user = [this](const base::Value::Dict& user) {
-      const std::string* id = user.FindString("id");
-      if (!id || id->empty()) {
-        return;
-      }
-      const std::string* display_name = user.FindString("display_name");
-      const std::string* username = user.FindString("username");
-      const std::string* avatar_file_id = user.FindString("avatar_file_id");
-      const std::string name =
-          display_name && !display_name->empty()
-              ? *display_name
-              : (username ? *username : std::string());
-      const std::string avatar =
-          avatar_file_id ? *avatar_file_id : std::string();
-      if (store_) {
-        store_->UpdateSenderProfile(*id, name, avatar);
-      }
-      for (auto& entry : channels_) {
-        entry.second->ApplySenderProfile(*id, name, avatar);
-      }
-      base::Value::Dict payload;
-      payload.Set("user_id", *id);
-      payload.Set("display_name", name);
-      payload.Set("avatar_file_id", avatar);
-      dispatcher_->Dispatch("chat.sender.updated", WriteJson(payload));
-    };
-
+    std::vector<std::string> received_ids;
     if (type == "user.updated") {
       const base::Value::Dict* user = data.FindDict("user");
       if (user) {
-        apply_user(*user);
+        if (const std::string* id = user->FindString("id");
+            id && !id->empty()) {
+          received_ids.push_back(*id);
+        }
+        ApplyUserProfile(*user);
       }
     } else if (const base::Value::List* users = data.FindList("users")) {
       for (const base::Value& item : *users) {
-        if (const base::Value::Dict* user = item.GetIfDict()) {
-          apply_user(*user);
+        const base::Value::Dict* user = item.GetIfDict();
+        if (!user) {
+          continue;
         }
+        if (const std::string* id = user->FindString("id");
+            id && !id->empty()) {
+          received_ids.push_back(*id);
+        }
+        ApplyUserProfile(*user);
+      }
+    }
+    if (!received_ids.empty()) {
+      for (auto& entry : channels_) {
+        entry.second->OnSenderProfilesReceived(received_ids);
       }
     }
     return;
@@ -208,6 +206,11 @@ void MessageChannelManager::OnSignalingMessage(
     const std::string* message = data.FindString("message");
     const std::string* request_type = data.FindString("request_type");
     const std::string* channel_id = data.FindString("channel_id");
+    if (request_type && *request_type == "users.profiles") {
+      for (auto& entry : channels_) {
+        entry.second->ClearProfileRequests();
+      }
+    }
     payload.Set("code", code ? *code : "unknown");
     payload.Set("message", message ? *message : "Signaling error");
     payload.Set("request_type", request_type ? *request_type : "");
@@ -257,9 +260,74 @@ void MessageChannelManager::OnSignalingMessage(
   }
 }
 
+void MessageChannelManager::ApplyUserProfile(const base::Value::Dict& user) {
+  const std::string* id = user.FindString("id");
+  if (!id || id->empty()) {
+    return;
+  }
+  const std::string* display_name = user.FindString("display_name");
+  const std::string* username = user.FindString("username");
+  const std::string* avatar_file_id = user.FindString("avatar_file_id");
+
+  UserProfile incoming;
+  incoming.user_id = *id;
+  incoming.display_name = display_name && !display_name->empty()
+                              ? *display_name
+                              : (username ? *username : std::string());
+  incoming.avatar_file_id = avatar_file_id ? *avatar_file_id : std::string();
+  if (std::optional<double> version = user.FindDouble("profile_updated_at")) {
+    incoming.profile_updated_at = static_cast<int64_t>(*version);
+  }
+
+  const int64_t now_ms = base::Time::Now().InMillisecondsSinceUnixEpoch();
+  const bool profile_changed =
+      profile_cache_.Upsert(std::move(incoming), now_ms);
+  const UserProfile* cached = profile_cache_.Find(*id);
+  if (!cached) {
+    return;
+  }
+  if (store_) {
+    // last_checked_at 也要落盘，避免冷启动后立刻重复请求。
+    store_->UpsertUserProfile(*cached);
+  }
+
+  // 即使资料版本没变，也修复本地消息里可能过期的 sender 快照。
+  bool messages_changed = false;
+  for (auto& entry : channels_) {
+    messages_changed |= entry.second->ApplySenderProfile(
+        *id, cached->display_name, cached->avatar_file_id);
+  }
+  if (!profile_changed && !messages_changed) {
+    return;
+  }
+  if ((profile_changed || messages_changed) && store_) {
+    store_->UpdateSenderProfile(*id, cached->display_name,
+                                cached->avatar_file_id);
+  }
+
+  base::Value::Dict payload;
+  payload.Set("user_id", *id);
+  payload.Set("display_name", cached->display_name);
+  payload.Set("avatar_file_id", cached->avatar_file_id);
+  payload.Set("profile_updated_at",
+              static_cast<double>(cached->profile_updated_at));
+  dispatcher_->Dispatch("chat.sender.updated", WriteJson(payload));
+}
+
+void MessageChannelManager::OnUserProfilesLoaded(
+    std::vector<UserProfile> profiles) {
+  profile_cache_.SetProfiles(std::move(profiles));
+}
+
 void MessageChannelManager::OnRoomJoined(const Room& room) {
   if (!room_manager_) {
     return;
+  }
+  // 首次连接信任本地缓存；重连补一次离线期间的资料变更。
+  if (joined_once_) {
+    profile_cache_.BumpGeneration();
+  } else {
+    joined_once_ = true;
   }
   // 重连后只补同步当前打开的频道；未打开频道的未读由 channels.list 提供。
   for (const Channel& channel : room_manager_->channels()) {
@@ -339,9 +407,9 @@ MessageChannel* MessageChannelManager::EnsureChannel(const Channel& channel) {
   }
   auto inserted = channels_.emplace(
       channel.id,
-      std::make_unique<MessageChannel>(signaling_, session_, dispatcher_, store_,
-                                       channel.id, channel.room_id,
-                                       channel.domain_id));
+      std::make_unique<MessageChannel>(signaling_, session_, dispatcher_,
+                                       store_, &profile_cache_, channel.id,
+                                       channel.room_id, channel.domain_id));
   TouchChannel(channel.id);
   return inserted.first->second.get();
 }

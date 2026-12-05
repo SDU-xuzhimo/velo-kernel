@@ -9,7 +9,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
-import android.content.res.Resources;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -93,6 +92,7 @@ public class TextChannelFragment extends BaseFragment {
     private final Map<String, List<TextView>> mAvatarViews = new HashMap<>();
     private final Map<String, String> mAvatarPaths = new HashMap<>();
     private final Set<String> mAvatarRequested = new HashSet<>();
+    private final Set<String> mAvatarLoading = new HashSet<>();
     private final Map<Long, DownloadTask> mDownloads = new HashMap<>();
     private final ExecutorService mImageExecutor = Executors.newSingleThreadExecutor();
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
@@ -658,11 +658,17 @@ public class TextChannelFragment extends BaseFragment {
             mAvatarViews
                     .computeIfAbsent(message.senderAvatarFileId, key -> new ArrayList<>())
                     .add(avatar);
-            String path = mAvatarPaths.get(message.senderAvatarFileId);
-            if (path != null) {
-                loadAvatarBitmap(avatar, path);
+            Bitmap cached = AvatarCache.get(message.senderAvatarFileId);
+            if (cached != null) {
+                // Fragment 重建后直接复用进程级 Bitmap，不下载、不 decode。
+                applyAvatarBitmap(avatar, cached);
             } else {
-                requestAvatar(message.senderAvatarFileId);
+                String path = mAvatarPaths.get(message.senderAvatarFileId);
+                if (path != null) {
+                    loadAvatarBitmap(message.senderAvatarFileId, path);
+                } else {
+                    requestAvatar(message.senderAvatarFileId);
+                }
             }
         }
         return avatar;
@@ -685,34 +691,62 @@ public class TextChannelFragment extends BaseFragment {
         mDownloads.put(downloadId, new DownloadTask(fileId, null, DownloadPurpose.AVATAR));
     }
 
-    private void loadAvatarBitmap(TextView view, String path) {
-        Context context = getContext();
-        if (context == null) {
+    private void loadAvatarBitmap(String fileId, String path) {
+        Bitmap cached = AvatarCache.get(fileId);
+        if (cached != null) {
+            applyAvatarToViews(fileId, cached);
             return;
         }
-        // Fragment 可能在上传/下载回调到达前被 detach；Resources 提前捕获，
-        // 回调里再做 isAdded 检查，避免 requireContext() 抛 IllegalStateException。
-        Resources resources = context.getResources();
+        // 同一头像可能被多条消息引用；只允许一个 decode 任务在飞。
+        if (!mAvatarLoading.add(fileId)) {
+            return;
+        }
+        Context context = getContext();
+        if (context == null) {
+            mAvatarLoading.remove(fileId);
+            return;
+        }
         mImageExecutor.execute(
                 () -> {
                     Bitmap bitmap = decodeSampled(path, 96);
-                    if (bitmap == null) {
-                        return;
-                    }
                     mMainHandler.post(
                             () -> {
-                                if (!isAdded() || getContext() == null
-                                        || view.getParent() == null) {
+                                mAvatarLoading.remove(fileId);
+                                if (bitmap == null) {
                                     return;
                                 }
-                                RoundedBitmapDrawable drawable =
-                                        RoundedBitmapDrawableFactory.create(
-                                                resources, bitmap);
-                                drawable.setCircular(true);
-                                view.setText("");
-                                view.setBackground(drawable);
+                                AvatarCache.put(fileId, bitmap);
+                                applyAvatarToViews(fileId, bitmap);
                             });
                 });
+    }
+
+    private void applyAvatarToViews(String fileId, Bitmap bitmap) {
+        if (!isAdded() || getContext() == null) {
+            return;
+        }
+        List<TextView> views = mAvatarViews.get(fileId);
+        if (views == null) {
+            return;
+        }
+        for (TextView view : views) {
+            if (view.getParent() == null) {
+                continue;
+            }
+            applyAvatarBitmap(view, bitmap);
+        }
+    }
+
+    private void applyAvatarBitmap(TextView view, Bitmap bitmap) {
+        Context context = getContext();
+        if (context == null || bitmap == null || bitmap.isRecycled()) {
+            return;
+        }
+        RoundedBitmapDrawable drawable =
+                RoundedBitmapDrawableFactory.create(context.getResources(), bitmap);
+        drawable.setCircular(true);
+        view.setText("");
+        view.setBackground(drawable);
     }
 
     private View buildTextBubble(Message message, boolean mine) {
@@ -1226,12 +1260,7 @@ public class TextChannelFragment extends BaseFragment {
             }
             if (task.purpose == DownloadPurpose.AVATAR) {
                 mAvatarPaths.put(task.fileId, path);
-                List<TextView> views = mAvatarViews.get(task.fileId);
-                if (views != null) {
-                    for (TextView view : views) {
-                        loadAvatarBitmap(view, path);
-                    }
-                }
+                loadAvatarBitmap(task.fileId, path);
             } else if (task.purpose == DownloadPurpose.THUMBNAIL) {
                 mThumbPaths.put(task.fileId, path);
                 List<ImageView> views = mThumbViews.get(task.fileId);

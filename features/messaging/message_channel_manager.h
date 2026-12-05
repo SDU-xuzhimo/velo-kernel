@@ -12,12 +12,14 @@
 #include <string>
 
 #include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/values.h"
 #include "velo/core/services/event/event_dispatcher.h"
 #include "velo/core/services/signaling/session_provider.h"
 #include "velo/core/services/signaling/signaling_client.h"
 #include "velo/features/messaging/message.h"
 #include "velo/features/messaging/message_channel.h"
+#include "velo/features/messaging/user_profile.h"
 #include "velo/features/room/channel.h"
 #include "velo/features/room/room.h"
 #include "velo/features/room/room_manager.h"
@@ -71,18 +73,25 @@ class MessageChannelManager : public SignalingClient::Handler,
   void MaybeSendReadForActiveChannel();
   void TouchChannel(const std::string& channel_id);
   void EvictChannelsIfNeeded();
+  void OnUserProfilesLoaded(std::vector<UserProfile> profiles);
+  void ApplyUserProfile(const base::Value::Dict& user);
 
   raw_ptr<SignalingClient> signaling_;
   raw_ptr<RoomManager> room_manager_;
   raw_ptr<SessionProvider> session_;
   raw_ptr<EventDispatcher> dispatcher_;
   raw_ptr<MessageStore> store_;
+  // 必须早于 channels_ 声明：MessageChannel 持有指向它的裸指针。
+  UserProfileCache profile_cache_;
   std::map<std::string, std::unique_ptr<MessageChannel>> channels_;
   std::map<std::string, int64_t> reported_read_seq_;
   // 最近使用的 MessageChannel，front 最新。
   std::list<std::string> lru_channels_;
   std::string active_channel_id_;
   std::string opened_channel_id_;
+  bool joined_once_ = false;
+  // 必须是最后一个成员。
+  base::WeakPtrFactory<MessageChannelManager> weak_factory_{this};
 };
 
 }  // namespace velo
