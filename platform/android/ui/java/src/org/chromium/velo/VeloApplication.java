@@ -28,6 +28,7 @@ import org.chromium.ui.base.ResourceBundle;
 import org.chromium.velo.crash.CrashReporter;
 import org.chromium.velo.crash.CrashUploader;
 import org.chromium.velo.ui.home.AvatarCache;
+import org.chromium.velo.ui.home.ThumbnailCache;
 
 /**
  * Application entry point. Runs in every process of the APK; must configure the
@@ -142,6 +143,7 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
         super.onTrimMemory(level);
         if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
             AvatarCache.clear();
+            ThumbnailCache.clear();
         }
     }
 
@@ -295,6 +297,7 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
                 mLastRoomChannelsJson = "";
                 mLastOpenedChannelJson = "";
                 AvatarCache.clear();
+                ThumbnailCache.clear();
             } else if (payload != null && payload.contains("\"state\":\"logged_in\"")) {
                 mLastSignalingStateJson = "";
             }

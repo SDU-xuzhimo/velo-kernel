@@ -167,19 +167,30 @@ void MessageChannel::OnLocalMessagesLoaded(std::vector<Message> local,
   messages_ = std::move(local);
   last_seq_ = std::max(last_seq_, last_seq);
   highest_seen_seq_ = std::max(highest_seen_seq_, last_seq_);
+  std::set<std::string> existing_ids;
+  std::set<int64_t> existing_seqs;
+  for (const Message& stored : messages_) {
+    if (!stored.id.empty()) {
+      existing_ids.insert(stored.id);
+    }
+    if (stored.server_seq > 0) {
+      existing_seqs.insert(stored.server_seq);
+    }
+  }
   for (Message& message : existing) {
-    bool found = false;
-    for (const Message& stored : messages_) {
-      if ((!message.id.empty() && stored.id == message.id) ||
-          (message.server_seq > 0 &&
-           stored.server_seq == message.server_seq)) {
-        found = true;
-        break;
-      }
+    const bool duplicate =
+        (!message.id.empty() && existing_ids.contains(message.id)) ||
+        (message.server_seq > 0 && existing_seqs.contains(message.server_seq));
+    if (duplicate) {
+      continue;
     }
-    if (!found) {
-      messages_.push_back(std::move(message));
+    if (!message.id.empty()) {
+      existing_ids.insert(message.id);
     }
+    if (message.server_seq > 0) {
+      existing_seqs.insert(message.server_seq);
+    }
+    messages_.push_back(std::move(message));
   }
   SortMessages();
   UpdateOldestSeq();
@@ -309,6 +320,9 @@ void MessageChannel::SendMessage(const MessageDraft& draft) {
   message.created_at_ms = base::Time::Now().InMillisecondsSinceUnixEpoch();
   message.status = MessageStatus::kPending;
   messages_.push_back(message);
+  if (!message.id.empty()) {
+    message_index_by_id_[message.id] = messages_.size() - 1;
+  }
   if (store_) {
     store_->UpsertMessage(message);
   }
@@ -322,6 +336,8 @@ void MessageChannel::Clear() {
     return;
   }
   messages_.clear();
+  message_index_by_id_.clear();
+  message_index_by_seq_.clear();
   last_seq_ = 0;
   oldest_seq_ = 0;
   highest_seen_seq_ = 0;
@@ -684,6 +700,7 @@ void MessageChannel::RemoveMessage(const std::string& message_id) {
   for (auto it = messages_.begin(); it != messages_.end(); ++it) {
     if (it->id == message_id) {
       messages_.erase(it);
+      RebuildIndexes();
       UpdateOldestSeq();
       if (store_) {
         store_->DeleteMessage(channel_id_, message_id);
@@ -820,24 +837,22 @@ bool MessageChannel::ParseMessage(const base::Value::Dict& data,
 }
 
 Message* MessageChannel::FindByClientId(const std::string& client_id) {
-  for (Message& message : messages_) {
-    if (message.id == client_id) {
-      return &message;
-    }
+  auto it = message_index_by_id_.find(client_id);
+  if (it == message_index_by_id_.end() || it->second >= messages_.size()) {
+    return nullptr;
   }
-  return nullptr;
+  return &messages_[it->second];
 }
 
 Message* MessageChannel::FindByServerSeq(int64_t server_seq) {
   if (server_seq <= 0) {
     return nullptr;
   }
-  for (Message& message : messages_) {
-    if (message.server_seq == server_seq) {
-      return &message;
-    }
+  auto it = message_index_by_seq_.find(server_seq);
+  if (it == message_index_by_seq_.end() || it->second >= messages_.size()) {
+    return nullptr;
   }
-  return nullptr;
+  return &messages_[it->second];
 }
 
 void MessageChannel::SortMessages() {
@@ -853,6 +868,22 @@ void MessageChannel::SortMessages() {
                      }
                      return a.created_at_ms < b.created_at_ms;
                    });
+  RebuildIndexes();
+}
+
+void MessageChannel::RebuildIndexes() {
+  message_index_by_id_.clear();
+  message_index_by_seq_.clear();
+  message_index_by_id_.reserve(messages_.size());
+  message_index_by_seq_.reserve(messages_.size());
+  for (size_t i = 0; i < messages_.size(); ++i) {
+    if (!messages_[i].id.empty()) {
+      message_index_by_id_[messages_[i].id] = i;
+    }
+    if (messages_[i].server_seq > 0) {
+      message_index_by_seq_[messages_[i].server_seq] = i;
+    }
+  }
 }
 
 void MessageChannel::EmitAdded(const Message& message) {

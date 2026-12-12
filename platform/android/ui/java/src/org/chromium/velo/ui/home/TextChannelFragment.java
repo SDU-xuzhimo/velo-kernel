@@ -96,16 +96,19 @@ public class TextChannelFragment extends BaseFragment {
     private static final String LOCAL_ATTACHMENT_PREFS = "velo_local_attachments";
 
     private final List<Message> mMessages = new ArrayList<>();
+    private final Map<String, Message> mMessageById = new HashMap<>();
+    private final Map<Long, Message> mMessageBySeq = new HashMap<>();
     private final Map<String, List<ImageView>> mThumbViews = new HashMap<>();
     private final Map<String, String> mThumbPaths = new HashMap<>();
     private final Set<String> mThumbRequested = new HashSet<>();
+    private final Set<String> mThumbLoading = new HashSet<>();
     private final Map<String, List<TextView>> mAvatarViews = new HashMap<>();
     private final Map<String, String> mAvatarPaths = new HashMap<>();
     private final Set<String> mAvatarRequested = new HashSet<>();
     private final Set<String> mAvatarLoading = new HashSet<>();
     private final Set<String> mStickerFileIds = new HashSet<>();
     private final Map<Long, DownloadTask> mDownloads = new HashMap<>();
-    private final ExecutorService mImageExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService mImageExecutor = Executors.newFixedThreadPool(3);
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
 
     private ActivityResultLauncher<String[]> mFilePicker;
@@ -130,6 +133,10 @@ public class TextChannelFragment extends BaseFragment {
     private boolean mHasOlder;
     private boolean mRedirecting;
     private boolean mDebugMessageSent;
+    private boolean mMessagesDirty;
+    private boolean mRenderScheduled;
+    private boolean mRenderScrollToBottom;
+    private long mMaxServerSeq;
 
     @Override
     public void onCreate(@Nullable Bundle savedInstanceState) {
@@ -715,12 +722,8 @@ public class TextChannelFragment extends BaseFragment {
             if (message == null || !mChannelId.equals(message.channelId)) {
                 return;
             }
-            long maxSeq = 0;
-            for (Message existing : mMessages) {
-                maxSeq = Math.max(maxSeq, existing.serverSeq);
-            }
+            boolean newest = message.serverSeq == 0 || message.serverSeq >= mMaxServerSeq;
             boolean added = upsertMessage(message);
-            boolean newest = message.serverSeq == 0 || message.serverSeq >= maxSeq;
             mLoading = false;
             renderMessages(added && newest);
         } catch (JSONException e) {
@@ -738,11 +741,14 @@ public class TextChannelFragment extends BaseFragment {
                 return;
             }
             String messageId = root.optString("message_id", "");
-            for (int i = 0; i < mMessages.size(); i++) {
-                if (mMessages.get(i).id.equals(messageId)) {
-                    mMessages.remove(i);
-                    break;
+            Message removed = mMessageById.remove(messageId);
+            if (removed != null) {
+                mMessages.remove(removed);
+                if (removed.serverSeq > 0) {
+                    mMessageBySeq.remove(removed.serverSeq);
                 }
+                rebuildMessageIndexes();
+                mMessagesDirty = false;
             }
             renderMessages(false);
         } catch (JSONException e) {
@@ -783,23 +789,60 @@ public class TextChannelFragment extends BaseFragment {
     }
 
     private boolean upsertMessage(Message message) {
-        for (int i = 0; i < mMessages.size(); i++) {
-            if (mMessages.get(i).id.equals(message.id)) {
-                mMessages.set(i, message);
-                sortMessages();
-                return false;
+        Message existing = mMessageById.get(message.id);
+        if (existing != null) {
+            if (existing.serverSeq > 0 && existing.serverSeq != message.serverSeq) {
+                mMessageBySeq.remove(existing.serverSeq);
             }
+            int index = mMessages.indexOf(existing);
+            if (index >= 0) {
+                mMessages.set(index, message);
+            } else {
+                mMessages.add(message);
+            }
+            mMessageById.put(message.id, message);
+            if (message.serverSeq > 0) {
+                mMessageBySeq.put(message.serverSeq, message);
+                mMaxServerSeq = Math.max(mMaxServerSeq, message.serverSeq);
+            }
+            mMessagesDirty = true;
+            return false;
         }
         mMessages.add(message);
-        sortMessages();
+        mMessageById.put(message.id, message);
+        if (message.serverSeq > 0) {
+            mMessageBySeq.put(message.serverSeq, message);
+            mMaxServerSeq = Math.max(mMaxServerSeq, message.serverSeq);
+        }
+        mMessagesDirty = true;
         return true;
     }
 
     private void sortMessages() {
+        if (!mMessagesDirty) {
+            return;
+        }
         Collections.sort(
                 mMessages,
                 Comparator.comparingLong((Message m) -> m.createdAtMs)
                         .thenComparingLong(m -> m.serverSeq));
+        rebuildMessageIndexes();
+        mMessagesDirty = false;
+    }
+
+    private void rebuildMessageIndexes() {
+        mMessageById.clear();
+        mMessageBySeq.clear();
+        mMaxServerSeq = 0;
+        for (Message message : mMessages) {
+            if (!message.id.isEmpty()) {
+                mMessageById.put(message.id, message);
+            }
+            if (message.serverSeq > 0) {
+                mMessageBySeq.put(message.serverSeq, message);
+                mMaxServerSeq = Math.max(mMaxServerSeq, message.serverSeq);
+            }
+        }
     }
 
     @Nullable
@@ -850,6 +893,25 @@ public class TextChannelFragment extends BaseFragment {
         if (mMessagesView == null) {
             return;
         }
+        mRenderScrollToBottom |= scrollToBottom;
+        if (mRenderScheduled) {
+            return;
+        }
+        mRenderScheduled = true;
+        mMessagesView.post(
+                () -> {
+                    mRenderScheduled = false;
+                    boolean scroll = mRenderScrollToBottom;
+                    mRenderScrollToBottom = false;
+                    renderMessagesNow(scroll);
+                });
+    }
+
+    private void renderMessagesNow(boolean scrollToBottom) {
+        if (!isAdded() || mMessagesView == null) {
+            return;
+        }
+        sortMessages();
         int previousScrollY = mScroll == null ? 0 : mScroll.getScrollY();
         mMessagesView.removeAllViews();
         mThumbViews.clear();
@@ -1398,17 +1460,28 @@ public class TextChannelFragment extends BaseFragment {
     }
 
     private void loadImageFromUri(ImageView image, Attachment attachment, Uri uri) {
+        mThumbViews
+                .computeIfAbsent(attachment.fileId, unused -> new ArrayList<>())
+                .add(image);
+        String key = attachment.fileId + ":local";
+        Bitmap cached = ThumbnailCache.get(key);
+        if (cached != null) {
+            image.setImageBitmap(cached);
+            return;
+        }
+        if (!mThumbLoading.add(key)) {
+            return;
+        }
         ContentResolver resolver = requireContext().getContentResolver();
         mImageExecutor.execute(
                 () -> {
                     Bitmap bitmap = decodeSampled(resolver, uri, 480);
                     mMainHandler.post(
                             () -> {
-                                if (image.getParent() == null) {
-                                    return;
-                                }
+                                mThumbLoading.remove(key);
                                 if (bitmap != null) {
-                                    image.setImageBitmap(bitmap);
+                                    ThumbnailCache.put(key, bitmap);
+                                    applyThumbnailToViews(attachment.fileId, bitmap);
                                 } else {
                                     // Persisted URI may no longer be readable.
                                     bindThumbnail(image, attachment);
@@ -1421,26 +1494,46 @@ public class TextChannelFragment extends BaseFragment {
         mThumbViews.computeIfAbsent(attachment.fileId, key -> new ArrayList<>()).add(image);
         String path = mThumbPaths.get(attachment.fileId);
         if (path != null) {
-            loadThumbnail(image, path);
+            loadThumbnail(image, attachment.fileId, path);
         } else {
             requestThumbnail(attachment.fileId);
         }
     }
 
-    private void loadThumbnail(ImageView image, String path) {
+    private void loadThumbnail(ImageView image, String key, String path) {
+        Bitmap cached = ThumbnailCache.get(key);
+        if (cached != null) {
+            image.setImageBitmap(cached);
+            return;
+        }
+        if (!mThumbLoading.add(key)) {
+            return;
+        }
         mImageExecutor.execute(
                 () -> {
                     Bitmap bitmap = decodeSampled(path, 480);
-                    if (bitmap == null) {
-                        return;
-                    }
                     mMainHandler.post(
                             () -> {
-                                if (image.getParent() != null) {
-                                    image.setImageBitmap(bitmap);
+                                mThumbLoading.remove(key);
+                                if (bitmap == null) {
+                                    return;
                                 }
+                                ThumbnailCache.put(key, bitmap);
+                                applyThumbnailToViews(key, bitmap);
                             });
                 });
+    }
+
+    private void applyThumbnailToViews(String key, Bitmap bitmap) {
+        List<ImageView> views = mThumbViews.get(key);
+        if (views == null) {
+            return;
+        }
+        for (ImageView view : views) {
+            if (view.getParent() != null) {
+                view.setImageBitmap(bitmap);
+            }
+        }
     }
 
     private void requestThumbnail(String fileId) {
@@ -1810,7 +1903,7 @@ public class TextChannelFragment extends BaseFragment {
                         if (task.animated) {
                             loadAnimatedImage(view, path);
                         } else {
-                            loadThumbnail(view, path);
+                            loadThumbnail(view, key, path);
                         }
                     }
                 }
