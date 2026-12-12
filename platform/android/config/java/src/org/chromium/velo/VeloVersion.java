@@ -11,7 +11,7 @@ import org.chromium.base.ContextUtils;
 
 /** Single source for the version shown in the UI, diagnostics, and crash reports. */
 public final class VeloVersion {
-    private static final String FALLBACK_VERSION = "1.0beta";
+    private static final String FALLBACK_VERSION = "1.0beta2";
     private static String sVersion;
 
     private VeloVersion() {}
