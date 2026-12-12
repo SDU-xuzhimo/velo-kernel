@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include "base/memory/raw_ptr.h"
@@ -91,6 +92,7 @@ class MessageChannel : public SignalingClient::Handler {
   Message* FindByClientId(const std::string& client_id);
   Message* FindByServerSeq(int64_t server_seq);
   void SortMessages();
+  void RebuildIndexes();
   void EmitAdded(const Message& message);
   void EmitUpdated(const Message& message);
   void EmitDeleted(const std::string& message_id);
@@ -122,6 +124,8 @@ class MessageChannel : public SignalingClient::Handler {
   HistoryRequestMode history_mode_ = HistoryRequestMode::kAfter;
   bool opened_ = false;
   std::vector<Message> messages_;
+  std::unordered_map<std::string, size_t> message_index_by_id_;
+  std::unordered_map<int64_t, size_t> message_index_by_seq_;
   // 已经发出、尚未收到响应的 users.profiles 用户。
   std::set<std::string> profile_requests_in_flight_;
   // 必须是最后一个成员。
