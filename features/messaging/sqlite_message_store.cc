@@ -88,6 +88,16 @@ CREATE TABLE IF NOT EXISTS user_profiles (
   last_checked_at INTEGER NOT NULL DEFAULT 0
 ))";
 
+constexpr char kUserStickersSchema[] = R"(
+CREATE TABLE IF NOT EXISTS user_stickers (
+  id TEXT PRIMARY KEY,
+  file_id TEXT NOT NULL,
+  name TEXT NOT NULL DEFAULT '',
+  mime TEXT NOT NULL DEFAULT '',
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL DEFAULT 0
+))";
+
 constexpr int kMaxMessagesPerChannel = 500;
 constexpr int64_t kMaxTotalMessageBytes = 16 * 1024 * 1024;
 constexpr int kPruneBatchSize = 200;
@@ -190,6 +200,20 @@ INSERT OR REPLACE INTO user_profiles
 VALUES (?, ?, ?, ?, ?)
 )";
 
+constexpr char kClearUserStickersSql[] = "DELETE FROM user_stickers";
+
+constexpr char kLoadUserStickersSql[] = R"(
+SELECT id, file_id, name, mime, size_bytes, created_at
+FROM user_stickers
+ORDER BY created_at DESC, id DESC
+)";
+
+constexpr char kInsertUserStickerSql[] = R"(
+INSERT OR REPLACE INTO user_stickers
+  (id, file_id, name, mime, size_bytes, created_at)
+VALUES (?, ?, ?, ?, ?, ?)
+)";
+
 std::string StatusToString(MessageStatus status) {
   switch (status) {
     case MessageStatus::kPending:
@@ -225,6 +249,7 @@ base::Value::Dict AttachmentToValue(const Attachment& attachment) {
   dict.Set("thumbnail_url", attachment.thumbnail_url);
   dict.Set("download_url", attachment.download_url);
   dict.Set("sha256", attachment.sha256);
+  dict.Set("sticker", attachment.sticker);
   return dict;
 }
 
@@ -284,6 +309,7 @@ void AttachmentsFromJson(const std::string& json,
     if (const std::string* sha256 = dict->FindString("sha256")) {
       attachment.sha256 = *sha256;
     }
+    attachment.sticker = dict->FindBool("sticker").value_or(false);
     attachments->push_back(std::move(attachment));
   }
 }
@@ -331,6 +357,8 @@ class SQLiteMessageStore::Core
                            const std::string& avatar_file_id);
   void LoadUserProfiles(UserProfilesCallback callback);
   void UpsertUserProfile(UserProfile profile);
+  void LoadUserStickers(UserStickersCallback callback);
+  void ReplaceUserStickers(std::vector<UserSticker> stickers);
   void ClearAll();
 
  private:
@@ -427,6 +455,10 @@ bool SQLiteMessageStore::Core::CreateSchema() {
   }
   if (!db_.Execute(kUserProfilesSchema)) {
     LOG(ERROR) << "[velo.store] create user profiles schema failed";
+    return false;
+  }
+  if (!db_.Execute(kUserStickersSchema)) {
+    LOG(ERROR) << "[velo.store] create user stickers schema failed";
     return false;
   }
   return true;
@@ -865,6 +897,59 @@ void SQLiteMessageStore::Core::UpsertUserProfile(UserProfile profile) {
   }
 }
 
+void SQLiteMessageStore::Core::LoadUserStickers(
+    UserStickersCallback callback) {
+  std::vector<UserSticker> stickers;
+  if (InitializeSync()) {
+    sql::Statement statement(db_.GetUniqueStatement(kLoadUserStickersSql));
+    if (statement.is_valid()) {
+      while (statement.Step()) {
+        UserSticker sticker;
+        sticker.id = statement.ColumnString(0);
+        sticker.file_id = statement.ColumnString(1);
+        sticker.name = statement.ColumnString(2);
+        sticker.mime = statement.ColumnString(3);
+        sticker.size_bytes = statement.ColumnInt64(4);
+        sticker.created_at = statement.ColumnInt64(5);
+        stickers.push_back(std::move(sticker));
+      }
+    }
+  }
+  std::move(callback).Run(std::move(stickers));
+}
+
+void SQLiteMessageStore::Core::ReplaceUserStickers(
+    std::vector<UserSticker> stickers) {
+  if (!InitializeSync()) {
+    return;
+  }
+  sql::Transaction transaction(&db_);
+  if (!transaction.Begin()) {
+    return;
+  }
+  if (!db_.Execute(kClearUserStickersSql)) {
+    LOG(ERROR) << "[velo.store] clear user stickers failed";
+    return;
+  }
+  for (const UserSticker& sticker : stickers) {
+    if (sticker.id.empty() || sticker.file_id.empty()) {
+      continue;
+    }
+    sql::Statement insert(db_.GetUniqueStatement(kInsertUserStickerSql));
+    if (!insert.is_valid()) {
+      continue;
+    }
+    insert.BindString(0, sticker.id);
+    insert.BindString(1, sticker.file_id);
+    insert.BindString(2, sticker.name);
+    insert.BindString(3, sticker.mime);
+    insert.BindInt64(4, sticker.size_bytes);
+    insert.BindInt64(5, sticker.created_at);
+    insert.Run();
+  }
+  transaction.Commit();
+}
+
 void SQLiteMessageStore::Core::ClearAll() {
   if (!InitializeSync()) {
     return;
@@ -874,7 +959,8 @@ void SQLiteMessageStore::Core::ClearAll() {
     return;
   }
   if (!db_.Execute(kClearMessagesSql) || !db_.Execute(kClearChannelsSql) ||
-      !db_.Execute(kClearUserProfilesSql)) {
+      !db_.Execute(kClearUserProfilesSql) ||
+      !db_.Execute(kClearUserStickersSql)) {
     LOG(ERROR) << "[velo.store] clear message db failed";
     return;
   }
@@ -1021,6 +1107,31 @@ void SQLiteMessageStore::UpsertUserProfile(UserProfile profile) {
             core->UpsertUserProfile(std::move(profile));
           },
           std::move(core), std::move(profile)));
+}
+
+void SQLiteMessageStore::LoadUserStickers(UserStickersCallback callback) {
+  scoped_refptr<Core> core = core_;
+  task_runner_->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](scoped_refptr<Core> core, UserStickersCallback callback) {
+            core->LoadUserStickers(std::move(callback));
+          },
+          std::move(core),
+          base::BindPostTask(base::SequencedTaskRunner::GetCurrentDefault(),
+                             std::move(callback))));
+}
+
+void SQLiteMessageStore::ReplaceUserStickers(
+    std::vector<UserSticker> stickers) {
+  scoped_refptr<Core> core = core_;
+  task_runner_->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          [](scoped_refptr<Core> core, std::vector<UserSticker> stickers) {
+            core->ReplaceUserStickers(std::move(stickers));
+          },
+          std::move(core), std::move(stickers)));
 }
 
 void SQLiteMessageStore::ClearAll() {

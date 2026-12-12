@@ -233,8 +233,10 @@ public class AccountSecurityFragment extends BaseFragment {
 
         EditText oldInput = passwordInput(context, "当前密码");
         EditText newInput = passwordInput(context, "新密码（至少 8 位）");
+        EditText confirmInput = passwordInput(context, "再次输入新密码");
         form.addView(oldInput);
         form.addView(newInput);
+        form.addView(confirmInput);
 
         new AlertDialog.Builder(context)
                 .setTitle("修改密码")
@@ -244,8 +246,13 @@ public class AccountSecurityFragment extends BaseFragment {
                         (dialog, which) -> {
                             String oldPassword = oldInput.getText().toString();
                             String newPassword = newInput.getText().toString();
+                            String confirmPassword = confirmInput.getText().toString();
                             if (oldPassword.isEmpty() || newPassword.length() < 8) {
                                 toast("请输入当前密码，新密码至少 8 位");
+                                return;
+                            }
+                            if (!newPassword.equals(confirmPassword)) {
+                                toast("两次输入的新密码不一致");
                                 return;
                             }
                             VeloRuntime runtime = runtime();

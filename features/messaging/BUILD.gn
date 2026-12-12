@@ -12,8 +12,12 @@ source_set("messaging") {
     "message_channel.h",
     "message_channel_manager.cc",
     "message_channel_manager.h",
+    "emoji.cc",
+    "emoji.h",
     "user_profile.cc",
     "user_profile.h",
+    "user_sticker.cc",
+    "user_sticker.h",
   ]
 
   deps = [

@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
@@ -20,6 +21,7 @@
 #include "velo/features/messaging/message.h"
 #include "velo/features/messaging/message_channel.h"
 #include "velo/features/messaging/user_profile.h"
+#include "velo/features/messaging/user_sticker.h"
 #include "velo/features/room/channel.h"
 #include "velo/features/room/room.h"
 #include "velo/features/room/room_manager.h"
@@ -49,6 +51,12 @@ class MessageChannelManager : public SignalingClient::Handler,
   void DeleteMessage(const std::string& message_id);
   void ClearAll();
 
+  // 账号级收藏表情同步。
+  void SyncStickers();
+  void AddSticker(const std::string& file_id);
+  void RemoveSticker(const std::string& file_id);
+  std::string GetStickersJson() const;
+
   const std::string& active_channel_id() const { return active_channel_id_; }
   MessageChannel* GetChannel(const std::string& channel_id);
 
@@ -75,6 +83,12 @@ class MessageChannelManager : public SignalingClient::Handler,
   void EvictChannelsIfNeeded();
   void OnUserProfilesLoaded(std::vector<UserProfile> profiles);
   void ApplyUserProfile(const base::Value::Dict& user);
+  void OnStickersLoaded(std::vector<UserSticker> stickers);
+  void ApplyStickers(const base::Value::List& list);
+  void DispatchStickersUpdated();
+
+  std::vector<UserSticker> stickers_;
+  bool stickers_server_loaded_ = false;
 
   raw_ptr<SignalingClient> signaling_;
   raw_ptr<RoomManager> room_manager_;

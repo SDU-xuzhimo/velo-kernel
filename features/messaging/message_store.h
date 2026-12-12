@@ -12,6 +12,7 @@
 #include "base/functional/callback.h"
 #include "velo/features/messaging/message.h"
 #include "velo/features/messaging/user_profile.h"
+#include "velo/features/messaging/user_sticker.h"
 #include "velo/features/room/channel.h"
 
 namespace velo {
@@ -25,6 +26,8 @@ class MessageStore {
       base::OnceCallback<void(std::vector<Message>, int64_t last_seq)>;
   using UserProfilesCallback =
       base::OnceCallback<void(std::vector<UserProfile>)>;
+  using UserStickersCallback =
+      base::OnceCallback<void(std::vector<UserSticker>)>;
 
   virtual ~MessageStore() = default;
 
@@ -51,6 +54,10 @@ class MessageStore {
   // 用户资料缓存持久化；key 是 user_id。
   virtual void LoadUserProfiles(UserProfilesCallback callback) = 0;
   virtual void UpsertUserProfile(UserProfile profile) = 0;
+
+  // 收藏表情本地缓存；服务端仍为最终数据源。
+  virtual void LoadUserStickers(UserStickersCallback callback) = 0;
+  virtual void ReplaceUserStickers(std::vector<UserSticker> stickers) = 0;
 
   // 退出登录时清除本地消息，避免账号切换后读到上一个账号的数据。
   virtual void ClearAll() = 0;

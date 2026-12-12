@@ -463,14 +463,15 @@ static void JNI_VeloRuntime_SendChatAttachment(
     const JavaRef<jstring>& kind,
     const JavaRef<jstring>& name,
     const JavaRef<jstring>& mime,
-    jlong size_bytes) {
+    jlong size_bytes,
+    jboolean sticker) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_SendChatAttachment");
   FromHandle(handle)->runtime()->SendChatAttachment(
       ConvertJavaStringToUTF8(env, file_id),
       ConvertJavaStringToUTF8(env, kind),
       ConvertJavaStringToUTF8(env, name),
       ConvertJavaStringToUTF8(env, mime),
-      static_cast<int64_t>(size_bytes));
+      static_cast<int64_t>(size_bytes), sticker == JNI_TRUE);
 }
 
 static void JNI_VeloRuntime_UpdateProfile(JNIEnv* env,
@@ -538,6 +539,62 @@ static ScopedJavaLocalRef<jstring> JNI_VeloRuntime_GetAuthState(JNIEnv* env,
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_GetAuthState");
   return ConvertUTF8ToJavaString(env,
                                  FromHandle(handle)->runtime()->GetAuthState());
+}
+
+static ScopedJavaLocalRef<jstring> JNI_VeloRuntime_GetEmojiCatalogJson(
+    JNIEnv* env,
+    jlong handle) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_GetEmojiCatalogJson");
+  return ConvertUTF8ToJavaString(
+      env, FromHandle(handle)->runtime()->GetEmojiCatalogJson());
+}
+
+static ScopedJavaLocalRef<jstring> JNI_VeloRuntime_GetEmojiDisplayText(
+    JNIEnv* env,
+    jlong handle,
+    const JavaRef<jstring>& body) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_GetEmojiDisplayText");
+  return ConvertUTF8ToJavaString(
+      env, FromHandle(handle)->runtime()->GetEmojiDisplayText(
+               ConvertJavaStringToUTF8(env, body)));
+}
+
+static ScopedJavaLocalRef<jstring> JNI_VeloRuntime_GetEmojiToken(
+    JNIEnv* env,
+    jlong handle,
+    const JavaRef<jstring>& pack_id,
+    const JavaRef<jstring>& item_id) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_GetEmojiToken");
+  return ConvertUTF8ToJavaString(
+      env, FromHandle(handle)->runtime()->GetEmojiToken(
+               ConvertJavaStringToUTF8(env, pack_id),
+               ConvertJavaStringToUTF8(env, item_id)));
+}
+
+static ScopedJavaLocalRef<jstring> JNI_VeloRuntime_GetStickersJson(
+    JNIEnv* env,
+    jlong handle) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_GetStickersJson");
+  return ConvertUTF8ToJavaString(
+      env, FromHandle(handle)->runtime()->GetStickersJson());
+}
+
+static void JNI_VeloRuntime_AddSticker(
+    JNIEnv* env,
+    jlong handle,
+    const JavaRef<jstring>& file_id) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_AddSticker");
+  FromHandle(handle)->runtime()->AddSticker(
+      ConvertJavaStringToUTF8(env, file_id));
+}
+
+static void JNI_VeloRuntime_RemoveSticker(
+    JNIEnv* env,
+    jlong handle,
+    const JavaRef<jstring>& file_id) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_RemoveSticker");
+  FromHandle(handle)->runtime()->RemoveSticker(
+      ConvertJavaStringToUTF8(env, file_id));
 }
 
 static void JNI_VeloRuntime_Destroy(JNIEnv* env, jlong handle) {

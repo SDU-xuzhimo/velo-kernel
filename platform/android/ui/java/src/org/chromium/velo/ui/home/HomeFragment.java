@@ -5,12 +5,9 @@
 package org.chromium.velo.ui.home;
 
 import android.content.res.ColorStateList;
-import android.graphics.Insets;
-import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowInsets;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -56,28 +53,17 @@ public class HomeFragment extends BaseFragment {
 
     private void applyBottomNavInsets(View root) {
         View nav = root.findViewById(R.id.home_bottom_nav);
-        nav.setOnApplyWindowInsetsListener(
-                (view, insets) -> {
-                    int bottom;
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        Insets bars = insets.getInsets(WindowInsets.Type.systemBars());
-                        bottom = bars.bottom;
-                    } else {
-                        bottom = insets.getSystemWindowInsetBottom();
-                    }
-                    ViewGroup.LayoutParams params = view.getLayoutParams();
-                    int targetHeight = dp(66) + bottom;
-                    if (params.height != targetHeight) {
-                        params.height = targetHeight;
-                        view.setLayoutParams(params);
-                    }
-                    view.setPadding(
-                            view.getPaddingLeft(),
-                            view.getPaddingTop(),
-                            view.getPaddingRight(),
-                            bottom);
-                    return insets;
-                });
+        ViewGroup.LayoutParams params = nav.getLayoutParams();
+        int targetHeight = dp(66);
+        if (params.height != targetHeight) {
+            params.height = targetHeight;
+            nav.setLayoutParams(params);
+        }
+        nav.setPadding(
+                nav.getPaddingLeft(),
+                nav.getPaddingTop(),
+                nav.getPaddingRight(),
+                0);
     }
 
     private int dp(int value) {

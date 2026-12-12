@@ -15,6 +15,7 @@
 #include "base/functional/bind.h"
 #include "base/json/json_writer.h"
 #include "base/time/time.h"
+#include "velo/features/messaging/emoji.h"
 
 namespace velo {
 
@@ -48,6 +49,9 @@ MessageChannelManager::MessageChannelManager(SignalingClient* signaling,
   if (store_) {
     store_->LoadUserProfiles(
         base::BindOnce(&MessageChannelManager::OnUserProfilesLoaded,
+                       weak_factory_.GetWeakPtr()));
+    store_->LoadUserStickers(
+        base::BindOnce(&MessageChannelManager::OnStickersLoaded,
                        weak_factory_.GetWeakPtr()));
   }
 }
@@ -154,6 +158,8 @@ void MessageChannelManager::ClearAll() {
   reported_read_seq_.clear();
   lru_channels_.clear();
   profile_cache_.Clear();
+  stickers_.clear();
+  stickers_server_loaded_ = false;
   joined_once_ = false;
   if (!active_channel_id_.empty()) {
     NotifyClosed(active_channel_id_);
@@ -171,6 +177,13 @@ MessageChannel* MessageChannelManager::GetChannel(
 void MessageChannelManager::OnSignalingMessage(
     const std::string& type,
     const base::Value::Dict& data) {
+  if (type == "stickers.list" || type == "stickers.updated") {
+    if (const base::Value::List* list = data.FindList("stickers")) {
+      ApplyStickers(*list);
+    }
+    return;
+  }
+
   if (type == "user.updated" || type == "users.profiles") {
     std::vector<std::string> received_ids;
     if (type == "user.updated") {
@@ -322,6 +335,113 @@ void MessageChannelManager::OnUserProfilesLoaded(
   profile_cache_.SetProfiles(std::move(profiles));
 }
 
+void MessageChannelManager::SyncStickers() {
+  if (!signaling_ || signaling_->state() != SignalingClient::State::kReady) {
+    return;
+  }
+  signaling_->SendMessage("stickers.list", base::Value::Dict());
+}
+
+void MessageChannelManager::AddSticker(const std::string& file_id) {
+  if (file_id.empty() || !signaling_ ||
+      signaling_->state() != SignalingClient::State::kReady) {
+    return;
+  }
+  base::Value::Dict data;
+  data.Set("file_id", file_id);
+  signaling_->SendMessage("stickers.add", std::move(data));
+}
+
+void MessageChannelManager::RemoveSticker(const std::string& file_id) {
+  if (file_id.empty() || !signaling_ ||
+      signaling_->state() != SignalingClient::State::kReady) {
+    return;
+  }
+  base::Value::Dict data;
+  data.Set("file_id", file_id);
+  signaling_->SendMessage("stickers.remove", std::move(data));
+}
+
+void MessageChannelManager::ApplyStickers(const base::Value::List& list) {
+  stickers_.clear();
+  stickers_server_loaded_ = true;
+  for (const base::Value& item : list) {
+    const base::Value::Dict* dict = item.GetIfDict();
+    if (!dict) {
+      continue;
+    }
+    UserSticker sticker;
+    if (const std::string* id = dict->FindString("id")) {
+      sticker.id = *id;
+    }
+    if (const std::string* file_id = dict->FindString("file_id")) {
+      sticker.file_id = *file_id;
+    }
+    if (const std::string* name = dict->FindString("name")) {
+      sticker.name = *name;
+    }
+    if (const std::string* mime = dict->FindString("mime")) {
+      sticker.mime = *mime;
+    }
+    if (std::optional<double> size = dict->FindDouble("size_bytes")) {
+      sticker.size_bytes = static_cast<int64_t>(*size);
+    }
+    if (std::optional<double> created = dict->FindDouble("created_at")) {
+      sticker.created_at = static_cast<int64_t>(*created);
+    }
+    if (!sticker.file_id.empty()) {
+      stickers_.push_back(std::move(sticker));
+    }
+  }
+  if (store_) {
+    store_->ReplaceUserStickers(stickers_);
+  }
+  DispatchStickersUpdated();
+}
+
+void MessageChannelManager::OnStickersLoaded(
+    std::vector<UserSticker> stickers) {
+  if (stickers_server_loaded_) {
+    return;
+  }
+  stickers_ = std::move(stickers);
+  DispatchStickersUpdated();
+}
+
+void MessageChannelManager::DispatchStickersUpdated() {
+  base::Value::List list;
+  for (const UserSticker& sticker : stickers_) {
+    base::Value::Dict item;
+    item.Set("id", sticker.id);
+    item.Set("file_id", sticker.file_id);
+    item.Set("name", sticker.name);
+    item.Set("mime", sticker.mime);
+    item.Set("size_bytes", static_cast<double>(sticker.size_bytes));
+    item.Set("created_at", static_cast<double>(sticker.created_at));
+    list.Append(std::move(item));
+  }
+  base::Value::Dict payload;
+  payload.Set("stickers", std::move(list));
+  dispatcher_->Dispatch("stickers.updated", WriteJson(payload));
+}
+
+std::string MessageChannelManager::GetStickersJson() const {
+  base::Value::List list;
+  for (const UserSticker& sticker : stickers_) {
+    base::Value::Dict item;
+    item.Set("id", sticker.id);
+    item.Set("file_id", sticker.file_id);
+    item.Set("name", sticker.name);
+    item.Set("mime", sticker.mime);
+    item.Set("size_bytes", static_cast<double>(sticker.size_bytes));
+    item.Set("created_at", static_cast<double>(sticker.created_at));
+    list.Append(std::move(item));
+  }
+  base::Value::Dict payload;
+  payload.Set("stickers", std::move(list));
+  return WriteJson(payload);
+}
+
 void MessageChannelManager::OnRoomJoined(const Room& room) {
   if (!room_manager_) {
     return;
@@ -332,6 +452,7 @@ void MessageChannelManager::OnRoomJoined(const Room& room) {
   } else {
     joined_once_ = true;
   }
+  SyncStickers();
   // 重连后只补同步当前打开的频道；未打开频道的未读由 channels.list 提供。
   for (const Channel& channel : room_manager_->channels()) {
     if (channel.kind == ChannelKind::kText && channel.joined &&
@@ -453,8 +574,10 @@ void MessageChannelManager::HandleChannelActivity(
     preview = "[视频]";
   } else if (kind && *kind == "file") {
     preview = "[文件]";
+  } else if (kind && *kind == "sticker") {
+    preview = "[表情]";
   } else {
-    preview = body ? *body : std::string();
+    preview = body ? EmojiCatalog::Get().DisplayText(*body) : std::string();
   }
 
   const bool mine = session_ && session_->IsLoggedIn() &&

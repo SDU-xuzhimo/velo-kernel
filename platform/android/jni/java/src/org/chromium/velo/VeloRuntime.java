@@ -531,6 +531,17 @@ public class VeloRuntime {
     /** 发送已上传文件作为聊天附件。 */
     public void sendChatAttachment(
             String fileId, String kind, String name, String mime, long sizeBytes) {
+        sendChatAttachment(fileId, kind, name, mime, sizeBytes, false);
+    }
+
+    /** 发送已上传文件作为聊天附件；sticker=true 时按图片表情渲染。 */
+    public void sendChatAttachment(
+            String fileId,
+            String kind,
+            String name,
+            String mime,
+            long sizeBytes,
+            boolean sticker) {
         VeloRuntimeJni.get()
                 .sendChatAttachment(
                         mNativeVeloRuntime,
@@ -538,13 +549,50 @@ public class VeloRuntime {
                         kind == null ? "file" : kind,
                         name == null ? "" : name,
                         mime == null ? "" : mime,
-                        sizeBytes);
+                        sizeBytes,
+                        sticker);
     }
 
     /** 当前登录态，如 logged_out / restoring / logged_in。 */
     public String getAuthState() {
         if (mNativeVeloRuntime == 0) return "destroyed";
         return VeloRuntimeJni.get().getAuthState(mNativeVeloRuntime);
+    }
+
+    /** 内置表情包目录 JSON。 */
+    public String getEmojiCatalogJson() {
+        if (mNativeVeloRuntime == 0) return "{\"packs\":[]}";
+        return VeloRuntimeJni.get().getEmojiCatalogJson(mNativeVeloRuntime);
+    }
+
+    /** 把消息 body 中的 [emoji:pack:id] token 替换为可显示文本。 */
+    public String getEmojiDisplayText(String body) {
+        if (mNativeVeloRuntime == 0 || body == null) return body == null ? "" : body;
+        return VeloRuntimeJni.get()
+                .getEmojiDisplayText(mNativeVeloRuntime, body);
+    }
+
+    /** 把表情项编码为消息 token。 */
+    public String getEmojiToken(String packId, String itemId) {
+        if (mNativeVeloRuntime == 0 || packId == null || itemId == null) return "";
+        return VeloRuntimeJni.get()
+                .getEmojiToken(mNativeVeloRuntime, packId, itemId);
+    }
+
+    /** 当前账号收藏表情 JSON。 */
+    public String getStickersJson() {
+        if (mNativeVeloRuntime == 0) return "{\"stickers\":[]}";
+        return VeloRuntimeJni.get().getStickersJson(mNativeVeloRuntime);
+    }
+
+    public void addSticker(String fileId) {
+        if (mNativeVeloRuntime == 0 || fileId == null) return;
+        VeloRuntimeJni.get().addSticker(mNativeVeloRuntime, fileId);
+    }
+
+    public void removeSticker(String fileId) {
+        if (mNativeVeloRuntime == 0 || fileId == null) return;
+        VeloRuntimeJni.get().removeSticker(mNativeVeloRuntime, fileId);
     }
 
     /** Releases the native object. Safe to call more than once. */
@@ -649,7 +697,8 @@ public class VeloRuntime {
                 String kind,
                 String name,
                 String mime,
-                long sizeBytes);
+                long sizeBytes,
+                boolean sticker);
 
         void deleteMessage(long handle, String messageId);
 
@@ -686,6 +735,18 @@ public class VeloRuntime {
         void clearDownloadCache(long handle);
 
         String getAuthState(long handle);
+
+        String getEmojiCatalogJson(long handle);
+
+        String getEmojiDisplayText(long handle, String body);
+
+        String getEmojiToken(long handle, String packId, String itemId);
+
+        String getStickersJson(long handle);
+
+        void addSticker(long handle, String fileId);
+
+        void removeSticker(long handle, String fileId);
 
         void destroy(long handle);
     }

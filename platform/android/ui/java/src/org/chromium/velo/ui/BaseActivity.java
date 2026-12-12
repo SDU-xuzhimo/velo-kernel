@@ -4,18 +4,18 @@
 
 package org.chromium.velo.ui;
 
-import android.graphics.Insets;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.Window;
-import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
 import androidx.fragment.app.FragmentActivity;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import org.chromium.velo.R;
 
@@ -33,6 +33,7 @@ public abstract class BaseActivity extends FragmentActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         setContentView(R.layout.activity_new_page);
         applySystemBars();
         applyWindowInsets();
@@ -46,25 +47,17 @@ public abstract class BaseActivity extends FragmentActivity {
 
     private void applyWindowInsets() {
         View root = findViewById(R.id.new_page_container);
-        root.setOnApplyWindowInsetsListener(
+        ViewCompat.setOnApplyWindowInsetsListener(
+                root,
                 (view, insets) -> {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        Insets bars =
-                                insets.getInsets(
-                                        WindowInsets.Type.systemBars()
-                                                | WindowInsets.Type.displayCutout());
-                        view.setPadding(bars.left, bars.top, bars.right, 0);
-                    } else {
-                        // API 29 fallback.
-                        view.setPadding(
-                                insets.getSystemWindowInsetLeft(),
-                                insets.getSystemWindowInsetTop(),
-                                insets.getSystemWindowInsetRight(),
-                                0);
-                    }
+                    androidx.core.graphics.Insets bars =
+                            insets.getInsets(
+                                    WindowInsetsCompat.Type.systemBars()
+                                            | WindowInsetsCompat.Type.displayCutout());
+                    view.setPadding(bars.left, bars.top, bars.right, bars.bottom);
                     return insets;
                 });
-        root.requestApplyInsets();
+        ViewCompat.requestApplyInsets(root);
     }
 
     protected void applySystemBars() {
