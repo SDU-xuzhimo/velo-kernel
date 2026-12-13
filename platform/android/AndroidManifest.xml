@@ -6,7 +6,7 @@
 -->
 
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="org.chromium.velo">
+    package="org.SKZN.velo">
 
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.INTERNET" />
@@ -103,7 +103,7 @@
             android:exported="false" />
         <provider
             android:name="androidx.core.content.FileProvider"
-            android:authorities="org.chromium.velo.fileprovider"
+            android:authorities="org.SKZN.velo.fileprovider"
             android:exported="false"
             android:grantUriPermissions="true">
             <meta-data

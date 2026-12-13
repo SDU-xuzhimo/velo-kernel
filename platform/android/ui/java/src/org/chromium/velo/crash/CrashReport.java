@@ -4,8 +4,10 @@
 
 package org.chromium.velo.crash;
 
+import android.content.Context;
 import android.os.Build;
 
+import org.chromium.base.ContextUtils;
 import org.chromium.velo.DeviceInfo;
 import org.chromium.velo.VeloVersion;
 
@@ -47,12 +49,17 @@ final class CrashReport {
     }
 
     static String deviceText(String process, String username) {
+        String packageName = "org.SKZN.velo";
+        Context context = ContextUtils.getApplicationContext();
+        if (context != null && context.getPackageName() != null) {
+            packageName = context.getPackageName();
+        }
         return "SKTalk crash report\n"
                 + "app_version="
                 + VeloVersion.get()
                 + "\n"
                 + "package="
-                + "org.chromium.velo"
+                + packageName
                 + "\n"
                 + "device="
                 + deviceName()
