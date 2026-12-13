@@ -1,0 +1,57 @@
+// Copyright 2026 The Velo Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+#ifndef VELO_FEATURES_VOICE_AUDIO_ENGINE_H_
+#define VELO_FEATURES_VOICE_AUDIO_ENGINE_H_
+
+#include <memory>
+#include <optional>
+
+#include "api/audio/audio_device.h"
+#include "api/environment/environment.h"
+#include "api/media_stream_interface.h"
+#include "api/peer_connection_interface.h"
+#include "api/scoped_refptr.h"
+#include "rtc_base/thread.h"
+
+namespace velo {
+
+// Owns the WebRTC factory, platform AudioDeviceModule and the local microphone
+// track. One instance is shared by all voice sessions in the process.
+class AudioEngine {
+ public:
+  AudioEngine();
+  AudioEngine(const AudioEngine&) = delete;
+  AudioEngine& operator=(const AudioEngine&) = delete;
+  ~AudioEngine();
+
+  bool Initialize();
+  void Shutdown();
+
+  bool initialized() const { return initialized_; }
+  webrtc::PeerConnectionFactoryInterface* factory() const {
+    return factory_.get();
+  }
+  webrtc::Thread* signaling_thread() const { return signaling_thread_.get(); }
+  webrtc::AudioTrackInterface* local_track() const { return local_track_.get(); }
+
+  bool StartLocalAudio();
+  void SetLocalAudioEnabled(bool enabled);
+  void SetSpeakerMuted(bool muted);
+
+ private:
+  bool initialized_ = false;
+  std::unique_ptr<webrtc::Thread> network_thread_;
+  std::unique_ptr<webrtc::Thread> worker_thread_;
+  std::unique_ptr<webrtc::Thread> signaling_thread_;
+  std::optional<webrtc::Environment> environment_;
+  webrtc::scoped_refptr<webrtc::AudioDeviceModule> adm_;
+  webrtc::scoped_refptr<webrtc::PeerConnectionFactoryInterface> factory_;
+  webrtc::scoped_refptr<webrtc::AudioSourceInterface> local_source_;
+  webrtc::scoped_refptr<webrtc::AudioTrackInterface> local_track_;
+};
+
+}  // namespace velo
+
+#endif  // VELO_FEATURES_VOICE_AUDIO_ENGINE_H_

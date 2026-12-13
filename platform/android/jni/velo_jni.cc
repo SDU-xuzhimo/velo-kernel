@@ -597,6 +597,64 @@ static void JNI_VeloRuntime_RemoveSticker(
       ConvertJavaStringToUTF8(env, file_id));
 }
 
+static void JNI_VeloRuntime_JoinVoice(
+    JNIEnv* env,
+    jlong handle,
+    const JavaRef<jstring>& channel_id) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_JoinVoice");
+  FromHandle(handle)->runtime()->JoinVoice(
+      ConvertJavaStringToUTF8(env, channel_id));
+}
+
+static void JNI_VeloRuntime_LeaveVoice(JNIEnv* env, jlong handle) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_LeaveVoice");
+  FromHandle(handle)->runtime()->LeaveVoice();
+}
+
+static void JNI_VeloRuntime_SetVoiceMuted(JNIEnv* env,
+                                          jlong handle,
+                                          jboolean muted) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_SetVoiceMuted");
+  FromHandle(handle)->runtime()->SetVoiceMuted(static_cast<bool>(muted));
+}
+
+static void JNI_VeloRuntime_SetVoiceDeafened(JNIEnv* env,
+                                             jlong handle,
+                                             jboolean deafened) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_SetVoiceDeafened");
+  FromHandle(handle)->runtime()->SetVoiceDeafened(
+      static_cast<bool>(deafened));
+}
+
+static void JNI_VeloRuntime_SetParticipantVolume(
+    JNIEnv* env,
+    jlong handle,
+    const JavaRef<jstring>& user_id,
+    jdouble volume) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_SetParticipantVolume");
+  FromHandle(handle)->runtime()->SetParticipantVolume(
+      ConvertJavaStringToUTF8(env, user_id), static_cast<double>(volume));
+}
+
+static void JNI_VeloRuntime_ServerMuteVoice(
+    JNIEnv* env,
+    jlong handle,
+    const JavaRef<jstring>& target_user_id,
+    jboolean muted) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_ServerMuteVoice");
+  FromHandle(handle)->runtime()->ServerMuteVoice(
+      ConvertJavaStringToUTF8(env, target_user_id),
+      static_cast<bool>(muted));
+}
+
+static ScopedJavaLocalRef<jstring> JNI_VeloRuntime_GetVoiceStateJson(
+    JNIEnv* env,
+    jlong handle) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_GetVoiceStateJson");
+  return ConvertUTF8ToJavaString(
+      env, FromHandle(handle)->runtime()->GetVoiceStateJson());
+}
+
 static void JNI_VeloRuntime_Destroy(JNIEnv* env, jlong handle) {
   delete FromHandle(handle);
 }

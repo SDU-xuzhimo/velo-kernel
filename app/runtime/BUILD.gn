@@ -19,6 +19,7 @@ source_set("runtime") {
     "//velo/features/download",
     "//velo/features/messaging",
     "//velo/features/upload",
+    "//velo/features/voice",
     "//velo/core/services/net:download_transport",
     "//velo/core/services/net:upload_transport",
     "//velo/features/room",

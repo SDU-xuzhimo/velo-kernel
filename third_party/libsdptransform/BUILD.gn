@@ -1,0 +1,25 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+source_set("sdptransform") {
+  sources = [
+    "src/grammar.cpp",
+    "src/parser.cpp",
+    "src/writer.cpp",
+  ]
+
+  include_dirs = [ "include" ]
+
+  cflags_cc = [
+    "-Wno-deprecated-literal-operator",
+    "-Wno-unsafe-buffer-usage",
+    "-Wno-error=unsafe-buffer-usage",
+  ]
+
+  configs -= [ "//build/config/compiler:chromium_code" ]
+  configs += [
+    "//build/config/compiler:no_chromium_code",
+    "//build/config/compiler:exceptions",
+  ]
+}

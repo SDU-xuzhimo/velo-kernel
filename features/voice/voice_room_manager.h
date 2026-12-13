@@ -1,0 +1,61 @@
+// Copyright 2026 The Velo Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+#ifndef VELO_FEATURES_VOICE_VOICE_ROOM_MANAGER_H_
+#define VELO_FEATURES_VOICE_VOICE_ROOM_MANAGER_H_
+
+#include <memory>
+#include <string>
+
+#include "base/memory/raw_ptr.h"
+#include "base/memory/scoped_refptr.h"
+#include "base/task/sequenced_task_runner.h"
+#include "base/values.h"
+#include "velo/core/services/event/event_dispatcher.h"
+#include "velo/core/services/signaling/signaling_client.h"
+#include "velo/features/voice/voice_session.h"
+
+namespace velo {
+
+class AudioEngine;
+
+// Application-level owner of the current voice session and the shared WebRTC
+// audio engine. UI/JNI calls this on the main task runner.
+class VoiceRoomManager : public SignalingClient::Handler {
+ public:
+  VoiceRoomManager(SignalingClient* signaling,
+                   EventDispatcher* dispatcher,
+                   scoped_refptr<base::SequencedTaskRunner> main_task_runner);
+  VoiceRoomManager(const VoiceRoomManager&) = delete;
+  VoiceRoomManager& operator=(const VoiceRoomManager&) = delete;
+  ~VoiceRoomManager() override;
+
+  bool Join(const std::string& channel_id);
+  void Leave();
+  void SetMuted(bool muted);
+  void SetDeafened(bool deafened);
+  void SetParticipantVolume(const std::string& user_id, double volume);
+  void ServerMute(const std::string& target_user_id, bool muted);
+
+  // SignalingClient::Handler:
+  void OnSignalingMessage(const std::string& type,
+                          const base::Value::Dict& data) override;
+  std::string GetStateJson() const;
+  bool has_session() const { return session_ != nullptr; }
+
+  void Shutdown();
+
+ private:
+  void DispatchError(const std::string& code, const std::string& message);
+
+  raw_ptr<SignalingClient> signaling_;
+  raw_ptr<EventDispatcher> dispatcher_;
+  scoped_refptr<base::SequencedTaskRunner> main_task_runner_;
+  std::unique_ptr<AudioEngine> audio_engine_;
+  scoped_refptr<VoiceSession> session_;
+};
+
+}  // namespace velo
+
+#endif  // VELO_FEATURES_VOICE_VOICE_ROOM_MANAGER_H_

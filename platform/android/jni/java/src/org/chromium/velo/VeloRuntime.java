@@ -595,6 +595,48 @@ public class VeloRuntime {
         VeloRuntimeJni.get().removeSticker(mNativeVeloRuntime, fileId);
     }
 
+    // ---------------------------------------------------------------------
+    // 语音房
+    // ---------------------------------------------------------------------
+
+    public void joinVoice(String channelId) {
+        if (mNativeVeloRuntime == 0 || channelId == null) return;
+        VeloRuntimeJni.get().joinVoice(mNativeVeloRuntime, channelId);
+    }
+
+    public void leaveVoice() {
+        if (mNativeVeloRuntime == 0) return;
+        VeloRuntimeJni.get().leaveVoice(mNativeVeloRuntime);
+    }
+
+    public void setVoiceMuted(boolean muted) {
+        if (mNativeVeloRuntime == 0) return;
+        VeloRuntimeJni.get().setVoiceMuted(mNativeVeloRuntime, muted);
+    }
+
+    public void setVoiceDeafened(boolean deafened) {
+        if (mNativeVeloRuntime == 0) return;
+        VeloRuntimeJni.get().setVoiceDeafened(mNativeVeloRuntime, deafened);
+    }
+
+    /** 0.0 ~ 1.0；按目标账号 user_id 保存，只在本机生效。 */
+    public void setParticipantVolume(String userId, double volume) {
+        if (mNativeVeloRuntime == 0 || userId == null) return;
+        VeloRuntimeJni.get().setParticipantVolume(mNativeVeloRuntime, userId, volume);
+    }
+
+    public void serverMuteVoice(String targetUserId, boolean muted) {
+        if (mNativeVeloRuntime == 0 || targetUserId == null) return;
+        VeloRuntimeJni.get()
+                .serverMuteVoice(mNativeVeloRuntime, targetUserId, muted);
+    }
+
+    /** 当前语音状态 JSON，供 Activity 重建后恢复 UI。 */
+    public String getVoiceStateJson() {
+        if (mNativeVeloRuntime == 0) return "{}";
+        return VeloRuntimeJni.get().getVoiceStateJson(mNativeVeloRuntime);
+    }
+
     /** Releases the native object. Safe to call more than once. */
     public void destroy() {
         if (mNativeVeloRuntime == 0) return;
@@ -747,6 +789,20 @@ public class VeloRuntime {
         void addSticker(long handle, String fileId);
 
         void removeSticker(long handle, String fileId);
+
+        void joinVoice(long handle, String channelId);
+
+        void leaveVoice(long handle);
+
+        void setVoiceMuted(long handle, boolean muted);
+
+        void setVoiceDeafened(long handle, boolean deafened);
+
+        void setParticipantVolume(long handle, String userId, double volume);
+
+        void serverMuteVoice(long handle, String targetUserId, boolean muted);
+
+        String getVoiceStateJson(long handle);
 
         void destroy(long handle);
     }

@@ -246,11 +246,14 @@ public class ChannelListFragment extends BaseFragment {
         TextView join = item.findViewById(R.id.voice_featured_join);
         title.setText(channel.name);
         subtitle.setText(
-                channel.memberCount > 0
-                        ? channel.memberCount + " 人在麦 · 随时进来聊两句"
-                        : "空闲 · 随时进来聊两句");
+                channel.voiceJoined && !channel.voiceJoinedOnThisDevice
+                        ? "已在 " + (channel.voiceDeviceName.isEmpty()
+                                ? "其他设备" : channel.voiceDeviceName) + " 加入"
+                        : channel.memberCount > 0
+                                ? channel.memberCount + " 人在麦 · 随时进来聊两句"
+                                : "空闲 · 随时进来聊两句");
         join.setText("加入");
-        item.setOnClickListener(v -> openVoiceChannel());
+        item.setOnClickListener(v -> openVoiceChannel(channel));
         return item;
     }
 
@@ -261,11 +264,14 @@ public class ChannelListFragment extends BaseFragment {
         TextView action = item.findViewById(R.id.voice_channel_action);
         title.setText(channel.name);
         subtitle.setText(
-                channel.memberCount > 0
-                        ? channel.memberCount + " 人在麦"
-                        : "空闲 · 点击开始语音");
+                channel.voiceJoined && !channel.voiceJoinedOnThisDevice
+                        ? "已在 " + (channel.voiceDeviceName.isEmpty()
+                                ? "其他设备" : channel.voiceDeviceName) + " 加入"
+                        : channel.memberCount > 0
+                                ? channel.memberCount + " 人在麦"
+                                : "空闲 · 点击开始语音");
         action.setText(channel.memberCount > 0 ? "进入" : "开始");
-        item.setOnClickListener(v -> openVoiceChannel());
+        item.setOnClickListener(v -> openVoiceChannel(channel));
         return item;
     }
 
@@ -412,8 +418,16 @@ public class ChannelListFragment extends BaseFragment {
         return name.trim().substring(0, 1).toUpperCase(Locale.ROOT);
     }
 
-    private void openVoiceChannel() {
-        toast("语音频道暂未开放");
+    private void openVoiceChannel(Channel channel) {
+        long now = SystemClock.elapsedRealtime();
+        if (now - mLastOpenChannelAt < OPEN_CHANNEL_DEBOUNCE_MS) {
+            return;
+        }
+        mLastOpenChannelAt = now;
+        Bundle args = new Bundle();
+        args.putString(VoiceChannelFragment.ARG_CHANNEL_ID, channel.id);
+        args.putString(VoiceChannelFragment.ARG_CHANNEL_NAME, channel.name);
+        NewPageActivity.start(requireActivity(), VoiceChannelFragment.class, args);
     }
 
     private void openTextChannel(Channel channel) {
@@ -497,6 +511,9 @@ public class ChannelListFragment extends BaseFragment {
         final String name;
         final boolean voice;
         final int memberCount;
+        final boolean voiceJoined;
+        final boolean voiceJoinedOnThisDevice;
+        final String voiceDeviceName;
         final int unreadCount;
         final String lastMessagePreview;
         final String lastMessageSender;
@@ -506,6 +523,12 @@ public class ChannelListFragment extends BaseFragment {
             name = source.optString("name", id);
             voice = "voice".equals(source.optString("kind", "text"));
             memberCount = source.optInt("member_count", 0);
+            JSONObject voiceState = source.optJSONObject("voice");
+            voiceJoined = voiceState != null && voiceState.optBoolean("joined", false);
+            voiceJoinedOnThisDevice =
+                    voiceState != null && voiceState.optBoolean("joined_on_this_device", false);
+            voiceDeviceName =
+                    voiceState == null ? "" : voiceState.optString("device_name", "");
             unreadCount = source.optInt("unread_count", 0);
             JSONObject lastMessage = source.optJSONObject("last_message");
             lastMessagePreview =

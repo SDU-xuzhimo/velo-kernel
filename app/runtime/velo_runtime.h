@@ -30,6 +30,7 @@ class SupportClient;
 class UploadManager;
 class UploadStore;
 class UploadTransport;
+class VoiceRoomManager;
 class WebSocketTransport;
 class TokenStore;
 
@@ -78,6 +79,15 @@ class VeloRuntime : public SessionManager::Observer {
   std::string GetStickersJson() const;
   void AddSticker(const std::string& file_id);
   void RemoveSticker(const std::string& file_id);
+
+  // 语音房：媒体由 WebRTC + mediasoup 负责，频道/成员关系仍走信令。
+  void JoinVoice(const std::string& channel_id);
+  void LeaveVoice();
+  void SetVoiceMuted(bool muted);
+  void SetVoiceDeafened(bool deafened);
+  void SetParticipantVolume(const std::string& user_id, double volume);
+  void ServerMuteVoice(const std::string& target_user_id, bool muted);
+  std::string GetVoiceStateJson() const;
 
   // 平台网络/前台状态。
   void SetNetworkAvailable(bool available);
@@ -168,6 +178,7 @@ class VeloRuntime : public SessionManager::Observer {
   std::unique_ptr<SignalingClient> signaling_client_;
   std::unique_ptr<RoomManager> room_manager_;
   std::unique_ptr<MessageChannelManager> message_channels_;
+  std::unique_ptr<VoiceRoomManager> voice_manager_;
   // 路由器最后声明，析构时先于 handler 销毁。
   std::unique_ptr<SignalingMessageRouter> signaling_router_;
   // 必须是最后一个成员。

@@ -1,0 +1,138 @@
+// Copyright 2026 The Velo Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+#ifndef VELO_FEATURES_VOICE_VOICE_SESSION_H_
+#define VELO_FEATURES_VOICE_VOICE_SESSION_H_
+
+#include <atomic>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "base/functional/callback.h"
+#include "base/memory/raw_ptr.h"
+#include "base/memory/ref_counted.h"
+#include "base/memory/scoped_refptr.h"
+#include "base/synchronization/lock.h"
+#include "base/task/sequenced_task_runner.h"
+#include "base/values.h"
+#include "velo/core/services/event/event_dispatcher.h"
+#include "velo/core/services/signaling/signaling_client.h"
+#include "velo/features/voice/mediasoup_session.h"
+#include "velo/features/voice/voice_types.h"
+
+namespace velo {
+
+class AudioEngine;
+
+// One join attempt. Media operations run on AudioEngine's WebRTC signaling
+// thread; signaling/state operations run on the main task runner.
+class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
+                     public MediasoupSession::Delegate {
+ public:
+  VoiceSession(AudioEngine* audio_engine,
+               SignalingClient* signaling,
+               EventDispatcher* dispatcher,
+               scoped_refptr<base::SequencedTaskRunner> main_task_runner);
+
+  VoiceSession(const VoiceSession&) = delete;
+  VoiceSession& operator=(const VoiceSession&) = delete;
+
+  void Join(const std::string& channel_id);
+  void Leave();
+  void SetMuted(bool muted);
+  void SetDeafened(bool deafened);
+  void SetParticipantVolume(const std::string& user_id, double volume);
+  void ServerMute(const std::string& target_user_id, bool muted);
+
+  void HandleSignalingMessage(const std::string& type,
+                              const base::Value::Dict& data);
+
+  const VoiceState& state() const { return state_; }
+  std::string GetStateJson() const;
+
+  // MediasoupSession::Delegate:
+  void OnConnectTransport(const std::string& transport_id,
+                          const std::string& dtls_parameters_json) override;
+  void OnProduce(const std::string& request_id,
+                 const std::string& transport_id,
+                 const std::string& kind,
+                 const std::string& rtp_parameters_json,
+                 const std::string& app_data_json) override;
+  void OnSessionError(const std::string& code,
+                      const std::string& message) override;
+
+ private:
+  friend class base::RefCountedThreadSafe<VoiceSession>;
+  ~VoiceSession() override;
+
+  struct ProducerDescriptor {
+    std::string producer_id;
+    std::string user_id;
+  };
+
+  bool SendSignal(const std::string& type, base::Value::Dict data);
+  void SendSignalOnMain(const std::string& type, base::Value::Dict data);
+  void DispatchEvent(const std::string& type, base::Value::Dict data);
+  void DispatchEventOnMain(const std::string& type, base::Value::Dict data);
+  void DispatchState();
+  void PostToMain(base::OnceClosure task);
+  void PostToSignaling(base::OnceClosure task);
+  bool OnSignalingThread() const;
+
+  void HandleJoined(const base::Value::Dict& data);
+  void HandleTransportCreated(const base::Value::Dict& data);
+  void HandleTransportConnected(const base::Value::Dict& data);
+  void HandleProduced(const base::Value::Dict& data);
+  void HandleConsumed(const base::Value::Dict& data);
+  void HandleNewProducer(const base::Value::Dict& data);
+  void HandleState(const base::Value::Dict& data);
+  void HandlePeerLeft(const base::Value::Dict& data);
+  void HandleSpeaking(const base::Value::Dict& data);
+  void HandleServerMuted(const base::Value::Dict& data);
+  void HandleLeft(const base::Value::Dict& data);
+  void HandleError(const base::Value::Dict& data);
+
+  void MaybeProduce();
+  void MarkConnected();
+  void ConsumePendingProducers();
+  void ConsumeProducer(const std::string& producer_id,
+                       const std::string& user_id);
+  void ApplyVolumeOnSignaling(const std::string& user_id, double volume);
+  void CloseMedia(bool wait = true);
+  void CloseMediaOnSignaling();
+  void Fail(const std::string& code, const std::string& message);
+
+  raw_ptr<AudioEngine> audio_engine_;
+  raw_ptr<SignalingClient> signaling_;
+  raw_ptr<EventDispatcher> dispatcher_;
+  scoped_refptr<base::SequencedTaskRunner> main_task_runner_;
+  VoiceState state_;
+  std::unique_ptr<MediasoupSession> media_;
+  std::string self_user_id_;
+  std::string self_voice_session_id_;
+  std::string send_transport_id_;
+  std::string recv_transport_id_;
+  bool send_transport_created_ = false;
+  bool recv_transport_created_ = false;
+  bool produce_started_ = false;
+  std::atomic<bool> connected_{false};
+  bool media_operation_in_progress_ = false;
+  bool close_pending_ = false;
+  bool closed_ = false;
+  std::atomic<bool> self_muted_{false};
+  std::atomic<bool> server_muted_{false};
+  bool deafened_ = false;
+  std::vector<ProducerDescriptor> pending_producers_;
+  std::map<std::string, std::string> pending_consumer_users_;
+  std::map<std::string, std::string> consumer_users_;
+  std::map<std::string, double> user_volumes_;
+  base::Lock volume_lock_;
+  uint64_t next_request_id_ = 1;
+};
+
+}  // namespace velo
+
+#endif  // VELO_FEATURES_VOICE_VOICE_SESSION_H_

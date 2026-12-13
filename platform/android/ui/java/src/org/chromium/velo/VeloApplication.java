@@ -130,6 +130,9 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
                 });
         startNetworkMonitor();
         LibraryLoader.getInstance().ensureInitialized();
+        // WebRTC 的 Android AudioDeviceModule 通过 org.webrtc.ContextUtils
+        // 获取 application context；必须在首次语音加入前初始化。
+        org.webrtc.ContextUtils.initialize(this);
         startBrowserProcesses();
     }
 

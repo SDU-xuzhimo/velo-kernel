@@ -50,6 +50,7 @@ android_library("velo_java") {
     "platform/android/ui/java/src/org/chromium/velo/ui/home/ProfileFragment.java",
     "platform/android/ui/java/src/org/chromium/velo/ui/home/TextChannelFragment.java",
     "platform/android/ui/java/src/org/chromium/velo/ui/home/ThumbnailCache.java",
+    "platform/android/ui/java/src/org/chromium/velo/ui/home/VoiceChannelFragment.java",
     "platform/android/ui/java/src/org/chromium/velo/ui/login/LoginFragment.java",
     "platform/android/ui/java/src/org/chromium/velo/ui/profile/ProfileEditFragment.java",
   ]
@@ -64,6 +65,7 @@ android_library("velo_java") {
     "//third_party/androidx:androidx_fragment_fragment_java",
     "//third_party/androidx:androidx_lifecycle_lifecycle_common_java",
     "//third_party/jni_zero:jni_zero_java",
+    "//third_party/webrtc/sdk/android:java_audio_device_module_java",
     "//ui/android:ui_java",
   ]
 }
@@ -79,6 +81,7 @@ group("velo_native") {
     "//velo/platform/android/secure_storage",
     "//velo/features/download",
     "//velo/features/upload",
+    "//velo/features/voice",
   ]
 }
 
@@ -86,6 +89,8 @@ _velo_version_script = "platform/android/jni/velo_lib_version_script.txt"
 
 shared_library_with_jni("libvelo") {
   sources = [ "platform/android/jni/velo_jni_onload.cc" ]
+  include_dirs = [ "//third_party/webrtc" ]
+  defines = [ "LOGGING_INSIDE_WEBRTC" ]
   deps = [
     ":velo_native",
     "//content/public/app",
@@ -278,6 +283,7 @@ android_resources("velo_resources") {
     "platform/android/res/layout/fragment_splash.xml",
     "platform/android/res/layout/fragment_storage.xml",
     "platform/android/res/layout/fragment_text_channel.xml",
+    "platform/android/res/layout/fragment_voice_channel.xml",
     "platform/android/res/layout/item_device.xml",
     "platform/android/res/layout/item_profile_menu.xml",
     "platform/android/res/layout/item_security_action.xml",

@@ -1,0 +1,58 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# Velo vendors libmediasoupclient and builds it as part of the shared native
+# voice core. V1 is audio-only, so the default WebRTC factory/video codec path
+# in src/PeerConnection.cpp is intentionally disabled; the application always
+# injects its own WebRTC factory (with the platform AudioDeviceModule).
+source_set("libmediasoupclient") {
+  sources = [
+    "src/Consumer.cpp",
+    "src/DataConsumer.cpp",
+    "src/DataProducer.cpp",
+    "src/Device.cpp",
+    "src/Handler.cpp",
+    "src/Logger.cpp",
+    "src/PeerConnection.cpp",
+    "src/Producer.cpp",
+    "src/Transport.cpp",
+    "src/mediasoupclient.cpp",
+    "src/ortc.cpp",
+    "src/scalabilityMode.cpp",
+    "src/sdp/MediaSection.cpp",
+    "src/sdp/RemoteSdp.cpp",
+    "src/sdp/Utils.cpp",
+  ]
+
+  include_dirs = [
+    "include",
+    "../libsdptransform/include",
+  ]
+
+  defines = [
+    "LOGGING_INSIDE_WEBRTC",
+    "WEBRTC_POSIX",
+  ]
+
+  cflags_cc = [
+    "-Wno-deprecated-literal-operator",
+    "-Wno-unsafe-buffer-usage",
+    "-Wno-error=unsafe-buffer-usage",
+  ]
+
+  configs -= [ "//build/config/compiler:chromium_code" ]
+  configs += [
+    "//build/config/compiler:no_chromium_code",
+    "//build/config/compiler:exceptions",
+  ]
+
+  deps = [
+    "../libsdptransform:sdptransform",
+    "//third_party/webrtc/api:peer_connection_interface",
+    "//third_party/webrtc/api/environment:environment_factory",
+    "//third_party/webrtc/media:rtc_sdp_video_format_utils",
+    "//third_party/webrtc/pc:pc",
+    "//third_party/webrtc/rtc_base:ssl_adapter",
+  ]
+}

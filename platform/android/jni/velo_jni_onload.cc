@@ -6,6 +6,8 @@
 #include "base/android/library_loader/library_loader_hooks.h"
 #include "content/public/app/content_jni_onload.h"
 #include "content/public/app/content_main.h"
+#include "sdk/android/native_api/jni/class_loader.h"
+#include "sdk/android/src/jni/jvm.h"
 #include "velo/core/chromium/embedder/main_delegate.h"
 
 namespace {
@@ -26,6 +28,10 @@ bool VeloNativeInitializationHook(
 // Called by the VM when the shared library is first loaded.
 JNI_EXPORT jint JNI_OnLoad(JavaVM* vm, void* reserved) {
   base::android::InitVM(vm);
+  // WebRTC's Android AudioDeviceModule uses the WebRTC JNI globals and its
+  // Java class loader. Initialize them before the first voice join.
+  webrtc::jni::InitGlobalJniVariables(vm);
+  webrtc::InitClassLoader(webrtc::jni::GetEnv());
   base::android::SetNativeInitializationHook(VeloNativeInitializationHook);
   return JNI_VERSION_1_4;
 }
