@@ -54,6 +54,7 @@ struct VoiceState {
   std::string channel_id;
   std::string voice_session_id;
   std::string self_user_id;
+  bool self_can_manage = false;
   std::string error_code;
   std::string error_message;
   std::vector<VoiceParticipant> participants;

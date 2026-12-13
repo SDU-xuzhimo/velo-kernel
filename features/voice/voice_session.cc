@@ -345,6 +345,7 @@ void VoiceSession::HandleJoined(const base::Value::Dict& data) {
   if (const base::Value::Dict* self = data.FindDict("self")) {
     self_user_id_ = GetString(*self, "user_id");
     state_.self_user_id = self_user_id_;
+    state_.self_can_manage = self->FindBool("can_manage").value_or(false);
     server_muted_ = self->FindBool("server_muted").value_or(false);
   }
 

@@ -87,6 +87,7 @@ base::Value::Dict VoiceStateToValue(const VoiceState& state) {
   value.Set("channel_id", state.channel_id);
   value.Set("voice_session_id", state.voice_session_id);
   value.Set("self_user_id", state.self_user_id);
+  value.Set("self_can_manage", state.self_can_manage);
   value.Set("error_code", state.error_code);
   value.Set("error_message", state.error_message);
   base::Value::List participants;

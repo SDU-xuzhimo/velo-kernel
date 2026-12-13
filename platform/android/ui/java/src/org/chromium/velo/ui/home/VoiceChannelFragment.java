@@ -56,6 +56,7 @@ public class VoiceChannelFragment extends BaseFragment {
 
     private boolean mJoined;
     private String mSelfUserId = "";
+    private boolean mSelfCanManage;
     private boolean mMuted;
     private boolean mDeafened;
     private final Set<String> mAppliedVolumeUsers = new HashSet<>();
@@ -173,6 +174,8 @@ public class VoiceChannelFragment extends BaseFragment {
             String state = root.optString("state", "");
             String channelId = root.optString("channel_id", "");
             mSelfUserId = root.optString("self_user_id", mSelfUserId);
+            mSelfCanManage =
+                    root.optBoolean("self_can_manage", mSelfCanManage);
             if (!mChannelId.isEmpty()
                     && !channelId.isEmpty()
                     && !mChannelId.equals(channelId)) {
@@ -260,7 +263,11 @@ public class VoiceChannelFragment extends BaseFragment {
         if (!userId.isEmpty() && !userId.equals(selfUserId())) {
             row.setOnLongClickListener(
                     v -> {
-                        showVolumeDialog(userId, name);
+                        if (mSelfCanManage) {
+                            showParticipantMenu(userId, name, serverMuted);
+                        } else {
+                            showVolumeDialog(userId, name);
+                        }
                         return true;
                     });
             applySavedVolume(userId);
@@ -281,6 +288,26 @@ public class VoiceChannelFragment extends BaseFragment {
         float volume = prefs.getFloat(userId, 1.0f);
         runtime.setParticipantVolume(userId, volume);
         mAppliedVolumeUsers.add(userId);
+    }
+
+    private void showParticipantMenu(String userId, String name, boolean serverMuted) {
+        final boolean muted = serverMuted;
+        String muteLabel = muted ? "解除禁言" : "禁言";
+        new AlertDialog.Builder(requireContext())
+                .setTitle(name)
+                .setItems(
+                        new String[] {"调整音量", muteLabel},
+                        (dialog, which) -> {
+                            if (which == 0) {
+                                showVolumeDialog(userId, name);
+                                return;
+                            }
+                            VeloRuntime runtime = runtime();
+                            if (runtime != null) {
+                                runtime.serverMuteVoice(userId, !muted);
+                            }
+                        })
+                .show();
     }
 
     private void showVolumeDialog(String userId, String name) {
