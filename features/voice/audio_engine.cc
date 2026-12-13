@@ -16,6 +16,7 @@
 #include "api/environment/environment_factory.h"
 #include "api/rtc_event_log/rtc_event_log_factory.h"
 #include "base/logging.h"
+#include "mediasoupclient.hpp"
 #include "sdk/android/native_api/audio_device_module/audio_device_android.h"
 
 namespace velo {
@@ -81,6 +82,8 @@ bool AudioEngine::Initialize() {
     return false;
   }
 
+  // libmediasoupclient uses WebRTC's BoringSSL adapter for DTLS.
+  mediasoupclient::Initialize();
   initialized_ = true;
   return true;
 }
@@ -88,6 +91,9 @@ bool AudioEngine::Initialize() {
 void AudioEngine::Shutdown() {
   local_track_ = nullptr;
   local_source_ = nullptr;
+  if (factory_) {
+    mediasoupclient::Cleanup();
+  }
   factory_ = nullptr;
   adm_ = nullptr;
   environment_.reset();
