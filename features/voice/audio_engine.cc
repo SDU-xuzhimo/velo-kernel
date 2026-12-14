@@ -17,11 +17,12 @@
 #include "api/rtc_event_log/rtc_event_log_factory.h"
 #include "base/logging.h"
 #include "mediasoupclient.hpp"
-#include "sdk/android/native_api/audio_device_module/audio_device_android.h"
+#include "velo/features/voice/audio_device_factory.h"
 
 namespace velo {
 
-AudioEngine::AudioEngine() = default;
+AudioEngine::AudioEngine(AudioDeviceFactory* audio_device_factory)
+    : audio_device_factory_(audio_device_factory) {}
 
 AudioEngine::~AudioEngine() {
   Shutdown();
@@ -30,6 +31,10 @@ AudioEngine::~AudioEngine() {
 bool AudioEngine::Initialize() {
   if (initialized_) {
     return true;
+  }
+  if (!audio_device_factory_) {
+    LOG(ERROR) << "voice: no platform AudioDeviceFactory was injected";
+    return false;
   }
 
   network_thread_ = webrtc::Thread::CreateWithSocketServer();
@@ -51,10 +56,9 @@ bool AudioEngine::Initialize() {
   }
 
   environment_ = webrtc::CreateEnvironment();
-  adm_ = webrtc::CreateAndroidAudioDeviceModule(
-      *environment_, webrtc::AudioDeviceModule::kPlatformDefaultAudio);
+  adm_ = audio_device_factory_->Create(*environment_);
   if (!adm_) {
-    LOG(ERROR) << "voice: failed to create Android audio device module";
+    LOG(ERROR) << "voice: failed to create platform audio device module";
     Shutdown();
     return false;
   }

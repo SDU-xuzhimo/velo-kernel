@@ -26,5 +26,6 @@ source_set("jni") {
     "//velo/observability/logging",
     "//velo/platform/android/crash",
     "//velo/platform/android/secure_storage",
+    "//velo/platform/android/voice",
   ]
 }

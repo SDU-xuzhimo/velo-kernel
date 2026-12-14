@@ -23,6 +23,7 @@
 #include "velo/core/services/net/download_transport.h"
 #include "velo/core/services/net/upload_transport.h"
 #include "velo/features/room/room_manager.h"
+#include "velo/features/voice/audio_device_factory.h"
 #include "velo/features/voice/voice_room_manager.h"
 #include "velo/features/support/support_client.h"
 #include "base/files/file_path.h"
@@ -112,7 +113,8 @@ void VeloRuntime::InitializeSignaling(
       &event_dispatcher_, message_store_.get());
   voice_manager_ = std::make_unique<VoiceRoomManager>(
       signaling_client_.get(), &event_dispatcher_,
-      base::SequencedTaskRunner::GetCurrentDefault());
+      base::SequencedTaskRunner::GetCurrentDefault(),
+      audio_device_factory_.get());
 
   signaling_router_ = std::make_unique<SignalingMessageRouter>();
   signaling_router_->RegisterHandler("room.joined", room_manager_.get());
@@ -193,6 +195,11 @@ void VeloRuntime::InitializeDownload(
       http_transport_.get(), download_transport_.get(), session_manager_.get(),
       &event_dispatcher_, download_store_.get(), std::move(base_url),
       std::move(options));
+}
+
+void VeloRuntime::InitializeVoice(std::unique_ptr<AudioDeviceFactory> factory) {
+  voice_manager_.reset();
+  audio_device_factory_ = std::move(factory);
 }
 
 void VeloRuntime::InitializeMessageStore(std::unique_ptr<MessageStore> store) {

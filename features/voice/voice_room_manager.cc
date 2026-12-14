@@ -16,10 +16,12 @@ namespace velo {
 VoiceRoomManager::VoiceRoomManager(
     SignalingClient* signaling,
     EventDispatcher* dispatcher,
-    scoped_refptr<base::SequencedTaskRunner> main_task_runner)
+    scoped_refptr<base::SequencedTaskRunner> main_task_runner,
+    AudioDeviceFactory* audio_device_factory)
     : signaling_(signaling),
       dispatcher_(dispatcher),
-      main_task_runner_(std::move(main_task_runner)) {}
+      main_task_runner_(std::move(main_task_runner)),
+      audio_device_factory_(audio_device_factory) {}
 
 VoiceRoomManager::~VoiceRoomManager() {
   Shutdown();
@@ -39,8 +41,13 @@ bool VoiceRoomManager::Join(const std::string& channel_id) {
     session_->Leave();
   }
 
+  if (!audio_device_factory_) {
+    DispatchError("audio_unavailable",
+                  "No platform audio device factory is available");
+    return false;
+  }
   if (!audio_engine_) {
-    audio_engine_ = std::make_unique<AudioEngine>();
+    audio_engine_ = std::make_unique<AudioEngine>(audio_device_factory_);
   }
   if (!audio_engine_->Initialize()) {
     DispatchError("audio_init_failed",

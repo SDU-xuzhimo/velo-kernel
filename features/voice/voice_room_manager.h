@@ -18,6 +18,7 @@
 
 namespace velo {
 
+class AudioDeviceFactory;
 class AudioEngine;
 
 // Application-level owner of the current voice session and the shared WebRTC
@@ -26,7 +27,8 @@ class VoiceRoomManager : public SignalingClient::Handler {
  public:
   VoiceRoomManager(SignalingClient* signaling,
                    EventDispatcher* dispatcher,
-                   scoped_refptr<base::SequencedTaskRunner> main_task_runner);
+                   scoped_refptr<base::SequencedTaskRunner> main_task_runner,
+                   AudioDeviceFactory* audio_device_factory);
   VoiceRoomManager(const VoiceRoomManager&) = delete;
   VoiceRoomManager& operator=(const VoiceRoomManager&) = delete;
   ~VoiceRoomManager() override;
@@ -52,6 +54,7 @@ class VoiceRoomManager : public SignalingClient::Handler {
   raw_ptr<SignalingClient> signaling_;
   raw_ptr<EventDispatcher> dispatcher_;
   scoped_refptr<base::SequencedTaskRunner> main_task_runner_;
+  raw_ptr<AudioDeviceFactory> audio_device_factory_;
   std::unique_ptr<AudioEngine> audio_engine_;
   scoped_refptr<VoiceSession> session_;
 };

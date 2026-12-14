@@ -24,6 +24,7 @@
 #include "velo/velo_jni/VeloRuntime_jni.h"
 
 #include "velo/app/runtime/velo_runtime.h"
+#include "velo/platform/android/voice/android_audio_device_factory.h"
 #include "velo/app/session/session_manager.h"
 #include "velo/core/chromium/network/chromium_download_transport.h"
 #include "velo/core/chromium/network/chromium_http_transport.h"
@@ -99,6 +100,7 @@ class VeloBridge : public EventSink {
             .Append(FILE_PATH_LITERAL("download_cache"))
             .AsUTF8Unsafe());
 
+    runtime_->InitializeVoice(CreatePlatformAudioDeviceFactory());
     auto ws_transport =
         std::make_unique<ChromiumWebSocketTransport>(network_service_);
     runtime_->InitializeSignaling(std::move(ws_transport), signaling);

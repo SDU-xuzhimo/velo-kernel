@@ -23,6 +23,7 @@ config("voice_public_config") {
 # target.
 source_set("voice") {
   sources = [
+    "audio_device_factory.h",
     "audio_engine.cc",
     "audio_engine.h",
     "mediasoup_session.cc",
@@ -69,8 +70,6 @@ source_set("voice") {
     "//third_party/webrtc/api/environment:environment_factory",
     "//third_party/webrtc/api/rtc_event_log:rtc_event_log_factory",
     "//third_party/webrtc/rtc_base:threading",
-    "//third_party/webrtc/sdk/android:native_api_audio_device_module",
-    "//third_party/webrtc/sdk/android:native_api_jni",
     "//velo/core/services/event",
     "//velo/core/services/signaling",
     "//velo/features/room",

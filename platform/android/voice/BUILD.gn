@@ -1,0 +1,15 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+source_set("voice") {
+  sources = [
+    "android_audio_device_factory.cc",
+    "android_audio_device_factory.h",
+  ]
+
+  deps = [
+    "//third_party/webrtc/sdk/android:native_api_audio_device_module",
+    "//velo/features/voice",
+  ]
+}

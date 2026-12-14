@@ -16,6 +16,7 @@
 
 namespace velo {
 
+class AudioDeviceFactory;
 class AuthClient;
 class DownloadManager;
 class DownloadStore;
@@ -57,6 +58,7 @@ class VeloRuntime : public SessionManager::Observer {
                       std::string base_url);
   void InitializeSignaling(std::unique_ptr<WebSocketTransport> transport,
                            std::string url);
+  void InitializeVoice(std::unique_ptr<AudioDeviceFactory> factory);
   void InitializeMessageStore(std::unique_ptr<MessageStore> store);
   void InitializeUpload(std::unique_ptr<UploadTransport> transport,
                         std::unique_ptr<UploadStore> store,
@@ -178,6 +180,7 @@ class VeloRuntime : public SessionManager::Observer {
   std::unique_ptr<SignalingClient> signaling_client_;
   std::unique_ptr<RoomManager> room_manager_;
   std::unique_ptr<MessageChannelManager> message_channels_;
+  std::unique_ptr<AudioDeviceFactory> audio_device_factory_;
   std::unique_ptr<VoiceRoomManager> voice_manager_;
   // 路由器最后声明，析构时先于 handler 销毁。
   std::unique_ptr<SignalingMessageRouter> signaling_router_;
