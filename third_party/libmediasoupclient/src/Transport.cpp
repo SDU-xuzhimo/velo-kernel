@@ -5,8 +5,31 @@
 #include "MediaSoupClientErrors.hpp"
 #include "ortc.hpp"
 #include <algorithm>
+#include <chrono>
+#include <future>
+#include <rtc_base/thread.h>
 
 using nlohmann::json;
+
+// Velo: libmediasoupclient waits synchronously for the application's
+// OnConnect/OnProduce futures. When called on a WebRTC thread (Velo runs media
+// operations on AudioEngine's signaling thread), the application resolves
+// those futures by posting back to the same WebRTC thread. Pump its message
+// queue while waiting so the resolution task and WebRTC observer callbacks can
+// run instead of deadlocking.
+template <typename T>
+static T waitForFuture(std::future<T>& future)
+{
+	auto* thread = webrtc::Thread::Current();
+	if (thread)
+	{
+		while (future.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready)
+		{
+			thread->ProcessMessages(10);
+		}
+	}
+	return future.get();
+}
 
 namespace mediasoupclient
 {
@@ -121,7 +144,8 @@ namespace mediasoupclient
 			MSC_THROW_INVALID_STATE_ERROR("Transport closed");
 		}
 
-		this->listener->OnConnect(this, dtlsParameters).get();
+		auto future = this->listener->OnConnect(this, dtlsParameters);
+		waitForFuture(future);
 	}
 
 	void Transport::OnConnectionStateChange(
@@ -254,8 +278,9 @@ namespace mediasoupclient
 			ortc::validateRtpParameters(sendResult.rtpParameters);
 
 			// May throw.
-			producerId =
-			  this->listener->OnProduce(this, track->kind(), sendResult.rtpParameters, appData).get();
+			auto produceFuture = this->listener->OnProduce(
+			  this, track->kind(), sendResult.rtpParameters, appData);
+			producerId = waitForFuture(produceFuture);
 		}
 		catch (const MediaSoupClientError& error)
 		{

@@ -14,6 +14,7 @@
 #include "api/peer_connection_interface.h"
 #include "api/scoped_refptr.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/ref_counted.h"
 #include "rtc_base/thread.h"
 
 namespace velo {
@@ -22,12 +23,11 @@ class AudioDeviceFactory;
 
 // Owns the WebRTC factory, platform AudioDeviceModule and the local microphone
 // track. One instance is shared by all voice sessions in the process.
-class AudioEngine {
+class AudioEngine : public base::RefCountedThreadSafe<AudioEngine> {
  public:
   explicit AudioEngine(AudioDeviceFactory* audio_device_factory);
   AudioEngine(const AudioEngine&) = delete;
   AudioEngine& operator=(const AudioEngine&) = delete;
-  ~AudioEngine();
 
   bool Initialize();
   void Shutdown();
@@ -41,9 +41,11 @@ class AudioEngine {
 
   bool StartLocalAudio();
   void SetLocalAudioEnabled(bool enabled);
-  void SetSpeakerMuted(bool muted);
 
  private:
+  friend class base::RefCountedThreadSafe<AudioEngine>;
+  ~AudioEngine();
+
   raw_ptr<AudioDeviceFactory> audio_device_factory_;
   bool initialized_ = false;
   std::unique_ptr<webrtc::Thread> network_thread_;

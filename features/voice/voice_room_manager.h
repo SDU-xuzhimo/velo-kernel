@@ -10,6 +10,7 @@
 
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/values.h"
 #include "velo/core/services/event/event_dispatcher.h"
@@ -50,13 +51,19 @@ class VoiceRoomManager : public SignalingClient::Handler {
 
  private:
   void DispatchError(const std::string& code, const std::string& message);
+  bool StartSession(const std::string& channel_id);
+  void OnAudioEngineInitialized(const std::string& channel_id, bool success);
 
   raw_ptr<SignalingClient> signaling_;
   raw_ptr<EventDispatcher> dispatcher_;
   scoped_refptr<base::SequencedTaskRunner> main_task_runner_;
   raw_ptr<AudioDeviceFactory> audio_device_factory_;
-  std::unique_ptr<AudioEngine> audio_engine_;
+  scoped_refptr<AudioEngine> audio_engine_;
   scoped_refptr<VoiceSession> session_;
+  scoped_refptr<base::SequencedTaskRunner> voice_task_runner_;
+  bool initializing_ = false;
+  std::string pending_channel_id_;
+  base::WeakPtrFactory<VoiceRoomManager> weak_factory_{this};
 };
 
 }  // namespace velo

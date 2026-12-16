@@ -75,7 +75,9 @@ void VoiceSession::Join(const std::string& channel_id) {
   base::Value::Dict data;
   data.Set("channel_id", channel_id);
   data.Set("request_id", "join-" + std::to_string(next_request_id_++));
-  SendSignal("voice.join", std::move(data));
+  const bool sent = SendSignal("voice.join", std::move(data));
+  LOG(INFO) << "voice: join requested channel=" << channel_id
+            << " sent=" << sent;
 }
 
 void VoiceSession::Leave() {
@@ -133,11 +135,11 @@ void VoiceSession::SetDeafened(bool deafened) {
     return;
   }
   deafened_ = deafened;
+  LOG(INFO) << "voice: deafened=" << deafened;
   PostToSignaling(base::BindOnce(
       [](scoped_refptr<VoiceSession> session, bool deafened) {
-        if (session->audio_engine_) {
-          session->audio_engine_->SetSpeakerMuted(deafened);
-        }
+        session->deafened_on_signaling_ = deafened;
+        session->ApplyAllVolumesOnSignaling();
       },
       base::WrapRefCounted(this), deafened));
   base::Value::Dict data;
@@ -340,6 +342,7 @@ void VoiceSession::HandleJoined(const base::Value::Dict& data) {
   if (state_.connection_state != VoiceConnectionState::kJoining) {
     return;
   }
+  LOG(INFO) << "voice: joined session=" << GetString(data, "voice_session_id");
   self_voice_session_id_ = GetString(data, "voice_session_id");
   state_.voice_session_id = self_voice_session_id_;
   if (const base::Value::Dict* self = data.FindDict("self")) {
@@ -419,6 +422,7 @@ void VoiceSession::HandleJoined(const base::Value::Dict& data) {
 
 void VoiceSession::HandleTransportCreated(const base::Value::Dict& data) {
   const std::string direction = GetString(data, "direction");
+  LOG(INFO) << "voice: transport created direction=" << direction;
   const std::string transport_id = GetString(data, "transport_id");
   const nlohmann::json ice_parameters = DictToJson(data.FindDict("ice_parameters"));
   nlohmann::json ice_candidates = nlohmann::json::array();
@@ -485,6 +489,8 @@ void VoiceSession::HandleTransportConnected(const base::Value::Dict& data) {
 
 void VoiceSession::HandleProduced(const base::Value::Dict& data) {
   const std::string request_id = GetString(data, "request_id");
+  LOG(INFO) << "voice: produced request=" << request_id
+            << " producer=" << GetString(data, "producer_id");
   const std::string producer_id = GetString(data, "producer_id");
   PostToSignaling(base::BindOnce(
       [](scoped_refptr<VoiceSession> session, std::string request_id,
@@ -532,18 +538,17 @@ void VoiceSession::HandleConsumed(const base::Value::Dict& data) {
         }
         session->consumer_users_[consumer_id] = user_id;
         double volume = 1.0;
-        bool has_volume = false;
         {
           base::AutoLock lock(session->volume_lock_);
           auto it = session->user_volumes_.find(user_id);
           if (it != session->user_volumes_.end()) {
             volume = it->second;
-            has_volume = true;
           }
         }
-        if (has_volume) {
-          session->media_->SetConsumerVolume(consumer_id, volume);
+        if (session->deafened_on_signaling_) {
+          volume = 0.0;
         }
+        session->media_->SetConsumerVolume(consumer_id, volume);
       },
       base::WrapRefCounted(this), consumer_id, producer_id, kind,
       std::move(rtp_parameters)));
@@ -684,6 +689,7 @@ void VoiceSession::MaybeProduce() {
 }
 
 void VoiceSession::MarkConnected() {
+  LOG(INFO) << "voice: connected";
   state_.connection_state = VoiceConnectionState::kConnected;
   DispatchState();
 }
@@ -718,10 +724,33 @@ void VoiceSession::ApplyVolumeOnSignaling(const std::string& user_id,
   if (!media_) {
     return;
   }
+  const double effective = deafened_on_signaling_ ? 0.0 : volume;
   for (const auto& entry : consumer_users_) {
     if (entry.second == user_id) {
-      media_->SetConsumerVolume(entry.first, volume);
+      media_->SetConsumerVolume(entry.first, effective);
     }
+  }
+}
+
+void VoiceSession::ApplyAllVolumesOnSignaling() {
+  if (!media_) {
+    return;
+  }
+  std::map<std::string, double> volumes;
+  {
+    base::AutoLock lock(volume_lock_);
+    volumes = user_volumes_;
+  }
+  for (const auto& entry : consumer_users_) {
+    double volume = 1.0;
+    auto it = volumes.find(entry.second);
+    if (it != volumes.end()) {
+      volume = it->second;
+    }
+    if (deafened_on_signaling_) {
+      volume = 0.0;
+    }
+    media_->SetConsumerVolume(entry.first, volume);
   }
 }
 

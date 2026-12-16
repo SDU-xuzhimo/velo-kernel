@@ -7,8 +7,11 @@
 #include <optional>
 #include <utility>
 
+#include "base/functional/bind.h"
 #include "base/json/json_writer.h"
+#include "base/location.h"
 #include "base/logging.h"
+#include "base/task/thread_pool.h"
 #include "velo/features/voice/audio_engine.h"
 
 namespace velo {
@@ -21,7 +24,10 @@ VoiceRoomManager::VoiceRoomManager(
     : signaling_(signaling),
       dispatcher_(dispatcher),
       main_task_runner_(std::move(main_task_runner)),
-      audio_device_factory_(audio_device_factory) {}
+      audio_device_factory_(audio_device_factory),
+      voice_task_runner_(base::ThreadPool::CreateSequencedTaskRunner(
+          {base::MayBlock(), base::WithBaseSyncPrimitives(),
+           base::TaskPriority::USER_VISIBLE})) {}
 
 VoiceRoomManager::~VoiceRoomManager() {
   Shutdown();
@@ -29,6 +35,11 @@ VoiceRoomManager::~VoiceRoomManager() {
 
 bool VoiceRoomManager::Join(const std::string& channel_id) {
   if (channel_id.empty()) {
+    return false;
+  }
+  if (!audio_device_factory_) {
+    DispatchError("audio_unavailable",
+                  "No platform audio device factory is available");
     return false;
   }
   if (session_ &&
@@ -39,29 +50,74 @@ bool VoiceRoomManager::Join(const std::string& channel_id) {
       return true;
     }
     session_->Leave();
+    session_.reset();
   }
 
-  if (!audio_device_factory_) {
-    DispatchError("audio_unavailable",
-                  "No platform audio device factory is available");
-    return false;
-  }
   if (!audio_engine_) {
-    audio_engine_ = std::make_unique<AudioEngine>(audio_device_factory_);
+    audio_engine_ = base::MakeRefCounted<AudioEngine>(audio_device_factory_);
   }
-  if (!audio_engine_->Initialize()) {
-    DispatchError("audio_init_failed",
-                  "Failed to initialize the audio device");
-    return false;
+  if (audio_engine_->initialized()) {
+    return StartSession(channel_id);
+  }
+  if (initializing_) {
+    pending_channel_id_ = channel_id;
+    return true;
   }
 
+  initializing_ = true;
+  pending_channel_id_ = channel_id;
+  scoped_refptr<AudioEngine> engine = audio_engine_;
+  base::WeakPtr<VoiceRoomManager> weak = weak_factory_.GetWeakPtr();
+  voice_task_runner_->PostTaskAndReplyWithResult(
+      FROM_HERE,
+      base::BindOnce(
+          [](scoped_refptr<AudioEngine> engine) {
+            return engine->Initialize();
+          },
+          engine),
+      base::BindOnce(&VoiceRoomManager::OnAudioEngineInitialized, weak,
+                     channel_id));
+  return true;
+}
+
+bool VoiceRoomManager::StartSession(const std::string& channel_id) {
   session_ = base::MakeRefCounted<VoiceSession>(
       audio_engine_.get(), signaling_, dispatcher_, main_task_runner_);
   session_->Join(channel_id);
   return true;
 }
 
+void VoiceRoomManager::OnAudioEngineInitialized(const std::string& channel_id,
+                                                bool success) {
+  initializing_ = false;
+  if (!success) {
+    pending_channel_id_.clear();
+    if (audio_engine_) {
+      scoped_refptr<AudioEngine> engine = audio_engine_;
+      audio_engine_.reset();
+      voice_task_runner_->PostTask(
+          FROM_HERE,
+          base::BindOnce(
+              [](scoped_refptr<AudioEngine> engine) {
+                engine->Shutdown();
+              },
+              engine));
+    }
+    DispatchError("audio_init_failed",
+                  "Failed to initialize the audio device");
+    return;
+  }
+  if (!audio_engine_ || pending_channel_id_.empty()) {
+    // A Leave() during initialization cancels the deferred join.
+    return;
+  }
+  const std::string target = pending_channel_id_;
+  pending_channel_id_.clear();
+  StartSession(target);
+}
+
 void VoiceRoomManager::Leave() {
+  pending_channel_id_.clear();
   if (!session_) {
     return;
   }
@@ -112,13 +168,21 @@ std::string VoiceRoomManager::GetStateJson() const {
 }
 
 void VoiceRoomManager::Shutdown() {
+  pending_channel_id_.clear();
   if (session_) {
     session_->Leave();
     session_ = nullptr;
   }
   if (audio_engine_) {
-    audio_engine_->Shutdown();
+    scoped_refptr<AudioEngine> engine = audio_engine_;
     audio_engine_.reset();
+    voice_task_runner_->PostTask(
+        FROM_HERE,
+        base::BindOnce(
+            [](scoped_refptr<AudioEngine> engine) {
+              engine->Shutdown();
+            },
+            engine));
   }
 }
 

@@ -145,10 +145,4 @@ void AudioEngine::SetLocalAudioEnabled(bool enabled) {
   }
 }
 
-void AudioEngine::SetSpeakerMuted(bool muted) {
-  if (adm_) {
-    adm_->SetSpeakerMute(muted);
-  }
-}
-
 }  // namespace velo

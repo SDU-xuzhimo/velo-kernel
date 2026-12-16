@@ -101,6 +101,7 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
   void ConsumeProducer(const std::string& producer_id,
                        const std::string& user_id);
   void ApplyVolumeOnSignaling(const std::string& user_id, double volume);
+  void ApplyAllVolumesOnSignaling();
   void CloseMedia(bool wait = true);
   void CloseMediaOnSignaling();
   void Fail(const std::string& code, const std::string& message);
@@ -125,6 +126,8 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
   std::atomic<bool> self_muted_{false};
   std::atomic<bool> server_muted_{false};
   bool deafened_ = false;
+  // Signaling-thread-only mirror used when applying remote consumer volumes.
+  bool deafened_on_signaling_ = false;
   std::vector<ProducerDescriptor> pending_producers_;
   std::map<std::string, std::string> pending_consumer_users_;
   std::map<std::string, std::string> consumer_users_;
