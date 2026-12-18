@@ -54,6 +54,9 @@ class MediasoupSession : public mediasoupclient::SendTransport::Listener,
                            const std::string& app_data_json) = 0;
     virtual void OnSessionError(const std::string& code,
                                const std::string& message) = 0;
+    // Called on the WebRTC signaling thread with an aggregate transport state
+    // ("connecting", "connected", "disconnected", "failed", "closed").
+    virtual void OnTransportConnectionState(const std::string& state) = 0;
   };
 
   MediasoupSession(AudioEngine* audio_engine, Delegate* delegate);
@@ -78,6 +81,7 @@ class MediasoupSession : public mediasoupclient::SendTransport::Listener,
                                      const std::string& kind,
                                      nlohmann::json rtp_parameters);
   void SetConsumerVolume(const std::string& consumer_id, double volume);
+  nlohmann::json GetStats() const;
   void Close();
 
   nlohmann::json rtp_capabilities() const;
@@ -137,6 +141,9 @@ class MediasoupSession : public mediasoupclient::SendTransport::Listener,
   std::map<std::string, ProducePromise> pending_produces_;
   std::string send_transport_id_;
   std::string recv_transport_id_;
+  std::string send_connection_state_ = "new";
+  std::string recv_connection_state_ = "new";
+  std::string last_reported_connection_state_;
   uint64_t next_produce_request_id_ = 1;
   bool closed_ = false;
 };

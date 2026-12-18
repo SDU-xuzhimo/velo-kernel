@@ -18,6 +18,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/synchronization/lock.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/timer/timer.h"
 #include "base/values.h"
 #include "velo/core/services/event/event_dispatcher.h"
 #include "velo/core/services/signaling/signaling_client.h"
@@ -66,6 +67,7 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
                  const std::string& app_data_json) override;
   void OnSessionError(const std::string& code,
                       const std::string& message) override;
+  void OnTransportConnectionState(const std::string& state) override;
 
  private:
   friend class base::RefCountedThreadSafe<VoiceSession>;
@@ -87,7 +89,12 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
 
   void HandleJoined(const base::Value::Dict& data);
   void HandleResumed(const base::Value::Dict& data);
-  void BeginFreshJoin(const std::string& channel_id);
+  void BeginFreshJoin(const std::string& channel_id,
+                      VoiceConnectionState initial_state =
+                          VoiceConnectionState::kJoining);
+  void HandleTransportConnectionStateOnMain(const std::string& state);
+  void StartMediaRecovery(const std::string& reason);
+  void OnMediaDisconnectTimeout();
   void HandleTransportCreated(const base::Value::Dict& data);
   void HandleTransportConnected(const base::Value::Dict& data);
   void HandleProduced(const base::Value::Dict& data);
@@ -133,6 +140,7 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
   std::string resume_request_id_;
   std::atomic<bool> reconnecting_{false};
   std::atomic<bool> has_media_{false};
+  base::OneShotTimer media_disconnect_timer_;
   std::atomic<bool> self_muted_{false};
   std::atomic<bool> server_muted_{false};
   bool deafened_ = false;

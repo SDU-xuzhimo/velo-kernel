@@ -143,6 +143,31 @@ void MediasoupSession::SetConsumerVolume(const std::string& consumer_id,
   }
 }
 
+nlohmann::json MediasoupSession::GetStats() const {
+  nlohmann::json result = nlohmann::json::object();
+  try {
+    if (send_transport_) {
+      result["send_transport"] = send_transport_->GetStats();
+    }
+    if (recv_transport_) {
+      result["recv_transport"] = recv_transport_->GetStats();
+    }
+    if (producer_) {
+      result["producer"] = producer_->GetStats();
+    }
+    nlohmann::json consumer_stats = nlohmann::json::object();
+    for (const auto& entry : consumers_) {
+      if (entry.second) {
+        consumer_stats[entry.first] = entry.second->GetStats();
+      }
+    }
+    result["consumers"] = std::move(consumer_stats);
+  } catch (const std::exception& error) {
+    result["error"] = error.what();
+  }
+  return result;
+}
+
 void MediasoupSession::Close() {
   if (closed_) {
     return;
@@ -287,12 +312,40 @@ std::future<void> MediasoupSession::OnConnect(
 }
 
 void MediasoupSession::OnConnectionStateChange(
-    mediasoupclient::Transport* /*transport*/,
+    mediasoupclient::Transport* transport,
     const std::string& connection_state) {
-  if (connection_state == "failed" || connection_state == "closed") {
+  if (closed_ || !transport) {
+    return;
+  }
+  const std::string transport_id = transport->GetId();
+  if (transport_id == send_transport_id_) {
+    send_connection_state_ = connection_state;
+  } else if (transport_id == recv_transport_id_) {
+    recv_connection_state_ = connection_state;
+  } else {
+    return;
+  }
+  const std::string sd = send_connection_state_;
+  const std::string rd = recv_connection_state_;
+  std::string aggregate;
+  if (sd == "failed" || rd == "failed") {
+    aggregate = "failed";
+  } else if (sd == "closed" || rd == "closed") {
+    aggregate = "closed";
+  } else if ((sd == "connected" || sd == "completed") &&
+             (rd == "connected" || rd == "completed")) {
+    aggregate = "connected";
+  } else if (sd == "disconnected" || rd == "disconnected") {
+    aggregate = "disconnected";
+  } else if (sd == "new" && rd == "new") {
+    aggregate = "new";
+  } else {
+    aggregate = "connecting";
+  }
+  if (aggregate != last_reported_connection_state_) {
+    last_reported_connection_state_ = aggregate;
     if (delegate_) {
-      delegate_->OnSessionError("media_disconnected",
-                                "WebRTC transport state: " + connection_state);
+      delegate_->OnTransportConnectionState(aggregate);
     }
   }
 }
