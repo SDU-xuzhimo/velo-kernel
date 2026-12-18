@@ -34,7 +34,7 @@ namespace velo {
 VeloRuntime::VeloRuntime() = default;
 VeloRuntime::~VeloRuntime() {
   if (signaling_client_) {
-    signaling_client_->SetObserver(nullptr);
+    signaling_client_->ClearObservers();
     signaling_client_->SetHandler(nullptr);
   }
 }
@@ -51,7 +51,7 @@ void VeloRuntime::InitializeAuth(
     session_manager_->set_observer(nullptr);
   }
   if (signaling_client_) {
-    signaling_client_->SetObserver(nullptr);
+    signaling_client_->ClearObservers();
     signaling_client_->SetHandler(nullptr);
   }
   signaling_router_.reset();
@@ -89,7 +89,7 @@ void VeloRuntime::InitializeSignaling(
     std::unique_ptr<WebSocketTransport> transport,
     std::string url) {
   if (signaling_client_) {
-    signaling_client_->SetObserver(nullptr);
+    signaling_client_->ClearObservers();
     signaling_client_->SetHandler(nullptr);
   }
   signaling_router_.reset();
@@ -114,7 +114,7 @@ void VeloRuntime::InitializeSignaling(
   voice_manager_ = std::make_unique<VoiceRoomManager>(
       signaling_client_.get(), &event_dispatcher_,
       base::SequencedTaskRunner::GetCurrentDefault(),
-      audio_device_factory_.get());
+      audio_device_factory_.get(), room_manager_.get());
 
   signaling_router_ = std::make_unique<SignalingMessageRouter>();
   signaling_router_->RegisterHandler("room.joined", room_manager_.get());
@@ -135,6 +135,7 @@ void VeloRuntime::InitializeSignaling(
   signaling_router_->RegisterHandler("stickers.list", message_channels_.get());
   signaling_router_->RegisterHandler("stickers.updated", message_channels_.get());
   signaling_router_->RegisterHandler("voice.joined", voice_manager_.get());
+  signaling_router_->RegisterHandler("voice.resumed", voice_manager_.get());
   signaling_router_->RegisterHandler("voice.transport-created", voice_manager_.get());
   signaling_router_->RegisterHandler("voice.transport-connected", voice_manager_.get());
   signaling_router_->RegisterHandler("voice.produced", voice_manager_.get());
@@ -149,7 +150,7 @@ void VeloRuntime::InitializeSignaling(
   signaling_router_->RegisterHandler("voice.error", voice_manager_.get());
 
   signaling_client_->SetHandler(signaling_router_.get());
-  signaling_client_->SetObserver(room_manager_.get());
+  signaling_client_->AddObserver(room_manager_.get());
   session_manager_->set_observer(this);
   room_manager_->Join("room-main");
 

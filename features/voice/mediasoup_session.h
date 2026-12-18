@@ -92,6 +92,8 @@ class MediasoupSession : public mediasoupclient::SendTransport::Listener,
                       const std::string& producer_id);
   void RejectProduce(const std::string& request_id,
                      const std::string& message);
+  // Reject all in-flight signaling futures (used when signaling disconnects).
+  void CancelPending(const std::string& message);
 
   // mediasoupclient::Transport::Listener:
   std::future<void> OnConnect(

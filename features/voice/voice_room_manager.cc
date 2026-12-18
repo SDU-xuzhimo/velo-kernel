@@ -20,16 +20,31 @@ VoiceRoomManager::VoiceRoomManager(
     SignalingClient* signaling,
     EventDispatcher* dispatcher,
     scoped_refptr<base::SequencedTaskRunner> main_task_runner,
-    AudioDeviceFactory* audio_device_factory)
+    AudioDeviceFactory* audio_device_factory,
+    RoomManager* room_manager)
     : signaling_(signaling),
       dispatcher_(dispatcher),
       main_task_runner_(std::move(main_task_runner)),
       audio_device_factory_(audio_device_factory),
+      room_manager_(room_manager),
       voice_task_runner_(base::ThreadPool::CreateSequencedTaskRunner(
           {base::MayBlock(), base::WithBaseSyncPrimitives(),
-           base::TaskPriority::USER_VISIBLE})) {}
+           base::TaskPriority::USER_VISIBLE})) {
+  if (signaling_) {
+    signaling_->AddObserver(this);
+  }
+  if (room_manager_) {
+    room_manager_->AddObserver(this);
+  }
+}
 
 VoiceRoomManager::~VoiceRoomManager() {
+  if (room_manager_) {
+    room_manager_->RemoveObserver(this);
+  }
+  if (signaling_) {
+    signaling_->RemoveObserver(this);
+  }
   Shutdown();
 }
 
@@ -42,6 +57,8 @@ bool VoiceRoomManager::Join(const std::string& channel_id) {
                   "No platform audio device factory is available");
     return false;
   }
+  desired_channel_id_ = channel_id;
+  resume_after_room_join_ = false;
   if (session_ &&
       (session_->state().connection_state == VoiceConnectionState::kJoining ||
        session_->state().connection_state ==
@@ -92,6 +109,7 @@ void VoiceRoomManager::OnAudioEngineInitialized(const std::string& channel_id,
   initializing_ = false;
   if (!success) {
     pending_channel_id_.clear();
+    desired_channel_id_.clear();
     if (audio_engine_) {
       scoped_refptr<AudioEngine> engine = audio_engine_;
       audio_engine_.reset();
@@ -118,6 +136,8 @@ void VoiceRoomManager::OnAudioEngineInitialized(const std::string& channel_id,
 
 void VoiceRoomManager::Leave() {
   pending_channel_id_.clear();
+  desired_channel_id_.clear();
+  resume_after_room_join_ = false;
   if (!session_) {
     return;
   }
@@ -158,6 +178,41 @@ void VoiceRoomManager::OnSignalingMessage(const std::string& type,
   }
 }
 
+void VoiceRoomManager::OnSignalingStateChanged(SignalingClient::State state) {
+  if (state == SignalingClient::State::kReady) {
+    return;
+  }
+  if (!session_ || desired_channel_id_.empty()) {
+    return;
+  }
+  const VoiceConnectionState voice_state = session_->state().connection_state;
+  if (voice_state == VoiceConnectionState::kConnected ||
+      voice_state == VoiceConnectionState::kJoining ||
+      voice_state == VoiceConnectionState::kReconnectingSignaling) {
+    resume_after_room_join_ = true;
+    if (voice_state != VoiceConnectionState::kReconnectingSignaling) {
+      session_->OnSignalingDisconnected();
+    }
+  }
+}
+
+void VoiceRoomManager::OnRoomJoined(const Room& /*room*/) {
+  if (!signaling_ || signaling_->state() != SignalingClient::State::kReady) {
+    return;
+  }
+  if (!session_ || desired_channel_id_.empty() || !resume_after_room_join_) {
+    return;
+  }
+  resume_after_room_join_ = false;
+  session_->Resume();
+}
+
+void VoiceRoomManager::OnRoomLeft() {
+  // RoomManager emits OnRoomLeft when signaling disconnects as well; do not
+  // treat that as an explicit voice leave. Voice reconnect is driven by
+  // desired_channel_id_ and OnSignalingStateChanged/OnRoomJoined.
+}
+
 std::string VoiceRoomManager::GetStateJson() const {
   if (session_) {
     return session_->GetStateJson();
@@ -169,6 +224,8 @@ std::string VoiceRoomManager::GetStateJson() const {
 
 void VoiceRoomManager::Shutdown() {
   pending_channel_id_.clear();
+  desired_channel_id_.clear();
+  resume_after_room_join_ = false;
   if (session_) {
     session_->Leave();
     session_ = nullptr;

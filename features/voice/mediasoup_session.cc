@@ -254,6 +254,25 @@ void MediasoupSession::RejectProduce(const std::string& request_id,
   pending_produces_.erase(it);
 }
 
+void MediasoupSession::CancelPending(const std::string& message) {
+  for (auto& entry : pending_connects_) {
+    try {
+      entry.second->set_exception(
+          std::make_exception_ptr(std::runtime_error(message)));
+    } catch (...) {
+    }
+  }
+  pending_connects_.clear();
+  for (auto& entry : pending_produces_) {
+    try {
+      entry.second->set_exception(
+          std::make_exception_ptr(std::runtime_error(message)));
+    } catch (...) {
+    }
+  }
+  pending_produces_.clear();
+}
+
 std::future<void> MediasoupSession::OnConnect(
     mediasoupclient::Transport* transport,
     const nlohmann::json& dtls_parameters) {

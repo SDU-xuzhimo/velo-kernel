@@ -17,6 +17,8 @@ enum class VoiceConnectionState {
   kIdle,
   kJoining,
   kConnected,
+  kReconnectingSignaling,
+  kReconnectingMedia,
   kError,
   kLeft,
 };

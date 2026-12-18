@@ -43,10 +43,22 @@ SignalingClient::SignalingClient(WebSocketTransport* transport,
       url_(std::move(url)) {}
 
 SignalingClient::~SignalingClient() {
-  observer_ = nullptr;
+  observers_.Clear();
   handler_ = nullptr;
   manual_disconnect_ = true;
   Disconnect();
+}
+
+void SignalingClient::AddObserver(Observer* observer) {
+  if (observer) {
+    observers_.AddObserver(observer);
+  }
+}
+
+void SignalingClient::RemoveObserver(Observer* observer) {
+  if (observer) {
+    observers_.RemoveObserver(observer);
+  }
 }
 
 std::string SignalingClient::GetStateString() const {
@@ -401,8 +413,8 @@ void SignalingClient::SetState(State state,
     payload.Set("reason", reason);
   }
   dispatcher_->Dispatch("signaling.state", WriteJson(payload));
-  if (observer_) {
-    observer_->OnSignalingStateChanged(state_);
+  for (Observer& observer : observers_) {
+    observer.OnSignalingStateChanged(state_);
   }
 }
 

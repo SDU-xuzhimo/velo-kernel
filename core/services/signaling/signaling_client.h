@@ -10,6 +10,7 @@
 #include <string>
 
 #include "base/memory/raw_ptr.h"
+#include "base/observer_list.h"
 #include "base/values.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
@@ -62,7 +63,9 @@ class SignalingClient : public WebSocketTransportDelegate {
   std::string GetStateString() const;
 
   void SetHandler(Handler* handler) { handler_ = handler; }
-  void SetObserver(Observer* observer) { observer_ = observer; }
+  void AddObserver(Observer* observer);
+  void RemoveObserver(Observer* observer);
+  void ClearObservers() { observers_.Clear(); }
   // 仅在 ready 时发送业务 JSON；返回 false 表示未发送。
   bool SendMessage(const std::string& type, base::Value::Dict data);
 
@@ -88,7 +91,7 @@ class SignalingClient : public WebSocketTransportDelegate {
   raw_ptr<SessionProvider> session_;
   raw_ptr<EventDispatcher> dispatcher_;
   raw_ptr<Handler> handler_ = nullptr;
-  raw_ptr<Observer> observer_ = nullptr;
+  base::ObserverList<Observer>::Unchecked observers_;
   std::string url_;
   State state_ = State::kDisconnected;
   uint64_t next_message_id_ = 1;

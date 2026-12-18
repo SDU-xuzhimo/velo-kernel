@@ -43,6 +43,8 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
 
   void Join(const std::string& channel_id);
   void Leave();
+  void OnSignalingDisconnected();
+  void Resume();
   void SetMuted(bool muted);
   void SetDeafened(bool deafened);
   void SetParticipantVolume(const std::string& user_id, double volume);
@@ -84,6 +86,8 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
   bool OnSignalingThread() const;
 
   void HandleJoined(const base::Value::Dict& data);
+  void HandleResumed(const base::Value::Dict& data);
+  void BeginFreshJoin(const std::string& channel_id);
   void HandleTransportCreated(const base::Value::Dict& data);
   void HandleTransportConnected(const base::Value::Dict& data);
   void HandleProduced(const base::Value::Dict& data);
@@ -125,6 +129,10 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
   bool media_operation_in_progress_ = false;
   bool close_pending_ = false;
   bool closed_ = false;
+  bool resume_pending_ = false;
+  std::string resume_request_id_;
+  std::atomic<bool> reconnecting_{false};
+  std::atomic<bool> has_media_{false};
   std::atomic<bool> self_muted_{false};
   std::atomic<bool> server_muted_{false};
   bool deafened_ = false;
@@ -133,6 +141,7 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
   std::vector<ProducerDescriptor> pending_producers_;
   std::map<std::string, std::string> pending_consumer_users_;
   std::map<std::string, std::string> consumer_users_;
+  std::set<std::string> consumed_producer_ids_;
   std::set<std::string> resumed_consumer_ids_;
   std::map<std::string, double> user_volumes_;
   base::Lock volume_lock_;

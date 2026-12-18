@@ -15,6 +15,7 @@
 #include "base/values.h"
 #include "velo/core/services/event/event_dispatcher.h"
 #include "velo/core/services/signaling/signaling_client.h"
+#include "velo/features/room/room_manager.h"
 #include "velo/features/voice/voice_session.h"
 
 namespace velo {
@@ -24,12 +25,15 @@ class AudioEngine;
 
 // Application-level owner of the current voice session and the shared WebRTC
 // audio engine. UI/JNI calls this on the main task runner.
-class VoiceRoomManager : public SignalingClient::Handler {
+class VoiceRoomManager : public SignalingClient::Handler,
+                         public SignalingClient::Observer,
+                         public RoomManager::Observer {
  public:
   VoiceRoomManager(SignalingClient* signaling,
                    EventDispatcher* dispatcher,
                    scoped_refptr<base::SequencedTaskRunner> main_task_runner,
-                   AudioDeviceFactory* audio_device_factory);
+                   AudioDeviceFactory* audio_device_factory,
+                   RoomManager* room_manager);
   VoiceRoomManager(const VoiceRoomManager&) = delete;
   VoiceRoomManager& operator=(const VoiceRoomManager&) = delete;
   ~VoiceRoomManager() override;
@@ -44,6 +48,14 @@ class VoiceRoomManager : public SignalingClient::Handler {
   // SignalingClient::Handler:
   void OnSignalingMessage(const std::string& type,
                           const base::Value::Dict& data) override;
+
+  // SignalingClient::Observer:
+  void OnSignalingStateChanged(SignalingClient::State state) override;
+
+  // RoomManager::Observer:
+  void OnRoomJoined(const Room& room) override;
+  void OnRoomLeft() override;
+
   std::string GetStateJson() const;
   bool has_session() const { return session_ != nullptr; }
 
@@ -58,11 +70,14 @@ class VoiceRoomManager : public SignalingClient::Handler {
   raw_ptr<EventDispatcher> dispatcher_;
   scoped_refptr<base::SequencedTaskRunner> main_task_runner_;
   raw_ptr<AudioDeviceFactory> audio_device_factory_;
+  raw_ptr<RoomManager> room_manager_;
   scoped_refptr<AudioEngine> audio_engine_;
   scoped_refptr<VoiceSession> session_;
   scoped_refptr<base::SequencedTaskRunner> voice_task_runner_;
   bool initializing_ = false;
   std::string pending_channel_id_;
+  std::string desired_channel_id_;
+  bool resume_after_room_join_ = false;
   base::WeakPtrFactory<VoiceRoomManager> weak_factory_{this};
 };
 

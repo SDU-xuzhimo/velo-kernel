@@ -42,6 +42,10 @@ std::string VoiceConnectionStateToString(VoiceConnectionState state) {
       return "joining";
     case VoiceConnectionState::kConnected:
       return "connected";
+    case VoiceConnectionState::kReconnectingSignaling:
+      return "reconnecting_signaling";
+    case VoiceConnectionState::kReconnectingMedia:
+      return "reconnecting_media";
     case VoiceConnectionState::kError:
       return "error";
     case VoiceConnectionState::kLeft:

@@ -187,6 +187,10 @@ public class VoiceChannelFragment extends BaseFragment {
             } else if ("connected".equals(state)) {
                 mJoined = true;
                 mStatus.setText("已连接");
+            } else if ("reconnecting_signaling".equals(state) ||
+                    "reconnecting_media".equals(state)) {
+                mJoined = true;
+                mStatus.setText("正在重连语音…");
             } else if ("left".equals(state)) {
                 mJoined = false;
                 mStatus.setText("未加入");
