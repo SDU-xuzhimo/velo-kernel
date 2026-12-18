@@ -197,6 +197,8 @@ void VoiceSession::HandleSignalingMessage(const std::string& type,
     HandleProduced(data);
   } else if (type == "voice.consumed") {
     HandleConsumed(data);
+  } else if (type == "voice.consumer-resumed") {
+    HandleConsumerResumed(data);
   } else if (type == "voice.new-producer") {
     HandleNewProducer(data);
   } else if (type == "voice.state") {
@@ -549,9 +551,34 @@ void VoiceSession::HandleConsumed(const base::Value::Dict& data) {
           volume = 0.0;
         }
         session->media_->SetConsumerVolume(consumer_id, volume);
+
+        base::Value::Dict resume;
+        resume.Set("consumer_id", consumer_id);
+        resume.Set("request_id",
+                   "resume-consumer-" +
+                       std::to_string(session->next_request_id_++));
+        session->SendSignal("voice.resume-consumer", std::move(resume));
       },
       base::WrapRefCounted(this), consumer_id, producer_id, kind,
       std::move(rtp_parameters)));
+}
+
+void VoiceSession::HandleConsumerResumed(const base::Value::Dict& data) {
+  const std::string consumer_id = GetString(data, "consumer_id");
+  if (consumer_id.empty()) {
+    return;
+  }
+  LOG(INFO) << "voice: consumer resumed id=" << consumer_id;
+  PostToSignaling(base::BindOnce(
+      [](scoped_refptr<VoiceSession> session, std::string consumer_id) {
+        if (!session->media_ ||
+            session->consumer_users_.find(consumer_id) ==
+                session->consumer_users_.end()) {
+          return;
+        }
+        session->resumed_consumer_ids_.insert(std::move(consumer_id));
+      },
+      base::WrapRefCounted(this), consumer_id));
 }
 
 void VoiceSession::HandleNewProducer(const base::Value::Dict& data) {
@@ -794,6 +821,7 @@ void VoiceSession::CloseMediaOnSignaling() {
     audio_engine_->SetLocalAudioEnabled(false);
   }
   media_.reset();
+  resumed_consumer_ids_.clear();
   send_transport_created_ = false;
   recv_transport_created_ = false;
   produce_started_ = false;

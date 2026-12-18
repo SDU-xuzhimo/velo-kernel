@@ -8,6 +8,7 @@
 #include <atomic>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -87,6 +88,7 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
   void HandleTransportConnected(const base::Value::Dict& data);
   void HandleProduced(const base::Value::Dict& data);
   void HandleConsumed(const base::Value::Dict& data);
+  void HandleConsumerResumed(const base::Value::Dict& data);
   void HandleNewProducer(const base::Value::Dict& data);
   void HandleState(const base::Value::Dict& data);
   void HandlePeerLeft(const base::Value::Dict& data);
@@ -131,6 +133,7 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
   std::vector<ProducerDescriptor> pending_producers_;
   std::map<std::string, std::string> pending_consumer_users_;
   std::map<std::string, std::string> consumer_users_;
+  std::set<std::string> resumed_consumer_ids_;
   std::map<std::string, double> user_volumes_;
   base::Lock volume_lock_;
   uint64_t next_request_id_ = 1;
