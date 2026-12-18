@@ -10,7 +10,9 @@
 #include <api/video_codecs/builtin_video_decoder_factory.h>
 #include <api/video_codecs/builtin_video_encoder_factory.h>
 #include <rtc_base/ssl_adapter.h>
+#include <chrono>
 #include <map>
+#include <stdexcept>
 #include <vector>
 
 using nlohmann::json;
@@ -28,6 +30,8 @@ static T waitForFuture(std::future<T>& future)
 {
 	MSC_TRACE();
 
+	constexpr auto kTimeout = std::chrono::seconds(15);
+	const auto deadline = std::chrono::steady_clock::now() + kTimeout;
 	auto* thread = webrtc::Thread::Current();
 
 	if (thread)
@@ -36,8 +40,16 @@ static T waitForFuture(std::future<T>& future)
 		// callbacks (posted as tasks) can fire while we wait.
 		while (future.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready)
 		{
+			if (std::chrono::steady_clock::now() >= deadline)
+			{
+				throw std::runtime_error("mediasoup operation timed out");
+			}
 			thread->ProcessMessages(10);
 		}
+	}
+	else if (future.wait_for(kTimeout) != std::future_status::ready)
+	{
+		throw std::runtime_error("mediasoup operation timed out");
 	}
 
 	return future.get();

@@ -82,6 +82,7 @@ class MediasoupSession : public mediasoupclient::SendTransport::Listener,
                                      nlohmann::json rtp_parameters);
   void SetConsumerVolume(const std::string& consumer_id, double volume);
   nlohmann::json GetStats() const;
+  nlohmann::json GetStatsSummary() const;
   void Close();
 
   nlohmann::json rtp_capabilities() const;

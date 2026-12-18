@@ -72,6 +72,23 @@ public class VoiceChannelFragment extends BaseFragment {
         Bundle args = getArguments();
         mChannelId = args == null ? "" : args.getString(ARG_CHANNEL_ID, "");
         mChannelName = args == null ? "" : args.getString(ARG_CHANNEL_NAME, "");
+        boolean autoJoin = false;
+        if (getActivity() != null && getActivity().getIntent() != null) {
+            android.content.Intent intent = getActivity().getIntent();
+            if (mChannelId.isEmpty()) {
+                mChannelId = intent.getStringExtra("velo_voice_channel_id");
+                if (mChannelId == null) {
+                    mChannelId = "";
+                }
+            }
+            if (mChannelName.isEmpty()) {
+                mChannelName = intent.getStringExtra("velo_voice_channel_name");
+                if (mChannelName == null) {
+                    mChannelName = "";
+                }
+            }
+            autoJoin = intent.getBooleanExtra("velo_voice_auto_join", false);
+        }
         mTitle = root.findViewById(R.id.voice_title);
         mStatus = root.findViewById(R.id.voice_status);
         mParticipants = root.findViewById(R.id.voice_participants);
@@ -126,6 +143,29 @@ public class VoiceChannelFragment extends BaseFragment {
                     updateControls();
                 });
 
+        VeloRuntime runtime = runtime();
+        if (runtime != null) {
+            String json = runtime.getVoiceStateJson();
+            if (json != null && !json.isEmpty() && !"{}".equals(json)) {
+                applyVoiceState(json);
+            }
+        }
+        if (autoJoin && !mChannelId.isEmpty()) {
+            if (ContextCompat.checkSelfPermission(
+                            requireContext(), Manifest.permission.RECORD_AUDIO)
+                    == PackageManager.PERMISSION_GRANTED) {
+                joinVoice();
+            } else {
+                mPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO);
+            }
+        }
+    }
+
+    @Override
+    public void onStart() {
+        super.onStart();
+        // Refresh once the fragment is subscribed: a fast join can complete
+        // between initView() and onStart(), before the event listener is added.
         VeloRuntime runtime = runtime();
         if (runtime != null) {
             String json = runtime.getVoiceStateJson();

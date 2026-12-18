@@ -5,6 +5,7 @@
 #include "velo/features/voice/mediasoup_session.h"
 
 #include <exception>
+#include <map>
 #include <stdexcept>
 #include <utility>
 
@@ -141,6 +142,165 @@ void MediasoupSession::SetConsumerVolume(const std::string& consumer_id,
   if (source) {
     source->SetVolume(volume);
   }
+}
+
+
+namespace {
+
+double JsonNumber(const nlohmann::json& object, const char* key, double fallback = 0.0) {
+  if (!object.is_object()) {
+    return fallback;
+  }
+  auto it = object.find(key);
+  if (it == object.end() || !it->is_number()) {
+    return fallback;
+  }
+  return it->get<double>();
+}
+
+std::string JsonString(const nlohmann::json& object, const char* key) {
+  if (!object.is_object()) {
+    return std::string();
+  }
+  auto it = object.find(key);
+  if (it == object.end() || !it->is_string()) {
+    return std::string();
+  }
+  return it->get<std::string>();
+}
+
+}  // namespace
+
+nlohmann::json MediasoupSession::GetStatsSummary() const {
+  nlohmann::json summary = nlohmann::json::object();
+  summary["send_state"] = send_connection_state_;
+  summary["recv_state"] = recv_connection_state_;
+  double outbound_packets = 0;
+  double outbound_bytes = 0;
+  double inbound_packets = 0;
+  double inbound_bytes = 0;
+  double inbound_lost = 0;
+  double inbound_jitter_ms = 0;
+  double rtt_ms = 0;
+  double available_bitrate_bps = 0;
+  bool have_rtt = false;
+  bool have_bitrate = false;
+  bool selected_pair_settled = false;
+  std::string selected_pair_state;
+  std::string selected_local_candidate_id;
+  std::string selected_remote_candidate_id;
+  std::map<std::string, std::pair<std::string, std::string>> candidates;
+
+  auto consume_report = [&](const nlohmann::json& report) {
+    if (!report.is_array()) {
+      return;
+    }
+    for (const auto& item : report) {
+      if (!item.is_object()) {
+        continue;
+      }
+      const std::string type = JsonString(item, "type");
+      const std::string kind = JsonString(item, "kind");
+      if (type == "outbound-rtp" && (kind.empty() || kind == "audio")) {
+        outbound_packets += JsonNumber(item, "packetsSent");
+        outbound_bytes += JsonNumber(item, "bytesSent");
+      } else if (type == "inbound-rtp" &&
+                 (kind.empty() || kind == "audio")) {
+        inbound_packets += JsonNumber(item, "packetsReceived");
+        inbound_bytes += JsonNumber(item, "bytesReceived");
+        inbound_lost += JsonNumber(item, "packetsLost");
+        inbound_jitter_ms += JsonNumber(item, "jitter") * 1000.0;
+      } else if (type == "candidate" || type == "local-candidate" ||
+                 type == "remote-candidate") {
+        const std::string id = JsonString(item, "id");
+        if (!id.empty()) {
+          candidates[id] = {JsonString(item, "candidateType"),
+                            JsonString(item, "protocol")};
+        }
+      } else if (type == "candidate-pair") {
+        const bool nominated =
+            item.contains("nominated") && item["nominated"].is_boolean() &&
+            item["nominated"].get<bool>();
+        const std::string state = JsonString(item, "state");
+        const bool succeeded = state == "succeeded";
+        if (nominated || succeeded) {
+          // Prefer a settled succeeded pair over transient nominated pairs.
+          if (!selected_pair_settled || succeeded) {
+            const double rtt = JsonNumber(item, "currentRoundTripTime");
+            if (rtt > 0) {
+              rtt_ms = rtt * 1000.0;
+              have_rtt = true;
+            }
+            const double bitrate =
+                JsonNumber(item, "availableOutgoingBitrate");
+            if (bitrate > 0) {
+              available_bitrate_bps = bitrate;
+              have_bitrate = true;
+            }
+            selected_pair_state = state;
+            selected_local_candidate_id =
+                JsonString(item, "localCandidateId");
+            selected_remote_candidate_id =
+                JsonString(item, "remoteCandidateId");
+            selected_pair_settled = succeeded;
+          }
+        }
+      }
+    }
+  };
+
+  try {
+    if (send_transport_) {
+      consume_report(send_transport_->GetStats());
+    }
+  } catch (const std::exception& error) {
+    summary["send_error"] = error.what();
+  }
+  try {
+    if (recv_transport_) {
+      consume_report(recv_transport_->GetStats());
+    }
+  } catch (const std::exception& error) {
+    summary["recv_error"] = error.what();
+  }
+
+  summary["outbound_packets"] = static_cast<int64_t>(outbound_packets);
+  summary["outbound_bytes"] = static_cast<int64_t>(outbound_bytes);
+  summary["inbound_packets"] = static_cast<int64_t>(inbound_packets);
+  summary["inbound_bytes"] = static_cast<int64_t>(inbound_bytes);
+  summary["inbound_lost"] = static_cast<int64_t>(inbound_lost);
+  summary["inbound_jitter_ms"] =
+      static_cast<int64_t>(inbound_jitter_ms + 0.5);
+  if (have_rtt) {
+    summary["rtt_ms"] = static_cast<int64_t>(rtt_ms + 0.5);
+  }
+  if (have_bitrate) {
+    summary["available_outgoing_bitrate_bps"] =
+        static_cast<int64_t>(available_bitrate_bps);
+  }
+  if (!selected_pair_state.empty()) {
+    summary["candidate_pair_state"] = selected_pair_state;
+  }
+  auto local_candidate = candidates.find(selected_local_candidate_id);
+  if (local_candidate != candidates.end()) {
+    if (!local_candidate->second.first.empty()) {
+      summary["local_candidate_type"] = local_candidate->second.first;
+    }
+    if (!local_candidate->second.second.empty()) {
+      summary["local_protocol"] = local_candidate->second.second;
+    }
+  }
+  auto remote_candidate = candidates.find(selected_remote_candidate_id);
+  if (remote_candidate != candidates.end()) {
+    if (!remote_candidate->second.first.empty()) {
+      summary["remote_candidate_type"] = remote_candidate->second.first;
+    }
+    if (!remote_candidate->second.second.empty()) {
+      summary["remote_protocol"] = remote_candidate->second.second;
+    }
+  }
+  summary["consumer_count"] = static_cast<int64_t>(consumers_.size());
+  return summary;
 }
 
 nlohmann::json MediasoupSession::GetStats() const {
@@ -344,6 +504,8 @@ void MediasoupSession::OnConnectionStateChange(
   }
   if (aggregate != last_reported_connection_state_) {
     last_reported_connection_state_ = aggregate;
+    LOG(INFO) << "voice: transport state=" << aggregate
+              << " send=" << sd << " recv=" << rd;
     if (delegate_) {
       delegate_->OnTransportConnectionState(aggregate);
     }

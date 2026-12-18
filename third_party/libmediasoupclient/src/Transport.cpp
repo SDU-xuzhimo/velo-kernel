@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <chrono>
 #include <future>
+#include <stdexcept>
 #include <rtc_base/thread.h>
 
 using nlohmann::json;
@@ -20,13 +21,23 @@ using nlohmann::json;
 template <typename T>
 static T waitForFuture(std::future<T>& future)
 {
+	constexpr auto kTimeout = std::chrono::seconds(15);
+	const auto deadline = std::chrono::steady_clock::now() + kTimeout;
 	auto* thread = webrtc::Thread::Current();
 	if (thread)
 	{
 		while (future.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready)
 		{
+			if (std::chrono::steady_clock::now() >= deadline)
+			{
+				throw std::runtime_error("mediasoup operation timed out");
+			}
 			thread->ProcessMessages(10);
 		}
+	}
+	else if (future.wait_for(kTimeout) != std::future_status::ready)
+	{
+		throw std::runtime_error("mediasoup operation timed out");
 	}
 	return future.get();
 }

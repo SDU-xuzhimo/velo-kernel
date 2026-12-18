@@ -19,6 +19,7 @@
 #include "base/synchronization/lock.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/timer/timer.h"
+#include "base/time/time.h"
 #include "base/values.h"
 #include "velo/core/services/event/event_dispatcher.h"
 #include "velo/core/services/signaling/signaling_client.h"
@@ -55,6 +56,7 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
                               const base::Value::Dict& data);
 
   const VoiceState& state() const { return state_; }
+  bool IsReconnecting() const { return reconnecting_.load(); }
   std::string GetStateJson() const;
 
   // MediasoupSession::Delegate:
@@ -95,6 +97,11 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
   void HandleTransportConnectionStateOnMain(const std::string& state);
   void StartMediaRecovery(const std::string& reason);
   void OnMediaDisconnectTimeout();
+  void StartStatsTimer();
+  void OnStatsTimer();
+  void LogStatsOnSignaling(const std::string& session_id);
+  void ScheduleReconnectRetry(const std::string& reason);
+  void OnReconnectRetry();
   void HandleTransportCreated(const base::Value::Dict& data);
   void HandleTransportConnected(const base::Value::Dict& data);
   void HandleProduced(const base::Value::Dict& data);
@@ -141,6 +148,12 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
   std::atomic<bool> reconnecting_{false};
   std::atomic<bool> has_media_{false};
   base::OneShotTimer media_disconnect_timer_;
+  base::OneShotTimer retry_timer_;
+  base::RepeatingTimer stats_timer_;
+  base::TimeTicks join_started_at_;
+  base::TimeTicks recovery_started_at_;
+  std::string join_request_id_;
+  int retry_attempt_ = 0;
   std::atomic<bool> self_muted_{false};
   std::atomic<bool> server_muted_{false};
   bool deafened_ = false;

@@ -180,6 +180,12 @@ void VoiceRoomManager::OnSignalingMessage(const std::string& type,
 
 void VoiceRoomManager::OnSignalingStateChanged(SignalingClient::State state) {
   if (state == SignalingClient::State::kReady) {
+    // A media-recovery join may have failed to send while signaling was down.
+    // Retry it after room membership is restored.
+    if (session_ && !desired_channel_id_.empty() &&
+        session_->IsReconnecting()) {
+      resume_after_room_join_ = true;
+    }
     return;
   }
   if (!session_ || desired_channel_id_.empty()) {
@@ -188,7 +194,8 @@ void VoiceRoomManager::OnSignalingStateChanged(SignalingClient::State state) {
   const VoiceConnectionState voice_state = session_->state().connection_state;
   if (voice_state == VoiceConnectionState::kConnected ||
       voice_state == VoiceConnectionState::kJoining ||
-      voice_state == VoiceConnectionState::kReconnectingSignaling) {
+      voice_state == VoiceConnectionState::kReconnectingSignaling ||
+      voice_state == VoiceConnectionState::kReconnectingMedia) {
     resume_after_room_join_ = true;
     if (voice_state != VoiceConnectionState::kReconnectingSignaling) {
       session_->OnSignalingDisconnected();

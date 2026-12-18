@@ -12,6 +12,7 @@
 #include "base/functional/bind.h"
 #include "base/json/json_writer.h"
 #include "base/logging.h"
+#include "base/rand_util.h"
 #include "base/synchronization/waitable_event.h"
 #include "velo/features/voice/audio_engine.h"
 #include "velo/features/voice/voice_json.h"
@@ -39,6 +40,16 @@ std::string StateToJson(const VoiceState& state) {
   std::optional<std::string> json =
       base::WriteJson(VoiceStateToValue(state));
   return json ? *json : std::string("{}");
+}
+
+bool IsTerminalVoiceError(const std::string& code) {
+  return code == "permission_denied" || code == "invalid_channel" ||
+         code == "invalid_channel_kind" || code == "channel_full" ||
+         code == "invalid_request" || code == "already_in_voice" ||
+         code == "audio_init_failed" || code == "media_init_failed" ||
+         code == "invalid_capabilities" || code == "server_muted" ||
+         code == "invalid_kind" || code == "invalid_source_type" ||
+         code == "voice_session_invalid";
 }
 
 }  // namespace
@@ -79,10 +90,23 @@ void VoiceSession::BeginFreshJoin(const std::string& channel_id,
     return;
   }
   media_disconnect_timer_.Stop();
+  retry_timer_.Stop();
+  stats_timer_.Stop();
   closed_ = false;
   resume_pending_ = false;
   resume_request_id_.clear();
   reconnecting_ = initial_state != VoiceConnectionState::kJoining;
+  const bool is_reconnect = reconnecting_.load();
+  if (is_reconnect) {
+    if (recovery_started_at_.is_null()) {
+      recovery_started_at_ = base::TimeTicks::Now();
+    }
+  } else {
+    retry_attempt_ = 0;
+    join_request_id_.clear();
+    join_started_at_ = base::TimeTicks::Now();
+    recovery_started_at_ = base::TimeTicks();
+  }
   has_media_ = false;
   self_voice_session_id_.clear();
   std::vector<VoiceParticipant> previous_participants =
@@ -96,12 +120,14 @@ void VoiceSession::BeginFreshJoin(const std::string& channel_id,
   // voice.joined response (PostToSignaling is ordered).
   CloseMedia(false);
 
+  join_request_id_ = "join-" + std::to_string(next_request_id_++);
   base::Value::Dict data;
   data.Set("channel_id", target);
-  data.Set("request_id", "join-" + std::to_string(next_request_id_++));
+  data.Set("request_id", join_request_id_);
   const bool sent = SendSignal("voice.join", std::move(data));
   LOG(INFO) << "voice: join requested channel=" << target
-            << " sent=" << sent;
+            << " sent=" << sent
+            << (is_reconnect ? " reconnect=1" : " reconnect=0");
 }
 
 void VoiceSession::OnSignalingDisconnected() {
@@ -115,10 +141,23 @@ void VoiceSession::OnSignalingDisconnected() {
       state_.connection_state == VoiceConnectionState::kError) {
     return;
   }
+  const VoiceConnectionState previous_state = state_.connection_state;
+  retry_timer_.Stop();
   resume_pending_ = true;
   reconnecting_ = true;
-  state_.connection_state =
-      VoiceConnectionState::kReconnectingSignaling;
+  if (recovery_started_at_.is_null()) {
+    recovery_started_at_ = base::TimeTicks::Now();
+  }
+  if (state_.connection_state != VoiceConnectionState::kReconnectingMedia) {
+    state_.connection_state = VoiceConnectionState::kReconnectingSignaling;
+  }
+  if (previous_state != VoiceConnectionState::kReconnectingSignaling &&
+      previous_state != VoiceConnectionState::kReconnectingMedia) {
+    LOG(INFO) << "voice: voice_event=voice_reconnect_started"
+              << " channel=" << state_.channel_id
+              << " session=" << state_.voice_session_id
+              << " domain=signaling";
+  }
   DispatchState();
   PostToSignaling(base::BindOnce(
       [](scoped_refptr<VoiceSession> session) {
@@ -169,6 +208,9 @@ void VoiceSession::Leave() {
     return;
   }
   media_disconnect_timer_.Stop();
+  retry_timer_.Stop();
+  stats_timer_.Stop();
+  retry_attempt_ = 0;
   resume_pending_ = false;
   resume_request_id_.clear();
   reconnecting_ = false;
@@ -363,9 +405,10 @@ void VoiceSession::OnSessionError(const std::string& code,
     StartMediaRecovery("producer_closed");
     return;
   }
-  LOG(ERROR) << "voice: " << code << ": " << message;
+  LOG(ERROR) << "voice: session_error code=" << code << " message=" << message;
   PostToMain(base::BindOnce(&VoiceSession::StartMediaRecovery,
-                            base::WrapRefCounted(this), "session_error"));
+                            base::WrapRefCounted(this),
+                            "session_error:" + code));
 }
 
 void VoiceSession::OnTransportConnectionState(const std::string& state) {
@@ -418,7 +461,13 @@ void VoiceSession::StartMediaRecovery(const std::string& reason) {
     return;
   }
   media_disconnect_timer_.Stop();
-  LOG(INFO) << "voice: media recovery started reason=" << reason;
+  if (recovery_started_at_.is_null()) {
+    recovery_started_at_ = base::TimeTicks::Now();
+  }
+  LOG(INFO) << "voice: voice_event=voice_media_rebuild"
+            << " channel=" << state_.channel_id
+            << " session=" << state_.voice_session_id
+            << " reason=" << reason;
   BeginFreshJoin(state_.channel_id,
                  VoiceConnectionState::kReconnectingMedia);
 }
@@ -489,6 +538,71 @@ bool VoiceSession::OnSignalingThread() const {
          audio_engine_->signaling_thread()->IsCurrent();
 }
 
+void VoiceSession::StartStatsTimer() {
+  if (!stats_timer_.IsRunning()) {
+    stats_timer_.Start(FROM_HERE, base::Seconds(10), this,
+                       &VoiceSession::OnStatsTimer);
+  }
+}
+
+void VoiceSession::OnStatsTimer() {
+  if (state_.connection_state != VoiceConnectionState::kConnected ||
+      closed_ || state_.voice_session_id.empty()) {
+    return;
+  }
+  const std::string session_id = state_.voice_session_id;
+  PostToSignaling(base::BindOnce(&VoiceSession::LogStatsOnSignaling,
+                                 base::WrapRefCounted(this), session_id));
+}
+
+void VoiceSession::LogStatsOnSignaling(const std::string& session_id) {
+  if (!media_) {
+    return;
+  }
+  nlohmann::json summary = media_->GetStatsSummary();
+  summary["session"] = session_id;
+  LOG(INFO) << "voice: voice_event=voice_stats " << summary.dump();
+}
+
+void VoiceSession::ScheduleReconnectRetry(const std::string& reason) {
+  if (!main_task_runner_->RunsTasksInCurrentSequence()) {
+    PostToMain(base::BindOnce(&VoiceSession::ScheduleReconnectRetry,
+                              base::WrapRefCounted(this), reason));
+    return;
+  }
+  if (state_.channel_id.empty() || closed_ || !reconnecting_.load()) {
+    return;
+  }
+  const int exponent = std::min(retry_attempt_, 5);
+  int delay_ms = std::min(1000 * (1 << exponent), 30000);
+  const int jitter_ms = delay_ms / 5;
+  delay_ms += base::RandInt(-jitter_ms, jitter_ms);
+  ++retry_attempt_;
+  LOG(INFO) << "voice: voice_event=voice_retry_scheduled"
+            << " channel=" << state_.channel_id
+            << " session=" << state_.voice_session_id
+            << " reason=" << reason
+            << " attempt=" << retry_attempt_
+            << " delay_ms=" << delay_ms;
+  retry_timer_.Start(FROM_HERE, base::Milliseconds(delay_ms), this,
+                     &VoiceSession::OnReconnectRetry);
+}
+
+void VoiceSession::OnReconnectRetry() {
+  if (state_.channel_id.empty() || closed_ || !reconnecting_.load()) {
+    return;
+  }
+  LOG(INFO) << "voice: voice_event=voice_retry_start"
+            << " channel=" << state_.channel_id
+            << " session=" << state_.voice_session_id
+            << " attempt=" << retry_attempt_;
+  const VoiceConnectionState target_state =
+      state_.connection_state == VoiceConnectionState::kReconnectingSignaling
+          ? VoiceConnectionState::kReconnectingSignaling
+          : VoiceConnectionState::kReconnectingMedia;
+  BeginFreshJoin(state_.channel_id, target_state);
+}
+
 void VoiceSession::HandleJoined(const base::Value::Dict& data) {
   if (state_.connection_state != VoiceConnectionState::kJoining &&
       state_.connection_state !=
@@ -497,7 +611,16 @@ void VoiceSession::HandleJoined(const base::Value::Dict& data) {
           VoiceConnectionState::kReconnectingMedia) {
     return;
   }
+  const std::string response_request = GetString(data, "request_id");
+  if (!join_request_id_.empty() && !response_request.empty() &&
+      response_request != join_request_id_) {
+    LOG(INFO) << "voice: ignoring stale voice.joined request="
+              << response_request;
+    return;
+  }
   media_disconnect_timer_.Stop();
+  retry_timer_.Stop();
+  join_request_id_.clear();
   resume_pending_ = false;
   resume_request_id_.clear();
   reconnecting_ = false;
@@ -601,12 +724,33 @@ void VoiceSession::HandleResumed(const base::Value::Dict& data) {
                               base::WrapRefCounted(this), data.Clone()));
     return;
   }
+  const std::string response_request = GetString(data, "request_id");
+  if (!resume_request_id_.empty() && !response_request.empty() &&
+      response_request != resume_request_id_) {
+    LOG(INFO) << "voice: ignoring stale voice.resumed request="
+              << response_request;
+    return;
+  }
   resume_pending_ = false;
   resume_request_id_.clear();
-  LOG(INFO) << "voice: resumed session="
-            << GetString(data, "voice_session_id")
-            << " media=" << GetString(data, "media_state");
-  self_voice_session_id_ = GetString(data, "voice_session_id");
+  const std::string resumed_session = GetString(data, "voice_session_id");
+  const std::string media_state = GetString(data, "media_state");
+  const int64_t elapsed_ms =
+      recovery_started_at_.is_null()
+          ? -1
+          : (base::TimeTicks::Now() - recovery_started_at_).InMilliseconds();
+  LOG(INFO) << "voice: resumed session=" << resumed_session
+            << " media=" << media_state;
+  if (media_state == "healthy" && has_media_.load()) {
+    LOG(INFO) << "voice: voice_event=voice_resume_success"
+              << " channel=" << state_.channel_id
+              << " session=" << resumed_session
+              << " media=" << media_state
+              << " generation="
+              << data.FindDouble("session_generation").value_or(0)
+              << " elapsed_ms=" << elapsed_ms;
+  }
+  self_voice_session_id_ = resumed_session;
   state_.voice_session_id = self_voice_session_id_;
   if (const base::Value::Dict* self = data.FindDict("self")) {
     state_.self_user_id = GetString(*self, "user_id");
@@ -627,7 +771,6 @@ void VoiceSession::HandleResumed(const base::Value::Dict& data) {
     }
   }
 
-  const std::string media_state = GetString(data, "media_state");
   if (media_state != "healthy" || !has_media_.load()) {
     BeginFreshJoin(state_.channel_id,
                    VoiceConnectionState::kReconnectingSignaling);
@@ -652,7 +795,11 @@ void VoiceSession::HandleResumed(const base::Value::Dict& data) {
   }
 
   reconnecting_ = false;
+  retry_attempt_ = 0;
   state_.connection_state = VoiceConnectionState::kConnected;
+  recovery_started_at_ = base::TimeTicks();
+  join_started_at_ = base::TimeTicks();
+  StartStatsTimer();
   DispatchState();
 
   PostToSignaling(base::BindOnce(
@@ -943,6 +1090,9 @@ void VoiceSession::HandleLeft(const base::Value::Dict& data) {
     return;
   }
   media_disconnect_timer_.Stop();
+  retry_timer_.Stop();
+  stats_timer_.Stop();
+  retry_attempt_ = 0;
   state_.connection_state = VoiceConnectionState::kLeft;
   state_.participants.clear();
   DispatchState();
@@ -954,9 +1104,29 @@ void VoiceSession::HandleError(const base::Value::Dict& data) {
   const std::string code = GetString(data, "code");
   const std::string message = GetString(data, "message");
   const std::string request_id = GetString(data, "request_id");
-  if (!resume_request_id_.empty() && request_id == resume_request_id_) {
+  const bool resume_error =
+      !resume_request_id_.empty() && request_id == resume_request_id_;
+  const bool join_error =
+      !join_request_id_.empty() && request_id == join_request_id_;
+  if (reconnecting_.load() && !request_id.empty() && !resume_error &&
+      !join_error) {
+    // A late error from an operation started before reconnect/fresh join.
+    LOG(INFO) << "voice: ignoring stale voice.error code=" << code
+              << " request=" << request_id;
+    return;
+  }
+  if (resume_error) {
     resume_request_id_.clear();
     resume_pending_ = false;
+    const int64_t elapsed_ms =
+        recovery_started_at_.is_null()
+            ? -1
+            : (base::TimeTicks::Now() - recovery_started_at_).InMilliseconds();
+    LOG(WARNING) << "voice: voice_event=voice_resume_failed"
+                 << " channel=" << state_.channel_id
+                 << " session=" << self_voice_session_id_
+                 << " code=" << code
+                 << " elapsed_ms=" << elapsed_ms;
     if (code == "voice_session_expired" || code == "voice_not_joined") {
       LOG(INFO) << "voice: resume expired (" << code
                 << "), starting fresh join";
@@ -965,6 +1135,18 @@ void VoiceSession::HandleError(const base::Value::Dict& data) {
                      VoiceConnectionState::kReconnectingSignaling);
       return;
     }
+    if (!IsTerminalVoiceError(code)) {
+      ScheduleReconnectRetry("resume:" + code);
+      return;
+    }
+  } else if (join_error) {
+    join_request_id_.clear();
+  }
+  if (reconnecting_.load() && !IsTerminalVoiceError(code)) {
+    LOG(WARNING) << "voice: voice_event=voice_join_failed code=" << code
+                 << " request=" << request_id;
+    ScheduleReconnectRetry("join:" + code);
+    return;
   }
   Fail(code, message);
 }
@@ -1006,8 +1188,27 @@ void VoiceSession::MaybeProduce() {
 }
 
 void VoiceSession::MarkConnected() {
+  const base::TimeTicks now = base::TimeTicks::Now();
   LOG(INFO) << "voice: connected";
+  if (!join_started_at_.is_null()) {
+    LOG(INFO) << "voice: voice_event=voice_connected"
+              << " channel=" << state_.channel_id
+              << " session=" << state_.voice_session_id
+              << " elapsed_ms="
+              << (now - join_started_at_).InMilliseconds();
+  }
+  if (!recovery_started_at_.is_null()) {
+    LOG(INFO) << "voice: voice_event=voice_media_rebuild_done"
+              << " channel=" << state_.channel_id
+              << " session=" << state_.voice_session_id
+              << " elapsed_ms="
+              << (now - recovery_started_at_).InMilliseconds();
+  }
+  join_started_at_ = base::TimeTicks();
+  recovery_started_at_ = base::TimeTicks();
+  retry_attempt_ = 0;
   state_.connection_state = VoiceConnectionState::kConnected;
+  StartStatsTimer();
   DispatchState();
 }
 
@@ -1133,8 +1334,17 @@ void VoiceSession::Fail(const std::string& code, const std::string& message) {
                               message));
     return;
   }
-  LOG(ERROR) << "voice: " << code << ": " << message;
+  LOG(ERROR) << "voice: session_error code=" << code
+             << " message=" << message;
+  LOG(INFO) << "voice: voice_event=voice_session_error"
+            << " channel=" << state_.channel_id
+            << " session=" << state_.voice_session_id
+            << " code=" << code;
   media_disconnect_timer_.Stop();
+  retry_timer_.Stop();
+  stats_timer_.Stop();
+  retry_attempt_ = 0;
+  join_request_id_.clear();
   state_.connection_state = VoiceConnectionState::kError;
   state_.error_code = code;
   state_.error_message = message;
