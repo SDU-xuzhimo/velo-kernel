@@ -49,6 +49,10 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
   void Resume();
   void SetMuted(bool muted);
   void SetDeafened(bool deafened);
+  // Platform-neutral audio interruption (e.g. Android AudioFocus loss,
+  // Windows endpoint/session loss). Pauses local capture and remote playback
+  // while preserving user mute/deafen/volume preferences.
+  void SetAudioInterrupted(bool interrupted);
   void SetParticipantVolume(const std::string& user_id, double volume);
   void ServerMute(const std::string& target_user_id, bool muted);
 
@@ -120,6 +124,7 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
   void ConsumePendingProducers();
   void ConsumeProducer(const std::string& producer_id,
                        const std::string& user_id);
+  bool PlaybackMutedOnSignaling() const;
   void ApplyVolumeOnSignaling(const std::string& user_id, double volume);
   void ApplyAllVolumesOnSignaling();
   void CloseMedia(bool wait = true);
@@ -153,12 +158,15 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
   base::TimeTicks join_started_at_;
   base::TimeTicks recovery_started_at_;
   std::string join_request_id_;
+  bool join_sent_ = false;
   int retry_attempt_ = 0;
   std::atomic<bool> self_muted_{false};
   std::atomic<bool> server_muted_{false};
+  std::atomic<bool> audio_interrupted_{false};
   bool deafened_ = false;
-  // Signaling-thread-only mirror used when applying remote consumer volumes.
+  // Signaling-thread-only mirrors used when applying local/remote audio.
   bool deafened_on_signaling_ = false;
+  bool audio_interrupted_on_signaling_ = false;
   std::vector<ProducerDescriptor> pending_producers_;
   std::map<std::string, std::string> pending_consumer_users_;
   std::map<std::string, std::string> consumer_users_;

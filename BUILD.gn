@@ -53,6 +53,8 @@ android_library("velo_java") {
     "platform/android/ui/java/src/org/chromium/velo/ui/home/VoiceChannelFragment.java",
     "platform/android/ui/java/src/org/chromium/velo/ui/login/LoginFragment.java",
     "platform/android/ui/java/src/org/chromium/velo/ui/profile/ProfileEditFragment.java",
+    "platform/android/voice/java/src/org/chromium/velo/voice/VoiceCallController.java",
+    "platform/android/voice/java/src/org/chromium/velo/voice/VoiceCallService.java",
   ]
   deps = [
     ":velo_resources",

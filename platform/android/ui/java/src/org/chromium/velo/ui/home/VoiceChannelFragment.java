@@ -10,6 +10,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
+import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
@@ -24,15 +25,19 @@ import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
 
 import org.chromium.velo.R;
+import org.chromium.velo.VeloApplication;
 import org.chromium.velo.VeloLog;
 import org.chromium.velo.VeloRuntime;
+import org.chromium.velo.voice.VoiceCallController;
 import org.chromium.velo.ui.BaseFragment;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /** 语音房页面；只订阅 voice.state，媒体生命周期由 native VoiceSession 管理。 */
@@ -53,6 +58,7 @@ public class VoiceChannelFragment extends BaseFragment {
     private TextView mLeave;
     private TextView mMute;
     private TextView mDeafen;
+    private TextView mRoute;
 
     private boolean mJoined;
     private String mSelfUserId = "";
@@ -60,7 +66,13 @@ public class VoiceChannelFragment extends BaseFragment {
     private boolean mMuted;
     private boolean mDeafened;
     private final Set<String> mAppliedVolumeUsers = new HashSet<>();
-    private ActivityResultLauncher<String> mPermissionLauncher;
+    private ActivityResultLauncher<String[]> mPermissionLauncher;
+    private boolean mBluetoothPermissionAsked;
+    private boolean mNotificationPermissionAsked;
+    private boolean mAutoCycleRoute;
+    private boolean mAutoCycleRouteDone;
+    private int mAutoLeaveAfterMs;
+    private boolean mAutoLeaveScheduled;
 
     @Override
     protected int getLayoutId() {
@@ -88,6 +100,8 @@ public class VoiceChannelFragment extends BaseFragment {
                 }
             }
             autoJoin = intent.getBooleanExtra("velo_voice_auto_join", false);
+            mAutoCycleRoute = intent.getBooleanExtra("velo_voice_auto_cycle_route", false);
+            mAutoLeaveAfterMs = intent.getIntExtra("velo_voice_auto_leave_after_ms", 0);
         }
         mTitle = root.findViewById(R.id.voice_title);
         mStatus = root.findViewById(R.id.voice_status);
@@ -96,14 +110,18 @@ public class VoiceChannelFragment extends BaseFragment {
         mLeave = root.findViewById(R.id.voice_leave);
         mMute = root.findViewById(R.id.voice_mute);
         mDeafen = root.findViewById(R.id.voice_deafen);
+        mRoute = root.findViewById(R.id.voice_route);
         mTitle.setText(mChannelName.isEmpty() ? "语音频道" : mChannelName);
         mStatus.setText("未加入");
 
         mPermissionLauncher =
                 registerForActivityResult(
-                        new ActivityResultContracts.RequestPermission(),
-                        granted -> {
-                            if (granted) {
+                        new ActivityResultContracts.RequestMultiplePermissions(),
+                        result -> {
+                            if (ContextCompat.checkSelfPermission(
+                                            requireContext(),
+                                            Manifest.permission.RECORD_AUDIO)
+                                    == PackageManager.PERMISSION_GRANTED) {
                                 joinVoice();
                             } else {
                                 mStatus.setText("需要麦克风权限才能加入语音");
@@ -115,10 +133,10 @@ public class VoiceChannelFragment extends BaseFragment {
                     if (mJoined) {
                         return;
                     }
-                    if (ContextCompat.checkSelfPermission(
-                                    requireContext(), Manifest.permission.RECORD_AUDIO)
-                            != PackageManager.PERMISSION_GRANTED) {
-                        mPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO);
+                    if (!hasMicrophonePermission()
+                            || needsBluetoothPermissionRequest()
+                            || needsNotificationPermissionRequest()) {
+                        requestJoinPermissions();
                         return;
                     }
                     joinVoice();
@@ -142,6 +160,13 @@ public class VoiceChannelFragment extends BaseFragment {
                     }
                     updateControls();
                 });
+        mRoute.setOnClickListener(
+                v -> {
+                    VoiceCallController controller = voiceCallController();
+                    if (controller != null) {
+                        controller.cycleAudioRoute();
+                    }
+                });
 
         VeloRuntime runtime = runtime();
         if (runtime != null) {
@@ -151,13 +176,19 @@ public class VoiceChannelFragment extends BaseFragment {
             }
         }
         if (autoJoin && !mChannelId.isEmpty()) {
-            if (ContextCompat.checkSelfPermission(
-                            requireContext(), Manifest.permission.RECORD_AUDIO)
-                    == PackageManager.PERMISSION_GRANTED) {
-                joinVoice();
-            } else {
-                mPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO);
-            }
+            // Start after the activity reaches the foreground so Android 14+
+            // foreground-service microphone restrictions are satisfied.
+            root.post(
+                    () -> {
+                        if (!isAdded()) {
+                            return;
+                        }
+                        if (hasMicrophonePermission()) {
+                            joinVoice();
+                        } else {
+                            requestJoinPermissions();
+                        }
+                    });
         }
     }
 
@@ -173,12 +204,15 @@ public class VoiceChannelFragment extends BaseFragment {
                 applyVoiceState(json);
             }
         }
+        refreshRouteLabel();
     }
 
     @Override
     protected void onAppEvent(String type, String payload) {
         if ("voice.state".equals(type)) {
             applyVoiceState(payload);
+        } else if ("voice.route".equals(type)) {
+            applyRoutePayload(payload);
         }
     }
 
@@ -188,8 +222,84 @@ public class VoiceChannelFragment extends BaseFragment {
             mStatus.setText("运行时未就绪");
             return;
         }
+        VoiceCallController controller = voiceCallController();
+        if (controller != null) {
+            controller.beginVoiceJoin(mChannelId, mChannelName);
+        }
         mStatus.setText("正在连接语音…");
         runtime.joinVoice(mChannelId);
+    }
+
+    private boolean hasMicrophonePermission() {
+        return ContextCompat.checkSelfPermission(
+                        requireContext(), Manifest.permission.RECORD_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean needsBluetoothPermissionRequest() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || mBluetoothPermissionAsked) {
+            return false;
+        }
+        return ContextCompat.checkSelfPermission(
+                        requireContext(), Manifest.permission.BLUETOOTH_CONNECT)
+                != PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean needsNotificationPermissionRequest() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+                || mNotificationPermissionAsked) {
+            return false;
+        }
+        return ContextCompat.checkSelfPermission(
+                        requireContext(), Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void requestJoinPermissions() {
+        List<String> permissions = new ArrayList<>();
+        if (!hasMicrophonePermission()) {
+            permissions.add(Manifest.permission.RECORD_AUDIO);
+        }
+        if (needsBluetoothPermissionRequest()) {
+            permissions.add(Manifest.permission.BLUETOOTH_CONNECT);
+            mBluetoothPermissionAsked = true;
+        }
+        if (needsNotificationPermissionRequest()) {
+            permissions.add(Manifest.permission.POST_NOTIFICATIONS);
+            mNotificationPermissionAsked = true;
+        }
+        if (permissions.isEmpty()) {
+            joinVoice();
+            return;
+        }
+        mPermissionLauncher.launch(permissions.toArray(new String[0]));
+    }
+
+    @Nullable
+    private VoiceCallController voiceCallController() {
+        if (getActivity() == null) {
+            return null;
+        }
+        VeloApplication app = (VeloApplication) getActivity().getApplication();
+        return app.getVoiceCallController();
+    }
+
+    private void refreshRouteLabel() {
+        VoiceCallController controller = voiceCallController();
+        if (controller != null && mRoute != null) {
+            mRoute.setText(controller.getRouteLabel());
+        }
+    }
+
+    private void applyRoutePayload(String payload) {
+        if (mRoute == null || payload == null || payload.isEmpty()) {
+            return;
+        }
+        try {
+            mRoute.setText(new JSONObject(payload).optString("label", "扬声器"));
+        } catch (JSONException e) {
+            VeloLog.w(TAG, "[velo.voice] bad voice.route payload");
+        }
     }
 
     private void leaveVoice() {
@@ -227,6 +337,17 @@ public class VoiceChannelFragment extends BaseFragment {
             } else if ("connected".equals(state)) {
                 mJoined = true;
                 mStatus.setText("已连接");
+                if (mAutoCycleRoute && !mAutoCycleRouteDone) {
+                    mAutoCycleRouteDone = true;
+                    VoiceCallController controller = voiceCallController();
+                    if (controller != null) {
+                        controller.cycleAudioRoute();
+                    }
+                }
+                if (mAutoLeaveAfterMs > 0 && !mAutoLeaveScheduled) {
+                    mAutoLeaveScheduled = true;
+                    mLeave.postDelayed(this::leaveVoice, mAutoLeaveAfterMs);
+                }
             } else if ("reconnecting_signaling".equals(state) ||
                     "reconnecting_media".equals(state)) {
                 mJoined = true;
@@ -388,10 +509,17 @@ public class VoiceChannelFragment extends BaseFragment {
         mLeave.setVisibility(mJoined ? View.VISIBLE : View.GONE);
         mMute.setText(mMuted ? "取消静音" : "静音");
         mDeafen.setText(mDeafened ? "取消闭麦" : "闭麦");
+        VoiceCallController controller = voiceCallController();
+        boolean routeEnabled = controller != null && controller.isCallActive();
         mMute.setEnabled(mJoined);
         mDeafen.setEnabled(mJoined);
+        mRoute.setEnabled(routeEnabled);
         mMute.setAlpha(mJoined ? 1.0f : 0.4f);
         mDeafen.setAlpha(mJoined ? 1.0f : 0.4f);
+        mRoute.setAlpha(routeEnabled ? 1.0f : 0.4f);
+        if (controller != null) {
+            mRoute.setText(controller.getRouteLabel());
+        }
     }
 
     private int dp(int value) {

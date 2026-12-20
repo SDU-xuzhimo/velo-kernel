@@ -72,12 +72,22 @@ void VoiceSession::Join(const std::string& channel_id) {
                               base::WrapRefCounted(this), channel_id));
     return;
   }
+  if (channel_id.empty()) {
+    return;
+  }
+  if (state_.connection_state == VoiceConnectionState::kJoining &&
+      !join_sent_ && state_.channel_id == channel_id) {
+    // The initial join was attempted before signaling/room membership was
+    // ready; retry it now that the room is available.
+    BeginFreshJoin(channel_id);
+    return;
+  }
   if (state_.connection_state == VoiceConnectionState::kJoining ||
       state_.connection_state == VoiceConnectionState::kConnected ||
       state_.connection_state ==
           VoiceConnectionState::kReconnectingSignaling ||
-      state_.connection_state == VoiceConnectionState::kReconnectingMedia ||
-      channel_id.empty()) {
+      state_.connection_state ==
+          VoiceConnectionState::kReconnectingMedia) {
     return;
   }
   BeginFreshJoin(channel_id);
@@ -125,6 +135,7 @@ void VoiceSession::BeginFreshJoin(const std::string& channel_id,
   data.Set("channel_id", target);
   data.Set("request_id", join_request_id_);
   const bool sent = SendSignal("voice.join", std::move(data));
+  join_sent_ = sent;
   LOG(INFO) << "voice: join requested channel=" << target
             << " sent=" << sent
             << (is_reconnect ? " reconnect=1" : " reconnect=0");
@@ -218,6 +229,7 @@ void VoiceSession::Leave() {
   data.Set("channel_id", state_.channel_id);
   data.Set("request_id", "leave-" + std::to_string(next_request_id_++));
   SendSignal("voice.leave", std::move(data));
+  join_sent_ = false;
   state_.connection_state = VoiceConnectionState::kLeft;
   state_.participants.clear();
   DispatchState();
@@ -235,8 +247,9 @@ void VoiceSession::SetMuted(bool muted) {
   PostToSignaling(base::BindOnce(
       [](scoped_refptr<VoiceSession> session, bool muted) {
         if (session->audio_engine_) {
-          session->audio_engine_->SetLocalAudioEnabled(!muted &&
-                                                       !session->server_muted_);
+          session->audio_engine_->SetLocalAudioEnabled(
+              !muted && !session->server_muted_.load() &&
+              !session->audio_interrupted_.load());
         }
       },
       base::WrapRefCounted(this), muted));
@@ -278,6 +291,29 @@ void VoiceSession::SetDeafened(bool deafened) {
     }
   }
   DispatchState();
+}
+
+void VoiceSession::SetAudioInterrupted(bool interrupted) {
+  if (!main_task_runner_->RunsTasksInCurrentSequence()) {
+    PostToMain(base::BindOnce(&VoiceSession::SetAudioInterrupted,
+                              base::WrapRefCounted(this), interrupted));
+    return;
+  }
+  if (audio_interrupted_.exchange(interrupted) == interrupted) {
+    return;
+  }
+  LOG(INFO) << "voice: audio_interrupted=" << (interrupted ? 1 : 0);
+  PostToSignaling(base::BindOnce(
+      [](scoped_refptr<VoiceSession> session, bool interrupted) {
+        session->audio_interrupted_on_signaling_ = interrupted;
+        if (session->audio_engine_) {
+          session->audio_engine_->SetLocalAudioEnabled(
+              !interrupted && !session->self_muted_.load() &&
+              !session->server_muted_.load());
+        }
+        session->ApplyAllVolumesOnSignaling();
+      },
+      base::WrapRefCounted(this), interrupted));
 }
 
 void VoiceSession::SetParticipantVolume(const std::string& user_id,
@@ -621,6 +657,7 @@ void VoiceSession::HandleJoined(const base::Value::Dict& data) {
   media_disconnect_timer_.Stop();
   retry_timer_.Stop();
   join_request_id_.clear();
+  join_sent_ = false;
   resume_pending_ = false;
   resume_request_id_.clear();
   reconnecting_ = false;
@@ -703,7 +740,9 @@ void VoiceSession::HandleJoined(const base::Value::Dict& data) {
           return;
         }
         session->audio_engine_->SetLocalAudioEnabled(
-            !session->self_muted_ && !session->server_muted_);
+            !session->self_muted_.load() &&
+            !session->server_muted_.load() &&
+            !session->audio_interrupted_.load());
         base::Value::Dict send;
         send.Set("direction", "send");
         send.Set("request_id",
@@ -810,7 +849,9 @@ void VoiceSession::HandleResumed(const base::Value::Dict& data) {
         }
         if (session->audio_engine_) {
           session->audio_engine_->SetLocalAudioEnabled(
-              !session->self_muted_.load() && !session->server_muted_.load());
+              !session->self_muted_.load() &&
+              !session->server_muted_.load() &&
+              !session->audio_interrupted_.load());
         }
         const std::string self_producer =
             session->media_->producer_id();
@@ -955,7 +996,7 @@ void VoiceSession::HandleConsumed(const base::Value::Dict& data) {
             volume = it->second;
           }
         }
-        if (session->deafened_on_signaling_) {
+        if (session->PlaybackMutedOnSignaling()) {
           volume = 0.0;
         }
         session->media_->SetConsumerVolume(consumer_id, volume);
@@ -1063,7 +1104,8 @@ void VoiceSession::HandleServerMuted(const base::Value::Dict& data) {
       [](scoped_refptr<VoiceSession> session, bool muted) {
         if (session->audio_engine_) {
           session->audio_engine_->SetLocalAudioEnabled(
-              !muted && !session->self_muted_);
+              !muted && !session->self_muted_.load() &&
+              !session->audio_interrupted_.load());
         }
         if (!muted) {
           session->MaybeProduce();
@@ -1241,12 +1283,16 @@ void VoiceSession::ConsumeProducer(const std::string& producer_id,
   SendSignal("voice.consume", std::move(data));
 }
 
+bool VoiceSession::PlaybackMutedOnSignaling() const {
+  return deafened_on_signaling_ || audio_interrupted_on_signaling_;
+}
+
 void VoiceSession::ApplyVolumeOnSignaling(const std::string& user_id,
                                           double volume) {
   if (!media_) {
     return;
   }
-  const double effective = deafened_on_signaling_ ? 0.0 : volume;
+  const double effective = PlaybackMutedOnSignaling() ? 0.0 : volume;
   for (const auto& entry : consumer_users_) {
     if (entry.second == user_id) {
       media_->SetConsumerVolume(entry.first, effective);
@@ -1263,13 +1309,14 @@ void VoiceSession::ApplyAllVolumesOnSignaling() {
     base::AutoLock lock(volume_lock_);
     volumes = user_volumes_;
   }
+  const bool muted = PlaybackMutedOnSignaling();
   for (const auto& entry : consumer_users_) {
     double volume = 1.0;
     auto it = volumes.find(entry.second);
     if (it != volumes.end()) {
       volume = it->second;
     }
-    if (deafened_on_signaling_) {
+    if (muted) {
       volume = 0.0;
     }
     media_->SetConsumerVolume(entry.first, volume);
@@ -1345,6 +1392,7 @@ void VoiceSession::Fail(const std::string& code, const std::string& message) {
   stats_timer_.Stop();
   retry_attempt_ = 0;
   join_request_id_.clear();
+  join_sent_ = false;
   state_.connection_state = VoiceConnectionState::kError;
   state_.error_code = code;
   state_.error_message = message;

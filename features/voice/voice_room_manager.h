@@ -42,6 +42,7 @@ class VoiceRoomManager : public SignalingClient::Handler,
   void Leave();
   void SetMuted(bool muted);
   void SetDeafened(bool deafened);
+  void SetAudioInterrupted(bool interrupted);
   void SetParticipantVolume(const std::string& user_id, double volume);
   void ServerMute(const std::string& target_user_id, bool muted);
 
