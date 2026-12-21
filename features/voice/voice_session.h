@@ -171,7 +171,6 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
   std::map<std::string, std::string> pending_consumer_users_;
   std::map<std::string, std::string> consumer_users_;
   std::set<std::string> consumed_producer_ids_;
-  std::set<std::string> resumed_consumer_ids_;
   std::map<std::string, double> user_volumes_;
   base::Lock volume_lock_;
   uint64_t next_request_id_ = 1;

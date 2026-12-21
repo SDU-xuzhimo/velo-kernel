@@ -1018,16 +1018,6 @@ void VoiceSession::HandleConsumerResumed(const base::Value::Dict& data) {
     return;
   }
   LOG(INFO) << "voice: consumer resumed id=" << consumer_id;
-  PostToSignaling(base::BindOnce(
-      [](scoped_refptr<VoiceSession> session, std::string consumer_id) {
-        if (!session->media_ ||
-            session->consumer_users_.find(consumer_id) ==
-                session->consumer_users_.end()) {
-          return;
-        }
-        session->resumed_consumer_ids_.insert(std::move(consumer_id));
-      },
-      base::WrapRefCounted(this), consumer_id));
 }
 
 void VoiceSession::HandleNewProducer(const base::Value::Dict& data) {
@@ -1367,7 +1357,6 @@ void VoiceSession::CloseMediaOnSignaling() {
   consumed_producer_ids_.clear();
   consumer_users_.clear();
   pending_consumer_users_.clear();
-  resumed_consumer_ids_.clear();
   send_transport_created_ = false;
   recv_transport_created_ = false;
   produce_started_ = false;
