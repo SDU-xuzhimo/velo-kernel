@@ -30,8 +30,36 @@ ChannelPermissions& ChannelPermissions::operator=(const ChannelPermissions&) =
 ChannelPermissions::~ChannelPermissions() = default;
 
 Channel::Channel() = default;
-Channel::Channel(const Channel&) = default;
-Channel& Channel::operator=(const Channel&) = default;
+Channel::Channel(const Channel& other) {
+  *this = other;
+}
+Channel& Channel::operator=(const Channel& other) {
+  if (this == &other) {
+    return *this;
+  }
+  id = other.id;
+  domain_id = other.domain_id;
+  room_id = other.room_id;
+  name = other.name;
+  kind = other.kind;
+  capacity = other.capacity;
+  member_count = other.member_count;
+  joined = other.joined;
+  permissions = other.permissions;
+  created_at_ms = other.created_at_ms;
+  unread_count = other.unread_count;
+  mention_count = other.mention_count;
+  last_read_seq = other.last_read_seq;
+  last_message_id = other.last_message_id;
+  last_message_seq = other.last_message_seq;
+  last_message_sender_id = other.last_message_sender_id;
+  last_message_sender_name = other.last_message_sender_name;
+  last_message_kind = other.last_message_kind;
+  last_message_preview = other.last_message_preview;
+  last_message_at_ms = other.last_message_at_ms;
+  voice = other.voice.Clone();
+  return *this;
+}
 Channel::~Channel() = default;
 
 base::Value::Dict ChannelToValue(const Channel& channel) {
@@ -48,6 +76,9 @@ base::Value::Dict ChannelToValue(const Channel& channel) {
   value.Set("unread_count", channel.unread_count);
   value.Set("mention_count", channel.mention_count);
   value.Set("last_read_seq", static_cast<double>(channel.last_read_seq));
+  if (!channel.voice.empty()) {
+    value.Set("voice", channel.voice.Clone());
+  }
   if (channel.last_message_seq > 0 || !channel.last_message_preview.empty()) {
     base::Value::Dict last_message;
     last_message.Set("id", channel.last_message_id);
@@ -137,6 +168,11 @@ bool ChannelFromValue(const base::Value::Dict& value, Channel* channel) {
             last_message->FindDouble("created_at_ms")) {
       channel->last_message_at_ms = static_cast<int64_t>(*at);
     }
+  }
+  if (const base::Value::Dict* voice = value.FindDict("voice")) {
+    channel->voice = voice->Clone();
+  } else {
+    channel->voice.clear();
   }
   if (const base::Value::Dict* permissions =
           value.FindDict("permissions")) {

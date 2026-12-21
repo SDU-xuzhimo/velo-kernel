@@ -64,6 +64,7 @@ base::Value::Dict VoiceParticipantToValue(const VoiceParticipant& participant) {
   value.Set("server_muted", participant.server_muted);
   value.Set("deafened", participant.deafened);
   value.Set("speaking", participant.speaking);
+  value.Set("connection_state", participant.connection_state);
   value.Set("joined_at_ms", static_cast<double>(participant.joined_at_ms));
   return value;
 }
@@ -81,6 +82,9 @@ bool VoiceParticipantFromValue(const base::Value::Dict& value,
   participant->server_muted = GetBool(value, "server_muted");
   participant->deafened = GetBool(value, "deafened");
   participant->speaking = GetBool(value, "speaking");
+  const std::string connection_state = GetString(value, "connection_state");
+  participant->connection_state =
+      connection_state.empty() ? "connected" : connection_state;
   participant->joined_at_ms = GetInt64(value, "joined_at_ms");
   return !participant->voice_session_id.empty();
 }

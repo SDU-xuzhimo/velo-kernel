@@ -2,9 +2,12 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/sk_bg"
+    android:background="@drawable/bg_voice_room"
     android:orientation="vertical"
-    android:padding="18dp">
+    android:paddingStart="18dp"
+    android:paddingTop="10dp"
+    android:paddingEnd="18dp"
+    android:paddingBottom="12dp">
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -12,9 +15,23 @@
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
+        <ImageView
+            android:id="@+id/voice_back"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:background="@drawable/bg_voice_icon_button"
+            android:clickable="true"
+            android:contentDescription="返回"
+            android:focusable="true"
+            android:foreground="?android:attr/selectableItemBackgroundBorderless"
+            android:padding="7dp"
+            android:src="@drawable/ic_back"
+            android:tint="@color/sk_ink" />
+
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
             android:layout_weight="1"
             android:orientation="vertical">
 
@@ -26,99 +43,334 @@
                 android:maxLines="1"
                 android:text="语音频道"
                 android:textColor="@color/sk_ink"
-                android:textSize="20sp"
+                android:textSize="19sp"
                 android:textStyle="bold" />
 
             <TextView
-                android:id="@+id/voice_status"
+                android:id="@+id/voice_subtitle"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="未加入"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="语音频道"
                 android:textColor="@color/sk_muted"
-                android:textSize="12sp" />
+                android:textSize="10.5sp" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/voice_leave"
-            android:layout_width="64dp"
-            android:layout_height="34dp"
-            android:background="@drawable/bg_pill_soft"
-            android:gravity="center"
-            android:text="离开"
-            android:textColor="@color/sk_danger"
-            android:textSize="12sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
+        <LinearLayout
+            android:id="@+id/voice_status_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_voice_status_gray"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="9dp"
+            android:paddingTop="5dp"
+            android:paddingEnd="9dp"
+            android:paddingBottom="5dp">
+
+            <View
+                android:id="@+id/voice_status_dot"
+                android:layout_width="6dp"
+                android:layout_height="6dp"
+                android:background="@drawable/bg_voice_dot_gray" />
+
+            <TextView
+                android:id="@+id/voice_status"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="5dp"
+                android:text="未加入"
+                android:textColor="@color/sk_muted"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+        </LinearLayout>
     </LinearLayout>
 
-    <ScrollView
+    <LinearLayout
+        android:id="@+id/voice_reconnect_banner"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="18dp"
-        android:layout_weight="1"
-        android:fillViewport="true">
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_voice_reconnect_banner"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingTop="9dp"
+        android:paddingEnd="12dp"
+        android:paddingBottom="9dp"
+        android:visibility="gone">
 
-        <LinearLayout
-            android:id="@+id/voice_participants"
-            android:layout_width="match_parent"
+        <ProgressBar
+            android:id="@+id/voice_reconnect_progress"
+            style="?android:attr/progressBarStyleSmall"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:indeterminate="true"
+            android:indeterminateTint="@color/sk_voice_amber" />
+
+        <TextView
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="vertical" />
-    </ScrollView>
+            android:layout_marginStart="8dp"
+            android:text="正在重连语音…"
+            android:textColor="#8D520A"
+            android:textSize="10.5sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:gravity="center"
-        android:orientation="horizontal">
+        android:layout_height="0dp"
+        android:layout_marginTop="10dp"
+        android:layout_weight="1"
+        android:orientation="vertical">
 
-        <TextView
-            android:id="@+id/voice_join"
-            android:layout_width="0dp"
-            android:layout_height="46dp"
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:paddingBottom="8dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="语音舞台"
+                android:textColor="#3B4463"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <TextView
+                android:id="@+id/voice_stage_count"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="0 人在麦"
+                android:textColor="@color/sk_muted"
+                android:textSize="10sp" />
+        </LinearLayout>
+
+        <ScrollView
+            android:id="@+id/voice_participants_scroll"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
             android:layout_weight="1"
-            android:background="@drawable/bg_mic_circle"
-            android:gravity="center"
-            android:text="加入语音"
-            android:textColor="#FFFFFF"
-            android:textSize="14sp"
-            android:textStyle="bold" />
+            android:clipToPadding="false"
+            android:fillViewport="true"
+            android:scrollbars="none">
 
-        <TextView
-            android:id="@+id/voice_mute"
-            android:layout_width="66dp"
-            android:layout_height="46dp"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_pill_soft"
-            android:gravity="center"
-            android:text="静音"
-            android:textColor="@color/sk_primary"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/voice_deafen"
-            android:layout_width="66dp"
-            android:layout_height="46dp"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_pill_soft"
-            android:gravity="center"
-            android:text="闭麦"
-            android:textColor="@color/sk_primary"
-            android:textSize="11sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/voice_route"
-            android:layout_width="66dp"
-            android:layout_height="46dp"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_pill_soft"
-            android:gravity="center"
-            android:text="扬声器"
-            android:textColor="@color/sk_primary"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            <LinearLayout
+                android:id="@+id/voice_participants"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="vertical" />
+        </ScrollView>
     </LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="92dp"
+        android:layout_marginTop="8dp">
+
+        <LinearLayout
+            android:id="@+id/voice_join_dock"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_voice_dock"
+            android:elevation="8dp"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:padding="10dp">
+
+            <TextView
+                android:id="@+id/voice_join"
+                android:layout_width="match_parent"
+                android:layout_height="54dp"
+                android:background="@drawable/bg_voice_join_button"
+                android:clickable="true"
+                android:drawableStart="@drawable/ic_mic"
+                android:drawablePadding="8dp"
+                android:drawableTint="#FFFFFF"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="加入语音"
+                android:textColor="#FFFFFF"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/voice_control_dock"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_voice_dock"
+            android:elevation="8dp"
+            android:gravity="center"
+            android:orientation="horizontal"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:id="@+id/voice_mute_dock"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?android:attr/selectableItemBackgroundBorderless"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <FrameLayout
+                    android:id="@+id/voice_mute_circle"
+                    android:layout_width="47dp"
+                    android:layout_height="47dp"
+                    android:background="@drawable/bg_voice_control_primary">
+
+                    <ImageView
+                        android:id="@+id/voice_mute_icon"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="静音"
+                        android:src="@drawable/ic_mic"
+                        android:tint="#FFFFFF" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/voice_mute"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="静音"
+                    android:textColor="#4F5873"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/voice_deafen_dock"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?android:attr/selectableItemBackgroundBorderless"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <FrameLayout
+                    android:id="@+id/voice_deafen_circle"
+                    android:layout_width="47dp"
+                    android:layout_height="47dp"
+                    android:background="@drawable/bg_voice_control_normal">
+
+                    <ImageView
+                        android:id="@+id/voice_deafen_icon"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="闭麦"
+                        android:src="@drawable/ic_voice_headphones"
+                        android:tint="@color/sk_primary" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/voice_deafen"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="闭麦"
+                    android:textColor="#4F5873"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/voice_route_dock"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?android:attr/selectableItemBackgroundBorderless"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <FrameLayout
+                    android:id="@+id/voice_route_circle"
+                    android:layout_width="47dp"
+                    android:layout_height="47dp"
+                    android:background="@drawable/bg_voice_control_normal">
+
+                    <ImageView
+                        android:id="@+id/voice_route_icon"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="音频路由"
+                        android:src="@drawable/ic_voice_speaker"
+                        android:tint="@color/sk_primary" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/voice_route"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="扬声器"
+                    android:textColor="#4F5873"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/voice_leave_dock"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:focusable="true"
+                android:foreground="?android:attr/selectableItemBackgroundBorderless"
+                android:gravity="center"
+                android:orientation="vertical">
+
+                <FrameLayout
+                    android:id="@+id/voice_leave_circle"
+                    android:layout_width="47dp"
+                    android:layout_height="47dp"
+                    android:background="@drawable/bg_voice_control_leave">
+
+                    <ImageView
+                        android:id="@+id/voice_leave_icon"
+                        android:layout_width="22dp"
+                        android:layout_height="22dp"
+                        android:layout_gravity="center"
+                        android:contentDescription="离开"
+                        android:src="@drawable/ic_voice_hangup"
+                        android:tint="@color/sk_voice_red" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/voice_leave"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="离开"
+                    android:textColor="@color/sk_voice_red"
+                    android:textSize="9.5sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
 </LinearLayout>

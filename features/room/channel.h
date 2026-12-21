@@ -62,6 +62,10 @@ struct Channel {
   std::string last_message_kind;
   std::string last_message_preview;
   int64_t last_message_at_ms = 0;
+
+  // Live voice summary from the server (count, presence, participants).
+  // Kept as a dictionary so room/ does not depend on features/voice.
+  base::Value::Dict voice;
 };
 
 base::Value::Dict ChannelToValue(const Channel& channel);

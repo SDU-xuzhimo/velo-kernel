@@ -39,6 +39,7 @@ struct VoiceParticipant {
   bool server_muted = false;
   bool deafened = false;
   bool speaking = false;
+  std::string connection_state = "connected";
   int64_t joined_at_ms = 0;
 };
 
