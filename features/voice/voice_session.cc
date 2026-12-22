@@ -54,6 +54,25 @@ bool IsTerminalVoiceError(const std::string& code) {
 
 }  // namespace
 
+void VoiceSessionDeletionTraits::Destruct(const VoiceSession* session) {
+  if (!session) {
+    return;
+  }
+  if (!session->main_task_runner_ ||
+      session->main_task_runner_->RunsTasksInCurrentSequence()) {
+    delete session;
+    return;
+  }
+  session->main_task_runner_->PostTask(
+      FROM_HERE,
+      base::BindOnce(&VoiceSessionDeletionTraits::DeleteOnMain,
+                     base::Unretained(session)));
+}
+
+void VoiceSessionDeletionTraits::DeleteOnMain(const VoiceSession* session) {
+  delete session;
+}
+
 VoiceSession::VoiceSession(
     AudioEngine* audio_engine,
     SignalingClient* signaling,

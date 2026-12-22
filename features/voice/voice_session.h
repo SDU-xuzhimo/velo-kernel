@@ -29,11 +29,24 @@
 namespace velo {
 
 class AudioEngine;
+class VoiceSession;
+
+// VoiceSession owns timers bound to the main task runner, so the final ref
+// must be released on the main sequence even when a signaling-thread task
+// happens to hold the last reference.
+struct VoiceSessionDeletionTraits {
+  static void Destruct(const VoiceSession* session);
+
+ private:
+  static void DeleteOnMain(const VoiceSession* session);
+};
 
 // One join attempt. Media operations run on AudioEngine's WebRTC signaling
 // thread; signaling/state operations run on the main task runner.
-class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
-                     public MediasoupSession::Delegate {
+class VoiceSession
+    : public base::RefCountedThreadSafe<VoiceSession,
+                                        VoiceSessionDeletionTraits>,
+      public MediasoupSession::Delegate {
  public:
   VoiceSession(AudioEngine* audio_engine,
                SignalingClient* signaling,
@@ -76,7 +89,9 @@ class VoiceSession : public base::RefCountedThreadSafe<VoiceSession>,
   void OnTransportConnectionState(const std::string& state) override;
 
  private:
-  friend class base::RefCountedThreadSafe<VoiceSession>;
+  friend class base::RefCountedThreadSafe<VoiceSession,
+                                          VoiceSessionDeletionTraits>;
+  friend struct VoiceSessionDeletionTraits;
   ~VoiceSession() override;
 
   struct ProducerDescriptor {
