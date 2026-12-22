@@ -140,6 +140,9 @@ public class ChannelListFragment extends BaseFragment {
             case "room.channel.created":
                 toast("频道已创建");
                 break;
+            case "chat.error":
+                handleChannelError(payload);
+                break;
             case "auth.user":
                 applyUser(payload);
                 break;
@@ -455,7 +458,7 @@ public class ChannelListFragment extends BaseFragment {
         EditText nameInput = new EditText(context);
         nameInput.setHint("频道名称");
         nameInput.setSingleLine(true);
-        nameInput.setFilters(new InputFilter[] {new InputFilter.LengthFilter(32)});
+        nameInput.setFilters(new InputFilter[] {new InputFilter.LengthFilter(30)});
         form.addView(
                 nameInput,
                 new LinearLayout.LayoutParams(
@@ -476,30 +479,79 @@ public class ChannelListFragment extends BaseFragment {
         group.check("voice".equals(defaultKind) ? voiceButton.getId() : textButton.getId());
         form.addView(group);
 
-        new AlertDialog.Builder(context)
-                .setTitle("创建频道")
-                .setView(form)
-                .setPositiveButton(
-                        "创建",
-                        (dialog, which) -> {
-                            String name = nameInput.getText().toString().trim();
-                            if (TextUtils.isEmpty(name)) {
-                                toast("请输入频道名称");
-                                return;
-                            }
-                            String kind =
-                                    group.getCheckedRadioButtonId() == voiceButton.getId()
-                                            ? "voice"
-                                            : "text";
-                            VeloRuntime runtime = runtime();
-                            if (runtime == null) {
-                                toast("正在启动，请稍候");
-                                return;
-                            }
-                            runtime.createChannel(name, kind);
-                        })
-                .setNegativeButton("取消", null)
-                .show();
+        AlertDialog dialog =
+                new AlertDialog.Builder(context)
+                        .setTitle("创建频道")
+                        .setView(form)
+                        .setPositiveButton("创建", null)
+                        .setNegativeButton("取消", null)
+                        .create();
+        dialog.setOnShowListener(
+                ignored ->
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+                                .setOnClickListener(
+                                        v -> {
+                                            String name = nameInput.getText().toString().trim();
+                                            if (TextUtils.isEmpty(name)) {
+                                                toast("请输入频道名称");
+                                                return;
+                                            }
+                                            String kind =
+                                                    group.getCheckedRadioButtonId()
+                                                                    == voiceButton.getId()
+                                                            ? "voice"
+                                                            : "text";
+                                            VeloRuntime runtime = runtime();
+                                            if (runtime == null) {
+                                                toast("正在启动，请稍候");
+                                                return;
+                                            }
+                                            runtime.createChannel(name, kind);
+                                            dialog.dismiss();
+                                        }));
+        dialog.show();
+    }
+
+    private void handleChannelError(@Nullable String payload) {
+        if (payload == null || payload.isEmpty()) {
+            return;
+        }
+        try {
+            JSONObject root = new JSONObject(payload);
+            String requestType = root.optString("request_type", "");
+            if (!requestType.isEmpty() && !"channel.create".equals(requestType)) {
+                return;
+            }
+            String code = root.optString("code", "unknown");
+            String serverMessage = root.optString("message", "");
+            VeloLog.w(
+                    TAG,
+                    "[velo.ui] channel.create failed code="
+                            + code
+                            + " message="
+                            + serverMessage);
+            String message;
+            switch (code) {
+                case "channel_exists":
+                    message = "已存在同名频道，请换一个名称";
+                    break;
+                case "invalid_channel_name":
+                    message = "频道名称需为 1–30 个字符";
+                    break;
+                case "invalid_channel_kind":
+                    message = "不支持的频道类型";
+                    break;
+                case "invalid_room":
+                    message = "当前不在房间中";
+                    break;
+                default:
+                    message = "创建频道失败，请稍后重试";
+                    break;
+            }
+            toast(message);
+        } catch (JSONException e) {
+            VeloLog.w(TAG, "[velo.ui] bad chat.error payload");
+        }
     }
 
     private int dp(int value) {
