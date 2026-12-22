@@ -361,8 +361,8 @@ android_apk("velo_apk") {
     "//third_party/icu:icu_assets",
     "//components/crash/core/app:chrome_crashpad_handler_named_as_so",
   ]
-  version_name = "1.0"
-  version_code = "4"
+  version_name = "1.1beta"
+  version_code = "5"
   shared_libraries = [ ":libvelo" ]
   loadable_modules = [ "$root_out_dir/libchrome_crashpad_handler.so" ]
   srcjar_deps = [ ":libvelo__jni_registration" ]
