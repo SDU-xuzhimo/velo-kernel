@@ -157,6 +157,12 @@ void VoiceRoomManager::SetDeafened(bool deafened) {
   }
 }
 
+void VoiceRoomManager::SetAudioInterrupted(bool interrupted) {
+  if (session_) {
+    session_->SetAudioInterrupted(interrupted);
+  }
+}
+
 void VoiceRoomManager::SetParticipantVolume(const std::string& user_id,
                                             double volume) {
   if (session_) {
@@ -207,11 +213,19 @@ void VoiceRoomManager::OnRoomJoined(const Room& /*room*/) {
   if (!signaling_ || signaling_->state() != SignalingClient::State::kReady) {
     return;
   }
-  if (!session_ || desired_channel_id_.empty() || !resume_after_room_join_) {
+  if (!session_ || desired_channel_id_.empty()) {
     return;
   }
-  resume_after_room_join_ = false;
-  session_->Resume();
+  if (resume_after_room_join_) {
+    resume_after_room_join_ = false;
+    session_->Resume();
+    return;
+  }
+  if (session_->state().connection_state == VoiceConnectionState::kJoining) {
+    // Retry an initial join that was requested before the signaling socket
+    // and room membership were ready.
+    session_->Join(desired_channel_id_);
+  }
 }
 
 void VoiceRoomManager::OnRoomLeft() {

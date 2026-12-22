@@ -20,4 +20,23 @@
     <color name="sk_danger_soft">#FFF2F4</color>
     <color name="sk_danger_icon">#FADDE3</color>
     <color name="sk_text_on_voice">#E7E2FF</color>
+    <color name="sk_voice_amber">#A7630F</color>
+    <color name="sk_voice_amber_soft">#FFF7E9</color>
+    <color name="sk_voice_amber_stroke">#FFE4B9</color>
+    <color name="sk_voice_tile_stroke">#E6E9F4</color>
+    <color name="sk_voice_tile_end">#F8F7FF</color>
+    <color name="sk_voice_speaking_end">#F0FFFA</color>
+    <color name="sk_voice_reconnect_stroke">#E2C38F</color>
+    <color name="sk_voice_dock_stroke">#E7EAF5</color>
+    <color name="sk_voice_control_bg">#F3F5FB</color>
+    <color name="sk_voice_control_stroke">#E8EBF5</color>
+    <color name="sk_voice_icon_bg">#F2F4FA</color>
+    <color name="sk_voice_green">#1FAE84</color>
+    <color name="sk_voice_green_soft">#E9F8F1</color>
+    <color name="sk_voice_green_text">#12805F</color>
+    <color name="sk_voice_red">#B33F50</color>
+    <color name="sk_voice_red_soft">#FFF1F3</color>
+    <color name="sk_voice_red_stroke">#FFE0E6</color>
+    <color name="sk_voice_blue_soft">#EEF0FB</color>
+    <color name="sk_voice_sheet_stroke">#ECEEF6</color>
 </resources>

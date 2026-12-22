@@ -628,6 +628,14 @@ static void JNI_VeloRuntime_SetVoiceDeafened(JNIEnv* env,
       static_cast<bool>(deafened));
 }
 
+static void JNI_VeloRuntime_SetVoiceAudioInterrupted(JNIEnv* env,
+                                                     jlong handle,
+                                                     jboolean interrupted) {
+  TRACE_EVENT0("toplevel", "JNI_VeloRuntime_SetVoiceAudioInterrupted");
+  FromHandle(handle)->runtime()->SetVoiceAudioInterrupted(
+      static_cast<bool>(interrupted));
+}
+
 static void JNI_VeloRuntime_SetParticipantVolume(
     JNIEnv* env,
     jlong handle,

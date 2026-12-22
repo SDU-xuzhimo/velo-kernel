@@ -619,6 +619,13 @@ public class VeloRuntime {
         VeloRuntimeJni.get().setVoiceDeafened(mNativeVeloRuntime, deafened);
     }
 
+    /** 平台音频被中断时暂停本地采集与远端播放，恢复后保留用户偏好。 */
+    public void setVoiceAudioInterrupted(boolean interrupted) {
+        if (mNativeVeloRuntime == 0) return;
+        VeloRuntimeJni.get()
+                .setVoiceAudioInterrupted(mNativeVeloRuntime, interrupted);
+    }
+
     /** 0.0 ~ 1.0；按目标账号 user_id 保存，只在本机生效。 */
     public void setParticipantVolume(String userId, double volume) {
         if (mNativeVeloRuntime == 0 || userId == null) return;
@@ -797,6 +804,8 @@ public class VeloRuntime {
         void setVoiceMuted(long handle, boolean muted);
 
         void setVoiceDeafened(long handle, boolean deafened);
+
+        void setVoiceAudioInterrupted(long handle, boolean interrupted);
 
         void setParticipantVolume(long handle, String userId, double volume);
 

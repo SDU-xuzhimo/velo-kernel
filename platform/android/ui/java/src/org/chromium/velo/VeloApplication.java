@@ -29,6 +29,7 @@ import org.chromium.velo.crash.CrashReporter;
 import org.chromium.velo.crash.CrashUploader;
 import org.chromium.velo.ui.home.AvatarCache;
 import org.chromium.velo.ui.home.ThumbnailCache;
+import org.chromium.velo.voice.VoiceCallController;
 
 /**
  * Application entry point. Runs in every process of the APK; must configure the
@@ -54,6 +55,7 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
     private ConnectivityManager mConnectivityManager;
     private ConnectivityManager.NetworkCallback mNetworkCallback;
+    private VoiceCallController mVoiceCallController;
     private boolean mNetworkAvailable = true;
     private boolean mAuthDebugCommandExecuted;
     private int mStartedActivities;
@@ -99,6 +101,9 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
                         + DeviceInfo.getPlatform());
         initCommandLine();
         MessageNotifier.initialize(this);
+        mVoiceCallController = new VoiceCallController(this);
+        mVoiceCallController.initialize();
+        addEventListener(mVoiceCallController);
         registerActivityLifecycleCallbacks(
                 new Application.ActivityLifecycleCallbacks() {
                     @Override
@@ -110,7 +115,14 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
                     }
 
                     @Override
-                    public void onActivityResumed(Activity activity) {}
+                    public void onActivityResumed(Activity activity) {
+                        if (mRuntime != null) {
+                            mRuntime.onAppForeground();
+                        }
+                        if (mVoiceCallController != null) {
+                            mVoiceCallController.onAppForeground();
+                        }
+                    }
 
                     @Override
                     public void onActivityPaused(Activity activity) {}
@@ -277,6 +289,17 @@ public class VeloApplication extends Application implements VeloRuntime.EventLis
     /** 进程级 Runtime；浏览器进程启动完成前可能为 null。 */
     public VeloRuntime getRuntime() {
         return mRuntime;
+    }
+
+    public VoiceCallController getVoiceCallController() {
+        return mVoiceCallController;
+    }
+
+    /** 向 Java 侧事件监听者派发本地平台事件（例如音频路由变化）。 */
+    public void dispatchLocalEvent(String type, String payload) {
+        for (VeloRuntime.EventListener listener : mEventListeners) {
+            listener.onEvent(type, payload);
+        }
     }
 
     /** 注册业务/UI 事件监听者，可早于 Runtime 创建。 */

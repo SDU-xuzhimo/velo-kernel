@@ -509,6 +509,12 @@ void VeloRuntime::SetVoiceDeafened(bool deafened) {
   }
 }
 
+void VeloRuntime::SetVoiceAudioInterrupted(bool interrupted) {
+  if (voice_manager_) {
+    voice_manager_->SetAudioInterrupted(interrupted);
+  }
+}
+
 void VeloRuntime::SetParticipantVolume(const std::string& user_id,
                                        double volume) {
   if (voice_manager_) {
