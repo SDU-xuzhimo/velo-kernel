@@ -29,7 +29,6 @@ source_set("network") {
     "//services/network/public/cpp",
     "//services/network/public/mojom",
     "//url",
-    "//velo/core/chromium/embedder",
     "//velo/core/services/event",
   ]
 

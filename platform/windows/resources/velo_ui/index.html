@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Velo</title>
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark">V</span>
+      <span class="brand-name">Velo</span>
+      <span class="server-info" id="server-info"></span>
+    </div>
+    <div class="topbar-right">
+      <span class="connection-pill" id="connection-status">offline</span>
+      <span class="badge" id="auth-badge">signed out</span>
+    </div>
+  </header>
+
+  <main id="views">
+    <section id="restoring-view" class="center-view">
+      <div class="card small-card">
+        <h1>Connecting…</h1>
+        <p id="restoring-text" class="muted">Restoring session</p>
+      </div>
+    </section>
+
+    <section id="login-view" class="center-view" hidden>
+      <div class="card auth-card">
+        <h1>Sign in to Velo</h1>
+        <p class="muted">Use your Velo account on this Windows device.</p>
+        <form id="login-form" class="stack">
+          <label for="username">Username</label>
+          <input id="username" name="username" autocomplete="username" required>
+
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+
+          <label for="device-name">Device name</label>
+          <input id="device-name" name="device-name" autocomplete="off">
+
+          <p id="auth-error" class="error" hidden></p>
+
+          <div class="button-row">
+            <button id="login-button" type="submit">Sign in</button>
+            <button id="register-button" type="button" class="secondary">Register</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section id="password-view" class="center-view" hidden>
+      <div class="card auth-card">
+        <h1>Change password</h1>
+        <p class="muted">This account requires a password change before continuing.</p>
+        <form id="password-form" class="stack">
+          <label for="old-password">Current password</label>
+          <input id="old-password" type="password" autocomplete="current-password" required>
+
+          <label for="new-password">New password</label>
+          <input id="new-password" type="password" autocomplete="new-password" required>
+
+          <p id="password-error" class="error" hidden></p>
+
+          <div class="button-row">
+            <button type="submit">Change password</button>
+            <button id="password-logout" type="button" class="secondary">Sign out</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <section id="home-view" class="home" hidden>
+      <aside class="sidebar">
+        <div class="profile-card">
+          <div class="avatar" id="user-avatar">V</div>
+          <div class="profile-text">
+            <div class="profile-name" id="user-name">Velo user</div>
+            <div class="profile-handle" id="user-handle"></div>
+          </div>
+          <button id="logout-button" type="button" class="ghost">Sign out</button>
+        </div>
+
+        <div class="section-title">Text channels</div>
+        <ul id="channel-list" class="channel-list"></ul>
+
+        <form id="create-channel-form" class="create-channel">
+          <input id="new-channel-name" placeholder="New text channel" autocomplete="off">
+          <button type="submit" title="Create channel">+</button>
+        </form>
+      </aside>
+
+      <section class="chat">
+        <header class="chat-header">
+          <div>
+            <div class="chat-title" id="channel-title">Select a channel</div>
+            <div class="chat-subtitle" id="channel-subtitle"></div>
+          </div>
+          <div class="chat-status" id="chat-status"></div>
+        </header>
+
+        <div id="messages" class="messages"></div>
+
+        <form id="composer" class="composer" hidden>
+          <button id="load-older" type="button" class="secondary small">Older</button>
+          <input id="message-input" placeholder="Type a message…" autocomplete="off">
+          <button type="submit">Send</button>
+        </form>
+      </section>
+    </section>
+  </main>
+
+  <details class="debug">
+    <summary>Events</summary>
+    <pre id="event-log"></pre>
+  </details>
+</body>
+</html>

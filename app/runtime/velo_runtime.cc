@@ -23,8 +23,10 @@
 #include "velo/core/services/net/download_transport.h"
 #include "velo/core/services/net/upload_transport.h"
 #include "velo/features/room/room_manager.h"
+#if defined(VELO_ENABLE_VOICE)
 #include "velo/features/voice/audio_device_factory.h"
 #include "velo/features/voice/voice_room_manager.h"
+#endif
 #include "velo/features/support/support_client.h"
 #include "base/files/file_path.h"
 #include "base/task/sequenced_task_runner.h"
@@ -55,7 +57,9 @@ void VeloRuntime::InitializeAuth(
     signaling_client_->SetHandler(nullptr);
   }
   signaling_router_.reset();
+#if defined(VELO_ENABLE_VOICE)
   voice_manager_.reset();
+#endif
   message_channels_.reset();
   room_manager_.reset();
   message_store_.reset();
@@ -93,7 +97,9 @@ void VeloRuntime::InitializeSignaling(
     signaling_client_->SetHandler(nullptr);
   }
   signaling_router_.reset();
+#if defined(VELO_ENABLE_VOICE)
   voice_manager_.reset();
+#endif
   message_channels_.reset();
   room_manager_.reset();
   signaling_client_.reset();
@@ -111,10 +117,12 @@ void VeloRuntime::InitializeSignaling(
   message_channels_ = std::make_unique<MessageChannelManager>(
       signaling_client_.get(), room_manager_.get(), session_manager_.get(),
       &event_dispatcher_, message_store_.get());
+#if defined(VELO_ENABLE_VOICE)
   voice_manager_ = std::make_unique<VoiceRoomManager>(
       signaling_client_.get(), &event_dispatcher_,
       base::SequencedTaskRunner::GetCurrentDefault(),
       audio_device_factory_.get(), room_manager_.get());
+#endif
 
   signaling_router_ = std::make_unique<SignalingMessageRouter>();
   signaling_router_->RegisterHandler("room.joined", room_manager_.get());
@@ -134,6 +142,7 @@ void VeloRuntime::InitializeSignaling(
   signaling_router_->RegisterHandler("users.profiles", message_channels_.get());
   signaling_router_->RegisterHandler("stickers.list", message_channels_.get());
   signaling_router_->RegisterHandler("stickers.updated", message_channels_.get());
+#if defined(VELO_ENABLE_VOICE)
   signaling_router_->RegisterHandler("voice.joined", voice_manager_.get());
   signaling_router_->RegisterHandler("voice.resumed", voice_manager_.get());
   signaling_router_->RegisterHandler("voice.transport-created", voice_manager_.get());
@@ -148,6 +157,7 @@ void VeloRuntime::InitializeSignaling(
   signaling_router_->RegisterHandler("voice.server-muted", voice_manager_.get());
   signaling_router_->RegisterHandler("voice.left", voice_manager_.get());
   signaling_router_->RegisterHandler("voice.error", voice_manager_.get());
+#endif
 
   signaling_client_->SetHandler(signaling_router_.get());
   signaling_client_->AddObserver(room_manager_.get());
@@ -198,10 +208,12 @@ void VeloRuntime::InitializeDownload(
       std::move(options));
 }
 
+#if defined(VELO_ENABLE_VOICE)
 void VeloRuntime::InitializeVoice(std::unique_ptr<AudioDeviceFactory> factory) {
   voice_manager_.reset();
   audio_device_factory_ = std::move(factory);
 }
+#endif
 
 void VeloRuntime::InitializeMessageStore(std::unique_ptr<MessageStore> store) {
   message_store_ = std::move(store);
@@ -486,51 +498,83 @@ void VeloRuntime::RemoveSticker(const std::string& file_id) {
 }
 
 void VeloRuntime::JoinVoice(const std::string& channel_id) {
+#if defined(VELO_ENABLE_VOICE)
   if (voice_manager_) {
     voice_manager_->Join(channel_id);
   }
+#else
+  (void)channel_id;
+#endif
 }
 
 void VeloRuntime::LeaveVoice() {
+#if defined(VELO_ENABLE_VOICE)
   if (voice_manager_) {
     voice_manager_->Leave();
   }
+#endif
 }
 
 void VeloRuntime::SetVoiceMuted(bool muted) {
+#if defined(VELO_ENABLE_VOICE)
   if (voice_manager_) {
     voice_manager_->SetMuted(muted);
   }
+#else
+  (void)muted;
+#endif
 }
 
 void VeloRuntime::SetVoiceDeafened(bool deafened) {
+#if defined(VELO_ENABLE_VOICE)
   if (voice_manager_) {
     voice_manager_->SetDeafened(deafened);
   }
+#else
+  (void)deafened;
+#endif
 }
 
 void VeloRuntime::SetVoiceAudioInterrupted(bool interrupted) {
+#if defined(VELO_ENABLE_VOICE)
   if (voice_manager_) {
     voice_manager_->SetAudioInterrupted(interrupted);
   }
+#else
+  (void)interrupted;
+#endif
 }
 
 void VeloRuntime::SetParticipantVolume(const std::string& user_id,
                                        double volume) {
+#if defined(VELO_ENABLE_VOICE)
   if (voice_manager_) {
     voice_manager_->SetParticipantVolume(user_id, volume);
   }
+#else
+  (void)user_id;
+  (void)volume;
+#endif
 }
 
 void VeloRuntime::ServerMuteVoice(const std::string& target_user_id,
                                   bool muted) {
+#if defined(VELO_ENABLE_VOICE)
   if (voice_manager_) {
     voice_manager_->ServerMute(target_user_id, muted);
   }
+#else
+  (void)target_user_id;
+  (void)muted;
+#endif
 }
 
 std::string VeloRuntime::GetVoiceStateJson() const {
+#if defined(VELO_ENABLE_VOICE)
   return voice_manager_ ? voice_manager_->GetStateJson() : std::string("{}");
+#else
+  return std::string("{}");
+#endif
 }
 
 void VeloRuntime::Start() {
@@ -565,9 +609,11 @@ void VeloRuntime::Stop() {
     return;
   }
   running_ = false;
+#if defined(VELO_ENABLE_VOICE)
   if (voice_manager_) {
     voice_manager_->Leave();
   }
+#endif
   LOG(INFO) << "[velo] runtime stopped";
   event_dispatcher_.Dispatch("stopped", "");
 }

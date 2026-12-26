@@ -31,6 +31,9 @@
 #include "velo/core/chromium/network/network_service.h"
 #include "velo/core/chromium/network/chromium_upload_transport.h"
 #include "velo/core/chromium/network/chromium_websocket_transport.h"
+#include "velo/core/chromium/embedder/browser_context.h"
+#include "velo/core/chromium/embedder/browser_main_parts.h"
+#include "velo/core/chromium/embedder/content_browser_client.h"
 #include "velo/platform/android/secure_storage/android_secure_token_store.h"
 #include "velo/features/download/sqlite_download_store.h"
 #include "velo/features/messaging/sqlite_message_store.h"
@@ -62,8 +65,13 @@ class VeloBridge : public EventSink {
       : java_runtime_(env, java_runtime),
         runtime_(std::move(runtime)),
         ui_task_runner_(content::GetUIThreadTaskRunner({})),
-        network_service_(
-            std::make_shared<VeloNetworkService>(&runtime_->event_dispatcher())),
+        network_service_(std::make_shared<VeloNetworkService>(
+            &runtime_->event_dispatcher(),
+            base::BindRepeating([]() -> content::BrowserContext* {
+              VeloBrowserMainParts* parts =
+                  VeloContentBrowserClient::GetBrowserMainParts();
+              return parts ? parts->GetBrowserContext() : nullptr;
+            }))),
         auth_base_url_(std::move(auth_base_url)),
         signaling_url_(std::move(signaling_url)),
         storage_dir_(std::move(storage_dir)) {

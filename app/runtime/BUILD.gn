@@ -2,6 +2,8 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
+import("//velo/velo.gni")
+
 # 组合根：App 层拥有运行时与业务生命周期，只做装配。
 source_set("runtime") {
   sources = [
@@ -19,10 +21,15 @@ source_set("runtime") {
     "//velo/features/download",
     "//velo/features/messaging",
     "//velo/features/upload",
-    "//velo/features/voice",
     "//velo/core/services/net:download_transport",
     "//velo/core/services/net:upload_transport",
     "//velo/features/room",
     "//velo/features/support",
   ]
+
+  defines = []
+  if (velo_enable_voice) {
+    defines += [ "VELO_ENABLE_VOICE" ]
+    deps += [ "//velo/features/voice" ]
+  }
 }

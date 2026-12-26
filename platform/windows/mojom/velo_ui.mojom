@@ -1,0 +1,62 @@
+// Copyright 2026 The Velo Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+module velo.mojom;
+
+// Browser -> WebUI event stream. Payload is JSON matching EventDispatcher.
+interface VeloUiObserver {
+  OnEvent(string type, string payload);
+};
+
+// WebUI -> browser commands for the Velo Windows shell.
+interface VeloUi {
+  Subscribe(pending_remote<VeloUiObserver> observer);
+
+  // Diagnostics round trip.
+  Ping(string message) => (string reply);
+
+  // Returns a JSON snapshot of the current runtime state.
+  GetBootstrap() => (string json);
+
+  // Auth / session.
+  RestoreSession();
+  Login(string username,
+        string password,
+        string device_id,
+        string device_name,
+        string platform);
+  Register(string username,
+           string password,
+           string device_id,
+           string device_name,
+           string platform);
+  Logout();
+  LoadSessions();
+  RevokeSession(string session_id);
+  LogoutAll();
+  ChangePassword(string old_password, string new_password);
+  UpdateProfile(string display_name, string avatar_file_id);
+
+  // Room / channels / text messages.
+  CreateChannel(string name, string kind);
+  OpenChannel(string channel_id);
+  CloseChannel(string channel_id);
+  LoadOlderMessages(string channel_id);
+  SendChatMessage(string body);
+  SendChatAttachment(string file_id,
+                      string kind,
+                      string name,
+                      string mime,
+                      int64 size_bytes,
+                      bool sticker);
+  DeleteMessage(string message_id);
+
+  // Emoji / stickers.
+  GetEmojiCatalogJson() => (string json);
+  GetEmojiDisplayText(string body) => (string text);
+  GetEmojiToken(string pack_id, string item_id) => (string token);
+  GetStickersJson() => (string json);
+  AddSticker(string file_id);
+  RemoveSticker(string file_id);
+};

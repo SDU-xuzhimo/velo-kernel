@@ -19,6 +19,7 @@ namespace velo::windows {
 
 class VeloWindowsAuraContext;
 class VeloWindowsBrowserContext;
+class VeloWindowsRuntimeHost;
 class VeloWindowsWindow;
 
 class VeloWindowsBrowserMainParts : public content::BrowserMainParts {
@@ -38,6 +39,7 @@ class VeloWindowsBrowserMainParts : public content::BrowserMainParts {
   VeloWindowsBrowserContext* browser_context() {
     return browser_context_.get();
   }
+  VeloWindowsRuntimeHost* runtime_host() { return runtime_host_.get(); }
 
  private:
   void CreateWindow();
@@ -45,6 +47,7 @@ class VeloWindowsBrowserMainParts : public content::BrowserMainParts {
   void QuitMessageLoop();
 
   std::unique_ptr<VeloWindowsBrowserContext> browser_context_;
+  std::unique_ptr<VeloWindowsRuntimeHost> runtime_host_;
   std::unique_ptr<VeloWindowsAuraContext> aura_context_;
   std::unique_ptr<VeloWindowsWindow> window_;
   base::OnceClosure quit_closure_;

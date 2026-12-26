@@ -14,13 +14,19 @@ repack("velo_resources_pak") {
     "$root_gen_dir/third_party/blink/public/resources/blink_resources.pak",
     "$root_gen_dir/third_party/blink/public/resources/blink_scaled_resources_100_percent.pak",
     "$root_gen_dir/ui/resources/ui_resources_100_percent.pak",
+    "$root_gen_dir/velo/velo_ui_resources.pak",
+    "$root_gen_dir/mojo/public/js/mojo_bindings_resources.pak",
+    "$root_gen_dir/ui/webui/resources/webui_resources.pak",
   ]
   deps = [
     "//content:content_resources",
+    "//mojo/public/js:resources",
     "//net:net_resources",
     "//third_party/blink/public:resources",
     "//third_party/blink/public:scaled_resources_100_percent",
     "//ui/resources",
+    "//ui/webui/resources",
+    "//velo/platform/windows/resources/velo_ui:resources",
   ]
   output = "$root_out_dir/velo.pak"
 }
@@ -70,7 +76,11 @@ repack_locales("velo_locales") {
 
 executable("velo_win") {
   sources = [
+    "identity/velo_windows_device.cc",
+    "identity/velo_windows_device.h",
     "main.cc",
+    "runtime/velo_windows_runtime_host.cc",
+    "runtime/velo_windows_runtime_host.h",
     "velo_windows_aura_context.cc",
     "velo_windows_aura_context.h",
     "velo_windows_browser_context.cc",
@@ -89,6 +99,8 @@ executable("velo_win") {
     "velo_windows_paths.h",
     "velo_windows_window.cc",
     "velo_windows_window.h",
+    "webui/velo_ui_controller.cc",
+    "webui/velo_ui_controller.h",
   ]
 
   deps = [
@@ -99,8 +111,10 @@ executable("velo_win") {
     "//content/public/browser",
     "//content/public/common",
     "//content:sandbox_helper_win",
+    "//mojo/public/cpp/bindings",
     "//net",
     "//sandbox",
+    "//services/network/public/mojom",
     "//ui/aura",
     "//ui/base",
     "//ui/display",
@@ -108,9 +122,19 @@ executable("velo_win") {
     "//ui/gfx",
     "//ui/platform_window",
     "//ui/platform_window/win",
+    "//ui/webui",
     "//ui/wm",
     "//ui/wm/public",
     "//url",
+    "//velo/app/runtime",
+    "//velo/core/chromium/network",
+    "//velo/core/services/auth",
+    "//velo/features/download:sqlite_store",
+    "//velo/features/messaging:sqlite_store",
+    "//velo/features/room",
+    "//velo/features/upload:sqlite_store",
+    "//velo/platform/windows/mojom:velo_ui",
+    "//velo/platform/windows/resources/velo_ui:resources",
   ]
 
   data_deps = [
