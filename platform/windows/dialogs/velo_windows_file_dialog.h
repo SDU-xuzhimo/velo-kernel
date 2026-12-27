@@ -8,6 +8,15 @@
 #include <cstdint>
 #include <string>
 
+#include "base/functional/callback.h"
+#include "base/memory/scoped_refptr.h"
+#include "ui/gfx/native_ui_types.h"
+#include "ui/shell_dialogs/select_file_dialog.h"
+
+namespace ui {
+struct SelectedFileInfo;
+}
+
 namespace velo::windows {
 
 struct PickedUploadFile {
@@ -22,14 +31,37 @@ struct PickedUploadFile {
   int64_t size_bytes = 0;
 };
 
-// Shows a native Windows file-open dialog. Returns nullopt if cancelled.
-PickedUploadFile PickUploadFile();
+// Async native Windows file dialogs backed by ui::SelectFileDialog.
+// ui::SelectFileDialog shows the actual IFileOpenDialog/IFileSaveDialog on a
+// dedicated COM STA task runner and invokes the listener on the UI thread.
+class VeloWindowsFileDialog : public ui::SelectFileDialog::Listener {
+ public:
+  VeloWindowsFileDialog();
+  VeloWindowsFileDialog(const VeloWindowsFileDialog&) = delete;
+  VeloWindowsFileDialog& operator=(const VeloWindowsFileDialog&) = delete;
+  ~VeloWindowsFileDialog() override;
 
-// Shows a native Windows save dialog. Returns empty string if cancelled.
-std::string PickSaveFilePath(const std::string& default_name);
+  using PickUploadCallback = base::OnceCallback<void(PickedUploadFile)>;
+  using PickSaveCallback = base::OnceCallback<void(std::string)>;
 
-// Opens a local file with the default Windows application.
-bool OpenLocalPath(const std::string& path);
+  void PickUploadFile(gfx::NativeWindow owner, PickUploadCallback callback);
+  void PickSaveFile(gfx::NativeWindow owner,
+                    const std::string& default_name,
+                    PickSaveCallback callback);
+
+  // Opens a local file with the default Windows application.
+  static bool OpenLocalPath(const std::string& path);
+
+ private:
+  // ui::SelectFileDialog::Listener:
+  void FileSelected(const ui::SelectedFileInfo& file, int index) override;
+  void FileSelectionCanceled() override;
+
+  scoped_refptr<ui::SelectFileDialog> dialog_;
+  bool save_mode_ = false;
+  PickUploadCallback pick_upload_callback_;
+  PickSaveCallback pick_save_callback_;
+};
 
 }  // namespace velo::windows
 

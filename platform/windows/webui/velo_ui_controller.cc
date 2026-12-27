@@ -10,6 +10,7 @@
 
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
+#include "base/functional/bind.h"
 #include "base/i18n/rtl.h"
 #include "base/json/json_writer.h"
 #include "base/logging.h"
@@ -230,17 +231,27 @@ class VeloUiPageHandler : public velo::mojom::VeloUi {
   }
 
   void PickUploadFile(PickUploadFileCallback callback) override {
-    const PickedUploadFile picked = velo::windows::PickUploadFile();
-    base::Value::Dict value;
-    if (!picked.path.empty()) {
-      value.Set("path", picked.path);
-      value.Set("name", picked.name);
-      value.Set("mime", picked.mime);
-      value.Set("size_bytes", static_cast<double>(picked.size_bytes));
+    if (!host_) {
+      std::move(callback).Run(std::string("{}"));
+      return;
     }
-    std::string json;
-    base::JSONWriter::Write(value, &json);
-    std::move(callback).Run(std::move(json));
+    host_->file_dialog().PickUploadFile(
+        host_->owner_window(),
+        base::BindOnce(
+            [](PickUploadFileCallback callback, PickedUploadFile picked) {
+              base::Value::Dict value;
+              if (!picked.path.empty()) {
+                value.Set("path", picked.path);
+                value.Set("name", picked.name);
+                value.Set("mime", picked.mime);
+                value.Set("size_bytes",
+                          static_cast<double>(picked.size_bytes));
+              }
+              std::string json;
+              base::JSONWriter::Write(value, &json);
+              std::move(callback).Run(std::move(json));
+            },
+            std::move(callback)));
   }
 
   void StartUpload(const std::string& file_path,
@@ -279,7 +290,17 @@ class VeloUiPageHandler : public velo::mojom::VeloUi {
 
   void PickSaveFile(const std::string& default_name,
                     PickSaveFileCallback callback) override {
-    std::move(callback).Run(velo::windows::PickSaveFilePath(default_name));
+    if (!host_) {
+      std::move(callback).Run(std::string());
+      return;
+    }
+    host_->file_dialog().PickSaveFile(
+        host_->owner_window(), default_name,
+        base::BindOnce(
+            [](PickSaveFileCallback callback, std::string path) {
+              std::move(callback).Run(path);
+            },
+            std::move(callback)));
   }
 
   void StartCachedDownload(const std::string& file_id,
@@ -331,7 +352,7 @@ class VeloUiPageHandler : public velo::mojom::VeloUi {
   }
 
   void OpenLocalPath(const std::string& path) override {
-    velo::windows::OpenLocalPath(path);
+    VeloWindowsFileDialog::OpenLocalPath(path);
   }
 
   void GetEmojiCatalogJson(GetEmojiCatalogJsonCallback callback) override {

@@ -41,6 +41,10 @@ VeloWindowsWindow::~VeloWindowsWindow() {
   }
 }
 
+gfx::NativeWindow VeloWindowsWindow::GetNativeWindow() {
+  return host_->window_tree_host()->window();
+}
+
 void VeloWindowsWindow::SetTitle(const std::u16string& title) {
   aura::WindowTreeHost* window_tree_host = host_->window_tree_host();
   window_tree_host->window()->SetTitle(title);

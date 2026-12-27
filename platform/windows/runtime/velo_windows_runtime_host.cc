@@ -102,6 +102,7 @@ VeloWindowsRuntimeHost::VeloWindowsRuntimeHost(
 
   runtime_ = std::make_unique<VeloRuntime>();
   runtime_->event_dispatcher().SetSink(this);
+  file_dialog_ = std::make_unique<VeloWindowsFileDialog>();
 
   network_service_ = std::make_shared<VeloNetworkService>(
       &runtime_->event_dispatcher(),

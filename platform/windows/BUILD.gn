@@ -126,6 +126,7 @@ executable("velo_win") {
     "//ui/gfx",
     "//ui/platform_window",
     "//ui/platform_window/win",
+    "//ui/shell_dialogs",
     "//ui/webui",
     "//ui/wm",
     "//ui/wm/public",
@@ -155,7 +156,6 @@ executable("velo_win") {
       configs += [ "//build/config/win:windowed" ]
     }
     libs = [
-      "comdlg32.lib",
       "crypt32.lib",
       "shell32.lib",
     ]

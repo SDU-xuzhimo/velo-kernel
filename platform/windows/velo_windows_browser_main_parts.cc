@@ -68,6 +68,9 @@ void VeloWindowsBrowserMainParts::CreateWindow() {
 
   window_ = std::make_unique<VeloWindowsWindow>(aura_context_.get(),
                                                 std::move(web_contents));
+  if (runtime_host_) {
+    runtime_host_->set_owner_window(window_->GetNativeWindow());
+  }
   window_->SetTitle(u"Velo");
   window_->SetCloseCallback(base::BindOnce(
       &VeloWindowsBrowserMainParts::OnWindowClosed,

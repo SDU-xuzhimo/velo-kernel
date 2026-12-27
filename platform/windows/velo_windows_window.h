@@ -10,6 +10,7 @@
 
 #include "base/functional/callback.h"
 #include "ui/aura/window_tree_host_observer.h"
+#include "ui/gfx/native_ui_types.h"
 #include "velo/platform/windows/velo_windows_aura_context.h"
 
 namespace content {
@@ -36,6 +37,7 @@ class VeloWindowsWindow : public aura::WindowTreeHostObserver {
   void SetCloseCallback(base::OnceClosure on_close);
 
   content::WebContents* web_contents() { return web_contents_.get(); }
+  gfx::NativeWindow GetNativeWindow();
 
  private:
   // aura::WindowTreeHostObserver:

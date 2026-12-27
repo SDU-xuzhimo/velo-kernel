@@ -13,8 +13,10 @@
 #include "base/task/sequenced_task_runner.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "mojo/public/cpp/bindings/remote.h"
+#include "ui/gfx/native_ui_types.h"
 #include "velo/core/services/event/event_dispatcher.h"
 #include "velo/core/services/identity/device.h"
+#include "velo/platform/windows/dialogs/velo_windows_file_dialog.h"
 #include "velo/platform/windows/mojom/velo_ui.mojom.h"
 
 namespace content {
@@ -43,6 +45,9 @@ class VeloWindowsRuntimeHost : public EventSink {
 
   VeloRuntime* runtime() { return runtime_.get(); }
   const Device& device() const { return device_; }
+  VeloWindowsFileDialog& file_dialog() { return *file_dialog_; }
+  gfx::NativeWindow owner_window() const { return owner_window_; }
+  void set_owner_window(gfx::NativeWindow window) { owner_window_ = window; }
 
   void SetObserver(
       mojo::PendingRemote<velo::mojom::VeloUiObserver> observer);
@@ -61,8 +66,10 @@ class VeloWindowsRuntimeHost : public EventSink {
 
   std::unique_ptr<VeloRuntime> runtime_;
   std::shared_ptr<VeloNetworkService> network_service_;
+  std::unique_ptr<VeloWindowsFileDialog> file_dialog_;
   scoped_refptr<base::SequencedTaskRunner> ui_task_runner_;
   mojo::Remote<velo::mojom::VeloUiObserver> observer_;
+  gfx::NativeWindow owner_window_ = nullptr;
   Device device_;
   std::string base_url_;
   std::string ws_url_;
