@@ -29,7 +29,6 @@
 #include "velo/core/chromium/network/chromium_upload_transport.h"
 #include "velo/core/chromium/network/chromium_websocket_transport.h"
 #include "velo/core/chromium/network/network_service.h"
-#include "velo/core/services/auth/in_memory_token_store.h"
 #include "velo/features/download/sqlite_download_store.h"
 #include "velo/features/messaging/sqlite_message_store.h"
 #include "velo/features/room/channel.h"
@@ -37,6 +36,7 @@
 #include "velo/features/room/room_manager.h"
 #include "velo/features/upload/sqlite_upload_store.h"
 #include "velo/platform/windows/identity/velo_windows_device.h"
+#include "velo/platform/windows/secure_storage/velo_windows_token_store.h"
 #include "velo/platform/windows/velo_windows_paths.h"
 
 namespace velo::windows {
@@ -113,8 +113,9 @@ VeloWindowsRuntimeHost::VeloWindowsRuntimeHost(
             << " ws=" << ws_url_ << " URLLoaderFactory="
             << (factory ? "ready" : "null");
 
-  runtime_->InitializeAuth(std::make_unique<ChromiumHttpTransport>(factory),
-                           std::make_unique<InMemoryTokenStore>(), base_url_);
+  runtime_->InitializeAuth(
+      std::make_unique<ChromiumHttpTransport>(factory),
+      std::make_unique<VeloWindowsTokenStore>(), base_url_);
 
   const base::FilePath data_dir =
       user_data.Append(FILE_PATH_LITERAL("data"));

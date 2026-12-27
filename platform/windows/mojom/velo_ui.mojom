@@ -52,6 +52,26 @@ interface VeloUi {
                       bool sticker);
   DeleteMessage(string message_id);
 
+  // Upload / download.
+  PickUploadFile() => (string json);
+  StartUpload(string file_path, string display_name, string mime) => (int64 id);
+  RetryUpload(int64 upload_id);
+  CancelUpload(int64 upload_id);
+  PickSaveFile(string default_name) => (string path);
+  StartCachedDownload(string file_id, string variant) => (int64 id);
+  StartFileDownload(string file_id,
+                    string content_url,
+                    string display_name,
+                    string mime,
+                    string kind,
+                    string sha256,
+                    int64 size_bytes,
+                    string destination_path) => (int64 id);
+  RetryDownload(int64 download_id);
+  CancelDownload(int64 download_id);
+  ClearDownloadCache();
+  OpenLocalPath(string path);
+
   // Emoji / stickers.
   GetEmojiCatalogJson() => (string json);
   GetEmojiDisplayText(string body) => (string text);

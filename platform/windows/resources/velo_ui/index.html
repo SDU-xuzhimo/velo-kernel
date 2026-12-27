@@ -91,6 +91,12 @@
           <input id="new-channel-name" placeholder="New text channel" autocomplete="off">
           <button type="submit" title="Create channel">+</button>
         </form>
+
+        <div class="section-title tasks-title">Transfers</div>
+        <div id="task-list" class="task-list"></div>
+        <div class="cache-row">
+          <button id="clear-cache" type="button" class="secondary small">Clear download cache</button>
+        </div>
       </aside>
 
       <section class="chat">
@@ -106,6 +112,7 @@
 
         <form id="composer" class="composer" hidden>
           <button id="load-older" type="button" class="secondary small">Older</button>
+          <button id="attach-button" type="button" class="secondary" title="Attach file">📎</button>
           <input id="message-input" placeholder="Type a message…" autocomplete="off">
           <button type="submit">Send</button>
         </form>

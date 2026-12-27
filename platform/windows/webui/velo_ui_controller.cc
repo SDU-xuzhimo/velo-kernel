@@ -8,10 +8,13 @@
 #include <string>
 #include <utility>
 
+#include "base/files/file_path.h"
+#include "base/files/file_util.h"
 #include "base/i18n/rtl.h"
 #include "base/json/json_writer.h"
 #include "base/logging.h"
 #include "base/memory/raw_ptr.h"
+#include "base/strings/string_util.h"
 #include "base/time/time.h"
 #include "base/values.h"
 #include "content/public/browser/web_contents.h"
@@ -19,10 +22,12 @@
 #include "content/public/browser/web_ui_data_source.h"
 #include "content/public/common/url_constants.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
+#include "mojo/public/cpp/bindings/self_owned_receiver.h"
 #include "services/network/public/mojom/content_security_policy.mojom.h"
 #include "velo/app/session/session_manager.h"
 #include "velo/app/runtime/velo_runtime.h"
 #include "velo/core/services/identity/device.h"
+#include "velo/platform/windows/dialogs/velo_windows_file_dialog.h"
 #include "velo/platform/windows/velo_windows_browser_main_parts.h"
 #include "velo/platform/windows/velo_windows_content_browser_client.h"
 #include "velo/platform/windows/runtime/velo_windows_runtime_host.h"
@@ -78,9 +83,7 @@ VeloWindowsRuntimeHost* GetRuntimeHost() {
 
 class VeloUiPageHandler : public velo::mojom::VeloUi {
  public:
-  VeloUiPageHandler(mojo::PendingReceiver<velo::mojom::VeloUi> receiver,
-                    VeloWindowsRuntimeHost* host)
-      : receiver_(this, std::move(receiver)), host_(host) {}
+  explicit VeloUiPageHandler(VeloWindowsRuntimeHost* host) : host_(host) {}
   VeloUiPageHandler(const VeloUiPageHandler&) = delete;
   VeloUiPageHandler& operator=(const VeloUiPageHandler&) = delete;
   ~VeloUiPageHandler() override = default;
@@ -226,6 +229,111 @@ class VeloUiPageHandler : public velo::mojom::VeloUi {
     }
   }
 
+  void PickUploadFile(PickUploadFileCallback callback) override {
+    const PickedUploadFile picked = velo::windows::PickUploadFile();
+    base::Value::Dict value;
+    if (!picked.path.empty()) {
+      value.Set("path", picked.path);
+      value.Set("name", picked.name);
+      value.Set("mime", picked.mime);
+      value.Set("size_bytes", static_cast<double>(picked.size_bytes));
+    }
+    std::string json;
+    base::JSONWriter::Write(value, &json);
+    std::move(callback).Run(std::move(json));
+  }
+
+  void StartUpload(const std::string& file_path,
+                   const std::string& display_name,
+                   const std::string& mime,
+                   StartUploadCallback callback) override {
+    int64_t upload_id = 0;
+    if (auto* r = runtime()) {
+      const base::FilePath path = base::FilePath::FromUTF8Unsafe(file_path);
+      int64_t size = base::GetFileSize(path).value_or(0);
+      std::string name = display_name;
+      if (name.empty()) {
+        name = path.BaseName().AsUTF8Unsafe();
+      }
+      std::string resolved_mime = mime;
+      if (resolved_mime.empty()) {
+        resolved_mime = "application/octet-stream";
+      }
+      upload_id = static_cast<int64_t>(r->StartUpload(
+          file_path, name, resolved_mime, std::string(), size));
+    }
+    std::move(callback).Run(upload_id);
+  }
+
+  void RetryUpload(int64_t upload_id) override {
+    if (auto* r = runtime()) {
+      r->RetryUpload(static_cast<uint64_t>(upload_id));
+    }
+  }
+
+  void CancelUpload(int64_t upload_id) override {
+    if (auto* r = runtime()) {
+      r->CancelUpload(static_cast<uint64_t>(upload_id));
+    }
+  }
+
+  void PickSaveFile(const std::string& default_name,
+                    PickSaveFileCallback callback) override {
+    std::move(callback).Run(velo::windows::PickSaveFilePath(default_name));
+  }
+
+  void StartCachedDownload(const std::string& file_id,
+                           const std::string& variant,
+                           StartCachedDownloadCallback callback) override {
+    int64_t download_id = 0;
+    if (auto* r = runtime()) {
+      download_id = static_cast<int64_t>(
+          r->StartCachedDownload(file_id, variant.empty() ? "original"
+                                                          : variant));
+    }
+    std::move(callback).Run(download_id);
+  }
+
+  void StartFileDownload(const std::string& file_id,
+                         const std::string& content_url,
+                         const std::string& display_name,
+                         const std::string& mime,
+                         const std::string& kind,
+                         const std::string& sha256,
+                         int64_t size_bytes,
+                         const std::string& destination_path,
+                         StartFileDownloadCallback callback) override {
+    int64_t download_id = 0;
+    if (auto* r = runtime()) {
+      download_id = static_cast<int64_t>(r->StartDownload(
+          file_id, content_url, display_name, mime, kind, sha256, size_bytes,
+          destination_path, /*cache=*/false));
+    }
+    std::move(callback).Run(download_id);
+  }
+
+  void RetryDownload(int64_t download_id) override {
+    if (auto* r = runtime()) {
+      r->RetryDownload(static_cast<uint64_t>(download_id));
+    }
+  }
+
+  void CancelDownload(int64_t download_id) override {
+    if (auto* r = runtime()) {
+      r->CancelDownload(static_cast<uint64_t>(download_id));
+    }
+  }
+
+  void ClearDownloadCache() override {
+    if (auto* r = runtime()) {
+      r->ClearDownloadCache();
+    }
+  }
+
+  void OpenLocalPath(const std::string& path) override {
+    velo::windows::OpenLocalPath(path);
+  }
+
   void GetEmojiCatalogJson(GetEmojiCatalogJsonCallback callback) override {
     auto* r = runtime();
     std::move(callback).Run(r ? r->GetEmojiCatalogJson()
@@ -294,7 +402,6 @@ class VeloUiPageHandler : public velo::mojom::VeloUi {
     return device;
   }
 
-  mojo::Receiver<velo::mojom::VeloUi> receiver_;
   raw_ptr<VeloWindowsRuntimeHost> host_;
 };
 
@@ -313,8 +420,9 @@ VeloUIController::~VeloUIController() = default;
 
 void VeloUIController::BindInterface(
     mojo::PendingReceiver<velo::mojom::VeloUi> receiver) {
-  handler_ = std::make_unique<VeloUiPageHandler>(std::move(receiver),
-                                                 GetRuntimeHost());
+  mojo::MakeSelfOwnedReceiver(
+      std::make_unique<VeloUiPageHandler>(GetRuntimeHost()),
+      std::move(receiver));
 }
 
 WEB_UI_CONTROLLER_TYPE_IMPL(VeloUIController)

@@ -30,6 +30,17 @@ interface ChannelInfo {
   };
 }
 
+interface AttachmentInfo {
+  file_id: string;
+  kind?: string;
+  name?: string;
+  mime?: string;
+  size?: number;
+  sha256?: string;
+  download_url?: string;
+  sticker?: boolean;
+}
+
 interface MessageInfo {
   id: string;
   channel_id: string;
@@ -37,7 +48,7 @@ interface MessageInfo {
   sender_name: string;
   body: string;
   kind: string;
-  attachments?: Array<{name?: string; kind?: string}>;
+  attachments?: AttachmentInfo[];
   created_at_ms?: number;
   server_seq?: number;
   status?: string;
@@ -55,7 +66,7 @@ interface AuthStatePayload {
   state?: string;
 }
 
-interface AuthErrorPayload {
+interface ErrorPayload {
   code?: string;
   message?: string;
 }
@@ -83,6 +94,66 @@ interface MessageDeletedPayload {
 
 interface SignalingStatePayload {
   state?: string;
+}
+
+interface PickedFilePayload {
+  path?: string;
+  name?: string;
+  mime?: string;
+  size_bytes?: number;
+}
+
+interface UploadEventPayload {
+  upload_id?: number;
+  overall_progress?: number;
+  phase?: string;
+  delay_ms?: number;
+  code?: string;
+  message?: string;
+  file?: {
+    id?: string;
+    mime?: string;
+    kind?: string;
+    size_bytes?: number;
+    sha256?: string;
+    content_url?: string;
+  };
+}
+
+interface DownloadEventPayload {
+  download_id?: number;
+  downloaded_bytes?: number;
+  total_bytes?: number;
+  delay_ms?: number;
+  code?: string;
+  message?: string;
+  file?: {
+    id?: string;
+    mime?: string;
+    kind?: string;
+    variant?: string;
+    size_bytes?: number;
+    sha256?: string;
+    local_path?: string;
+  };
+}
+
+type TaskType = 'upload'|'download';
+type DownloadPurpose = 'open'|'save';
+
+interface TransferTask {
+  id: string;
+  type: TaskType;
+  purpose?: DownloadPurpose;
+  name: string;
+  status: string;
+  progress: number;
+  error?: string;
+  channelId?: string;
+  fileId?: string;
+  variant?: string;
+  localPath?: string;
+  destinationPath?: string;
 }
 
 const handler = VeloUi.getRemote();
@@ -114,6 +185,7 @@ const userAvatar = document.getElementById('user-avatar') as HTMLElement;
 const userName = document.getElementById('user-name') as HTMLElement;
 const userHandle = document.getElementById('user-handle') as HTMLElement;
 const channelList = document.getElementById('channel-list') as HTMLElement;
+const taskList = document.getElementById('task-list') as HTMLElement;
 const channelTitle = document.getElementById('channel-title') as HTMLElement;
 const channelSubtitle =
     document.getElementById('channel-subtitle') as HTMLElement;
@@ -122,6 +194,8 @@ const messagesElement = document.getElementById('messages') as HTMLElement;
 const composer = document.getElementById('composer') as HTMLFormElement;
 const messageInput =
     document.getElementById('message-input') as HTMLInputElement;
+const attachButton =
+    document.getElementById('attach-button') as HTMLButtonElement;
 
 let device: DeviceInfo = {id: '', name: '', platform: 'windows'};
 let currentUser: UserInfo|null = null;
@@ -129,6 +203,8 @@ let authState = 'logged_out';
 let channels: ChannelInfo[] = [];
 let activeChannelId = '';
 const messagesByChannel = new Map<string, Map<string, MessageInfo>>();
+const uploadTasks = new Map<string, TransferTask>();
+const downloadTasks = new Map<string, TransferTask>();
 
 function parseJson<T>(text: string, fallback: T): T {
   try {
@@ -136,6 +212,24 @@ function parseJson<T>(text: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+function normalizeId(value: unknown): string {
+  const number = Number(value ?? 0);
+  return String(Math.trunc(Number.isFinite(number) ? number : 0));
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) {
+    return '';
+  }
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function logEvent(line: string): void {
@@ -168,7 +262,8 @@ function setChatStatus(message: string): void {
 
 function setConnectionStatus(state: string): void {
   connectionStatus.textContent = state;
-  connectionStatus.classList.toggle('online', state === 'ready' || state === 'connected');
+  connectionStatus.classList.toggle(
+      'online', state === 'ready' || state === 'connected');
 }
 
 function renderUser(): void {
@@ -242,6 +337,197 @@ function renderChannelList(): void {
   }
 }
 
+function renderTask(task: TransferTask): HTMLElement {
+  const row = document.createElement('div');
+  row.className = 'task';
+  if (task.status === 'failed') {
+    row.classList.add('error');
+  }
+
+  const name = document.createElement('div');
+  name.className = 'task-name';
+  name.textContent = task.name;
+  row.append(name);
+
+  const status = document.createElement('div');
+  status.className = 'task-status';
+  let statusText = task.status;
+  if (task.status === 'failed' && task.error) {
+    statusText = `failed: ${task.error}`;
+  } else if (task.progress > 0 && task.progress < 100 &&
+             task.status !== 'completed') {
+    statusText = `${task.status} ${Math.round(task.progress)}%`;
+  } else if (task.status === 'completed' && task.localPath) {
+    statusText = `saved: ${task.localPath}`;
+  }
+  status.textContent = statusText;
+  row.append(status);
+
+  const actions = document.createElement('div');
+  actions.className = 'task-actions';
+
+  if (task.status === 'failed') {
+    const retry = document.createElement('button');
+    retry.type = 'button';
+    retry.className = 'secondary';
+    retry.textContent = 'Retry';
+    retry.addEventListener('click', () => {
+      task.status = 'retrying';
+      task.error = undefined;
+      renderTasks();
+      if (task.type === 'upload') {
+        handler.retryUpload(BigInt(task.id));
+      } else {
+        handler.retryDownload(BigInt(task.id));
+      }
+    });
+    actions.append(retry);
+
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'secondary';
+    cancel.textContent = 'Remove';
+    cancel.addEventListener('click', () => {
+      if (task.type === 'upload') {
+        handler.cancelUpload(BigInt(task.id));
+        uploadTasks.delete(task.id);
+      } else {
+        handler.cancelDownload(BigInt(task.id));
+        downloadTasks.delete(task.id);
+      }
+      renderTasks();
+    });
+    actions.append(cancel);
+  } else if (task.status === 'completed') {
+    if (task.localPath) {
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'secondary';
+      open.textContent = 'Open';
+      open.addEventListener('click', () => {
+        if (task.localPath) {
+          handler.openLocalPath(task.localPath);
+        }
+      });
+      actions.append(open);
+    }
+    const dismiss = document.createElement('button');
+    dismiss.type = 'button';
+    dismiss.className = 'secondary';
+    dismiss.textContent = 'Dismiss';
+    dismiss.addEventListener('click', () => {
+      downloadTasks.delete(task.id);
+      uploadTasks.delete(task.id);
+      renderTasks();
+    });
+    actions.append(dismiss);
+  } else {
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.className = 'secondary';
+    cancel.textContent = 'Cancel';
+    cancel.addEventListener('click', () => {
+      if (task.type === 'upload') {
+        handler.cancelUpload(BigInt(task.id));
+      } else {
+        handler.cancelDownload(BigInt(task.id));
+      }
+    });
+    actions.append(cancel);
+  }
+
+  if (actions.childElementCount > 0) {
+    row.append(actions);
+  }
+  return row;
+}
+
+function renderTasks(): void {
+  taskList.replaceChildren();
+  const tasks = [...uploadTasks.values(), ...downloadTasks.values()];
+  for (const task of tasks) {
+    taskList.append(renderTask(task));
+  }
+}
+
+async function openAttachment(attachment: AttachmentInfo): Promise<void> {
+  if (!attachment.file_id) {
+    return;
+  }
+  const variant = 'original';
+  const {id} = await handler.startCachedDownload(attachment.file_id, variant);
+  const key = id.toString();
+  downloadTasks.set(key, {
+    id: key,
+    type: 'download',
+    purpose: 'open',
+    name: attachment.name || attachment.file_id,
+    status: 'queued',
+    progress: 0,
+    fileId: attachment.file_id,
+    variant,
+  });
+  renderTasks();
+}
+
+async function saveAttachment(attachment: AttachmentInfo): Promise<void> {
+  if (!attachment.file_id) {
+    return;
+  }
+  const defaultName = attachment.name || attachment.file_id;
+  const {path} = await handler.pickSaveFile(defaultName);
+  if (!path) {
+    return;
+  }
+  const variant = 'original';
+  const contentUrl =
+      `/files/${attachment.file_id}/content?variant=${variant}`;
+  const {id} = await handler.startFileDownload(
+      attachment.file_id, contentUrl, defaultName,
+      attachment.mime || 'application/octet-stream',
+      attachment.kind || 'file', attachment.sha256 || '',
+      BigInt(Math.max(0, Math.trunc(attachment.size || 0))), path);
+  const key = id.toString();
+  downloadTasks.set(key, {
+    id: key,
+    type: 'download',
+    purpose: 'save',
+    name: defaultName,
+    status: 'queued',
+    progress: 0,
+    fileId: attachment.file_id,
+    variant,
+    destinationPath: path,
+  });
+  renderTasks();
+}
+
+async function pickAndUploadAttachment(): Promise<void> {
+  if (!activeChannelId) {
+    setChatStatus('Select a text channel before attaching files');
+    return;
+  }
+  const channelId = activeChannelId;
+  const {json} = await handler.pickUploadFile();
+  const file = parseJson<PickedFilePayload>(json, {});
+  if (!file.path) {
+    return;
+  }
+  const name = file.name || file.path.split(/[\\/]/).pop() || 'attachment';
+  const mime = file.mime || 'application/octet-stream';
+  const {id} = await handler.startUpload(file.path, name, mime);
+  const key = id.toString();
+  uploadTasks.set(key, {
+    id: key,
+    type: 'upload',
+    name,
+    status: 'starting',
+    progress: 0,
+    channelId,
+  });
+  renderTasks();
+}
+
 function getActiveMessages(): MessageInfo[] {
   const map = messagesByChannel.get(activeChannelId);
   if (!map) {
@@ -292,15 +578,53 @@ function renderMessages(): void {
     body.className = 'message-body';
     if (message.body) {
       body.textContent = message.body;
-    } else if (message.attachments && message.attachments.length > 0) {
-      body.textContent = message.attachments
-                              .map((a) => `[${a.kind ?? 'file'}] ${a.name ?? ''}`)
-                              .join('\n');
-    } else {
+    } else if (!message.attachments || message.attachments.length === 0) {
       body.textContent = `[${message.kind}]`;
     }
-
     row.append(meta, body);
+
+    if (message.attachments && message.attachments.length > 0) {
+      const attachmentList = document.createElement('div');
+      attachmentList.className = 'attachment-list';
+      for (const attachment of message.attachments) {
+        const item = document.createElement('div');
+        item.className = 'attachment';
+        const label = document.createElement('span');
+        label.className = 'attachment-name';
+        label.textContent =
+            `${attachment.sticker ? 'Sticker' : 'File'}: ${attachment.name || attachment.file_id}`;
+        item.append(label);
+        if (attachment.size) {
+          const size = document.createElement('span');
+          size.className = 'attachment-size';
+          size.textContent = formatBytes(attachment.size);
+          item.append(size);
+        }
+        if (!attachment.sticker) {
+          const actions = document.createElement('div');
+          actions.className = 'attachment-actions';
+          const open = document.createElement('button');
+          open.type = 'button';
+          open.className = 'secondary';
+          open.textContent = 'Open';
+          open.addEventListener('click', () => {
+            void openAttachment(attachment);
+          });
+          const save = document.createElement('button');
+          save.type = 'button';
+          save.className = 'secondary';
+          save.textContent = 'Save as…';
+          save.addEventListener('click', () => {
+            void saveAttachment(attachment);
+          });
+          actions.append(open, save);
+          item.append(actions);
+        }
+        attachmentList.append(item);
+      }
+      row.append(attachmentList);
+    }
+
     messagesElement.append(row);
   }
   messagesElement.scrollTop = messagesElement.scrollHeight;
@@ -309,7 +633,8 @@ function renderMessages(): void {
 function openChannelView(channel: ChannelInfo): void {
   activeChannelId = channel.id;
   channelTitle.textContent = `# ${channel.name || channel.id}`;
-  const permissionText = channel.kind === 'text' ? 'Text channel' : 'Voice channel';
+  const permissionText =
+      channel.kind === 'text' ? 'Text channel' : 'Voice channel';
   channelSubtitle.textContent = `${permissionText} · ${channel.id}`;
   composer.hidden = channel.kind !== 'text';
   setChatStatus('');
@@ -371,8 +696,151 @@ function handleAuthState(state: string): void {
   }
 }
 
+function handleUploadEvent(type: string, payload: string): void {
+  const data = parseJson<UploadEventPayload>(payload, {});
+  const key = normalizeId(data.upload_id);
+  const task = uploadTasks.get(key);
+
+  switch (type) {
+    case 'upload.progress': {
+      if (!task) {
+        break;
+      }
+      const phase = data.phase || 'uploading';
+      task.status = phase;
+      task.progress = Math.max(
+          0, Math.min(100, (data.overall_progress || 0) * 100));
+      renderTasks();
+      break;
+    }
+    case 'upload.retrying':
+    case 'upload.recreating': {
+      if (!task) {
+        break;
+      }
+      task.status = type === 'upload.retrying' ? 'retrying' : 'recreating';
+      renderTasks();
+      break;
+    }
+    case 'upload.completed': {
+      if (!task) {
+        break;
+      }
+      const file = data.file || {};
+      const fileId = file.id || '';
+      const fileMime = file.mime || 'application/octet-stream';
+      const fileKind = file.kind || 'file';
+      const fileSize = Number(file.size_bytes || 0);
+      task.status = 'completed';
+      task.progress = 100;
+      renderTasks();
+      if (fileId) {
+        if (task.channelId && task.channelId !== activeChannelId) {
+          handler.openChannel(task.channelId);
+        }
+        handler.sendChatAttachment(
+            fileId, fileKind, task.name, fileMime,
+            BigInt(Math.max(0, Math.trunc(fileSize))), false);
+        uploadTasks.delete(key);
+        renderTasks();
+      }
+      break;
+    }
+    case 'upload.failed': {
+      if (!task) {
+        break;
+      }
+      task.status = 'failed';
+      task.error = [data.code, data.message].filter(Boolean).join(': ') ||
+          'upload failed';
+      renderTasks();
+      break;
+    }
+    case 'upload.canceled': {
+      uploadTasks.delete(key);
+      renderTasks();
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+function handleDownloadEvent(type: string, payload: string): void {
+  const data = parseJson<DownloadEventPayload>(payload, {});
+  const key = normalizeId(data.download_id);
+  const task = downloadTasks.get(key);
+
+  switch (type) {
+    case 'download.progress': {
+      if (!task) {
+        break;
+      }
+      task.status = 'downloading';
+      const total = Number(data.total_bytes || 0);
+      const done = Number(data.downloaded_bytes || 0);
+      if (total > 0) {
+        task.progress = Math.max(0, Math.min(100, (done * 100) / total));
+      }
+      renderTasks();
+      break;
+    }
+    case 'download.retrying': {
+      if (!task) {
+        break;
+      }
+      task.status = 'retrying';
+      renderTasks();
+      break;
+    }
+    case 'download.completed': {
+      if (!task) {
+        break;
+      }
+      const localPath = data.file?.local_path || '';
+      task.status = 'completed';
+      task.progress = 100;
+      task.localPath = localPath;
+      renderTasks();
+      if (task.purpose === 'open' && localPath) {
+        handler.openLocalPath(localPath);
+      }
+      break;
+    }
+    case 'download.failed': {
+      if (!task) {
+        break;
+      }
+      task.status = 'failed';
+      task.error = [data.code, data.message].filter(Boolean).join(': ') ||
+          'download failed';
+      renderTasks();
+      break;
+    }
+    case 'download.canceled': {
+      downloadTasks.delete(key);
+      renderTasks();
+      break;
+    }
+    case 'download.cache.cleared': {
+      setChatStatus('Download cache cleared');
+      break;
+    }
+    default:
+      break;
+  }
+}
+
 function handleEvent(type: string, payload: string): void {
   logEvent(`event ${type} ${payload}`);
+  if (type.startsWith('upload.')) {
+    handleUploadEvent(type, payload);
+    return;
+  }
+  if (type.startsWith('download.')) {
+    handleDownloadEvent(type, payload);
+    return;
+  }
   switch (type) {
     case 'auth.state': {
       const data = parseJson<AuthStatePayload>(payload, {});
@@ -394,7 +862,7 @@ function handleEvent(type: string, payload: string): void {
       break;
     }
     case 'auth.error': {
-      const data = parseJson<AuthErrorPayload>(payload, {});
+      const data = parseJson<ErrorPayload>(payload, {});
       const message = [data.code, data.message].filter(Boolean).join(': ') ||
           'Authentication failed';
       setAuthError(message);
@@ -413,7 +881,7 @@ function handleEvent(type: string, payload: string): void {
       break;
     }
     case 'auth.password.error': {
-      const data = parseJson<AuthErrorPayload>(payload, {});
+      const data = parseJson<ErrorPayload>(payload, {});
       setPasswordError([data.code, data.message].filter(Boolean).join(': ') ||
                        'Password change failed');
       break;
@@ -429,13 +897,6 @@ function handleEvent(type: string, payload: string): void {
             channelTitle.textContent = `# ${active.name || active.id}`;
           }
         }
-      }
-      break;
-    }
-    case 'room.channel.created': {
-      const data = parseJson<ChannelPayload>(payload, {});
-      if (data.channel) {
-        handleEvent('room.channels', JSON.stringify({channels}));
       }
       break;
     }
@@ -504,7 +965,7 @@ function handleEvent(type: string, payload: string): void {
       break;
     }
     case 'chat.error': {
-      const data = parseJson<AuthErrorPayload>(payload, {});
+      const data = parseJson<ErrorPayload>(payload, {});
       setChatStatus([data.code, data.message].filter(Boolean).join(': ') ||
                     'Chat error');
       break;
@@ -514,10 +975,6 @@ function handleEvent(type: string, payload: string): void {
       if (data.state) {
         setConnectionStatus(data.state);
       }
-      break;
-    }
-    case 'auth.sessions': {
-      logEvent('sessions updated');
       break;
     }
     default:
@@ -574,7 +1031,8 @@ function setupEvents(): void {
       setAuthError('Username and password are required');
       return;
     }
-    const deviceName = deviceNameInput.value.trim() || device.name || 'Windows PC';
+    const deviceName =
+        deviceNameInput.value.trim() || device.name || 'Windows PC';
     showView('restoring');
     const restoringText = document.getElementById('restoring-text');
     if (restoringText) {
@@ -591,7 +1049,8 @@ function setupEvents(): void {
       setAuthError('Username and password are required');
       return;
     }
-    const deviceName = deviceNameInput.value.trim() || device.name || 'Windows PC';
+    const deviceName =
+        deviceNameInput.value.trim() || device.name || 'Windows PC';
     handler.register(username, password, device.id, deviceName, device.platform);
   });
 
@@ -615,16 +1074,18 @@ function setupEvents(): void {
     handler.logout();
   });
 
-  document.getElementById('create-channel-form')?.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const input = document.getElementById('new-channel-name') as HTMLInputElement;
-    const name = input.value.trim();
-    if (!name) {
-      return;
-    }
-    handler.createChannel(name, 'text');
-    input.value = '';
-  });
+  document.getElementById('create-channel-form')?.addEventListener(
+      'submit', (event) => {
+        event.preventDefault();
+        const input =
+            document.getElementById('new-channel-name') as HTMLInputElement;
+        const name = input.value.trim();
+        if (!name) {
+          return;
+        }
+        handler.createChannel(name, 'text');
+        input.value = '';
+      });
 
   composer.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -636,16 +1097,25 @@ function setupEvents(): void {
     messageInput.value = '';
   });
 
+  attachButton.addEventListener('click', () => {
+    void pickAndUploadAttachment();
+  });
+
   document.getElementById('load-older')?.addEventListener('click', () => {
     if (activeChannelId) {
       handler.loadOlderMessages(activeChannelId);
     }
+  });
+
+  document.getElementById('clear-cache')?.addEventListener('click', () => {
+    handler.clearDownloadCache();
   });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
   setupEvents();
   renderMessages();
+  renderTasks();
   const receiver = new VeloUiObserverReceiver(new Observer());
   handler.subscribe(receiver.$.bindNewPipeAndPassRemote());
   void bootstrap().then(() => {

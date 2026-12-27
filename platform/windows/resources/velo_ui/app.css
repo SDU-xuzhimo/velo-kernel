@@ -357,6 +357,98 @@ button.small {
   padding: 8px 12px;
 }
 
+.tasks-title {
+  margin-top: 12px;
+}
+
+.task-list {
+  max-height: 170px;
+  overflow: auto;
+  margin-bottom: 8px;
+}
+
+.task {
+  padding: 7px 8px;
+  margin-bottom: 5px;
+  border: 1px solid var(--panel-border);
+  border-radius: 8px;
+  background: rgba(17, 26, 46, 0.72);
+  font-size: 12px;
+}
+
+.task-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.task-status {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.task.error .task-status {
+  color: var(--danger);
+}
+
+.task-actions {
+  display: flex;
+  gap: 5px;
+  margin-top: 5px;
+}
+
+.task-actions button {
+  padding: 3px 7px;
+  font-size: 11px;
+}
+
+.cache-row {
+  display: flex;
+}
+
+.cache-row button {
+  flex: 1 1 auto;
+}
+
+.attachment-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.attachment {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 9px;
+  border: 1px solid var(--panel-border);
+  border-radius: 9px;
+  background: rgba(11, 17, 32, 0.65);
+}
+
+.attachment-name {
+  max-width: 280px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-size {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.attachment-actions {
+  display: flex;
+  gap: 5px;
+}
+
+.attachment-actions button {
+  padding: 3px 7px;
+  font-size: 11px;
+}
+
 .chat {
   flex: 1 1 auto;
   min-width: 0;

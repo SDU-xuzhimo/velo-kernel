@@ -76,11 +76,15 @@ repack_locales("velo_locales") {
 
 executable("velo_win") {
   sources = [
+    "dialogs/velo_windows_file_dialog.cc",
+    "dialogs/velo_windows_file_dialog.h",
     "identity/velo_windows_device.cc",
     "identity/velo_windows_device.h",
     "main.cc",
     "runtime/velo_windows_runtime_host.cc",
     "runtime/velo_windows_runtime_host.h",
+    "secure_storage/velo_windows_token_store.cc",
+    "secure_storage/velo_windows_token_store.h",
     "velo_windows_aura_context.cc",
     "velo_windows_aura_context.h",
     "velo_windows_browser_context.cc",
@@ -150,6 +154,11 @@ executable("velo_win") {
       configs -= [ "//build/config/win:console" ]
       configs += [ "//build/config/win:windowed" ]
     }
+    libs = [
+      "comdlg32.lib",
+      "crypt32.lib",
+      "shell32.lib",
+    ]
     ldflags = [ "/STACK:0x800000" ]
   }
 }
