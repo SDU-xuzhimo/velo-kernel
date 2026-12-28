@@ -9,9 +9,6 @@
 #include <string>
 #include <utility>
 
-#include "base/command_line.h"
-#include "base/files/file_path.h"
-#include "base/files/file_util.h"
 #include "base/functional/bind.h"
 #include "base/i18n/rtl.h"
 #include "base/json/json_writer.h"
@@ -24,41 +21,15 @@
 #include "content/public/browser/browser_thread.h"
 #include "velo/app/runtime/velo_runtime.h"
 #include "velo/app/session/session_manager.h"
-#include "velo/core/chromium/network/chromium_download_transport.h"
-#include "velo/core/chromium/network/chromium_http_transport.h"
-#include "velo/core/chromium/network/chromium_upload_transport.h"
-#include "velo/core/chromium/network/chromium_websocket_transport.h"
-#include "velo/core/chromium/network/network_service.h"
-#include "velo/features/download/sqlite_download_store.h"
-#include "velo/features/messaging/sqlite_message_store.h"
 #include "velo/features/room/channel.h"
 #include "velo/features/room/room.h"
 #include "velo/features/room/room_manager.h"
-#include "velo/features/upload/sqlite_upload_store.h"
 #include "velo/platform/windows/identity/velo_windows_device.h"
-#include "velo/platform/windows/secure_storage/velo_windows_token_store.h"
-#include "velo/platform/windows/velo_windows_paths.h"
+#include "velo/platform/windows/runtime/velo_windows_runtime_factory.h"
 
 namespace velo::windows {
 
 namespace {
-
-constexpr char kDefaultBaseUrl[] = "http://127.0.0.1:8787";
-constexpr char kBaseUrlSwitch[] = "velo-base-url";
-constexpr char kWebSocketUrlSwitch[] = "velo-ws-url";
-
-std::string DeriveWebSocketUrl(const std::string& base_url) {
-  std::string url = base_url;
-  if (url.rfind("https://", 0) == 0) {
-    url = "wss://" + url.substr(8);
-  } else if (url.rfind("http://", 0) == 0) {
-    url = "ws://" + url.substr(7);
-  }
-  while (!url.empty() && url.back() == '/') {
-    url.pop_back();
-  }
-  return url + "/ws";
-}
 
 base::Value::Dict UserToValue(const User& user) {
   base::Value::Dict value;
@@ -83,61 +54,12 @@ base::Value::Dict DeviceToValue(const Device& device) {
 VeloWindowsRuntimeHost::VeloWindowsRuntimeHost(
     content::BrowserContext* browser_context)
     : ui_task_runner_(content::GetUIThreadTaskRunner({})) {
-  const base::CommandLine& command_line =
-      *base::CommandLine::ForCurrentProcess();
-  base_url_ = command_line.GetSwitchValueASCII(kBaseUrlSwitch);
-  if (base_url_.empty()) {
-    base_url_ = kDefaultBaseUrl;
-  }
-  ws_url_ = command_line.GetSwitchValueASCII(kWebSocketUrlSwitch);
-  if (ws_url_.empty()) {
-    ws_url_ = DeriveWebSocketUrl(base_url_);
-  }
   device_ = GetWindowsDevice();
-
-  const base::FilePath user_data = GetVeloUserDataDir();
-  base::CreateDirectory(user_data.Append(FILE_PATH_LITERAL("data")));
-  base::CreateDirectory(user_data.Append(FILE_PATH_LITERAL("cache"))
-                            .Append(FILE_PATH_LITERAL("downloads")));
-
-  runtime_ = std::make_unique<VeloRuntime>();
-  runtime_->event_dispatcher().SetSink(this);
+  runtime_ = CreateWindowsVeloRuntime(browser_context);
+  if (runtime_) {
+    runtime_->event_dispatcher().SetSink(this);
+  }
   file_dialog_ = std::make_unique<VeloWindowsFileDialog>();
-
-  network_service_ = std::make_shared<VeloNetworkService>(
-      &runtime_->event_dispatcher(),
-      base::BindRepeating(
-          [](content::BrowserContext* context) { return context; },
-          browser_context));
-  auto factory = network_service_->GetURLLoaderFactory();
-  LOG(INFO) << "[velo.windows] runtime URLs base=" << base_url_
-            << " ws=" << ws_url_ << " URLLoaderFactory="
-            << (factory ? "ready" : "null");
-
-  runtime_->InitializeAuth(
-      std::make_unique<ChromiumHttpTransport>(factory),
-      std::make_unique<VeloWindowsTokenStore>(), base_url_);
-
-  const base::FilePath data_dir =
-      user_data.Append(FILE_PATH_LITERAL("data"));
-  runtime_->InitializeMessageStore(std::make_unique<SQLiteMessageStore>(
-      data_dir.AppendASCII("velo_messages.sqlite")));
-  runtime_->InitializeUpload(
-      std::make_unique<ChromiumUploadTransport>(factory),
-      std::make_unique<SQLiteUploadStore>(
-          data_dir.AppendASCII("velo_uploads.sqlite")),
-      base_url_);
-  const base::FilePath cache_dir =
-      user_data.Append(FILE_PATH_LITERAL("cache"))
-          .Append(FILE_PATH_LITERAL("downloads"));
-  runtime_->InitializeDownload(
-      std::make_unique<ChromiumDownloadTransport>(factory),
-      std::make_unique<SQLiteDownloadStore>(
-          data_dir.AppendASCII("velo_downloads.sqlite")),
-      base_url_, cache_dir.AsUTF8Unsafe());
-
-  runtime_->InitializeSignaling(
-      std::make_unique<ChromiumWebSocketTransport>(network_service_), ws_url_);
 }
 
 VeloWindowsRuntimeHost::~VeloWindowsRuntimeHost() {
@@ -182,8 +104,8 @@ std::string VeloWindowsRuntimeHost::GetBootstrapJson() {
   snapshot.Set("platform", "windows");
   snapshot.Set("version", "0.1.0");
   snapshot.Set("locale", base::i18n::GetConfiguredLocale());
-  snapshot.Set("base_url", base_url_);
-  snapshot.Set("ws_url", ws_url_);
+  snapshot.Set("base_url", runtime_ ? runtime_->config().base_url : "");
+  snapshot.Set("ws_url", runtime_ ? runtime_->config().signaling_url : "");
   snapshot.Set("auth_state",
                runtime_ ? runtime_->GetAuthState() : "uninitialized");
   snapshot.Set("runtime_state",

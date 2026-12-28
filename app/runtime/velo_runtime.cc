@@ -4,133 +4,122 @@
 
 #include "velo/app/runtime/velo_runtime.h"
 
+#include <utility>
+
+#include "base/files/file_path.h"
 #include "base/functional/bind.h"
 #include "base/json/json_writer.h"
 #include "base/logging.h"
 #include "velo/app/session/session_manager.h"
 #include "velo/core/services/auth/auth_client.h"
-#include "velo/core/services/signaling/signaling_client.h"
+#include "velo/core/services/net/download_transport.h"
+#include "velo/core/services/net/http_transport.h"
+#include "velo/core/services/net/upload_transport.h"
 #include "velo/core/services/net/websocket_transport.h"
+#include "velo/core/services/signaling/signaling_client.h"
 #include "velo/core/services/signaling/signaling_message_router.h"
+#include "velo/core/services/voice/voice_controller.h"
+#include "velo/features/download/download_manager.h"
+#include "velo/features/download/download_store.h"
 #include "velo/features/messaging/emoji.h"
 #include "velo/features/messaging/message_channel_manager.h"
 #include "velo/features/messaging/message_store.h"
-#include "velo/features/download/download_manager.h"
-#include "velo/features/download/download_store.h"
+#include "velo/features/room/channel.h"
+#include "velo/features/room/room_manager.h"
+#include "velo/features/support/support_client.h"
 #include "velo/features/upload/upload_manager.h"
 #include "velo/features/upload/upload_store.h"
-#include "velo/features/room/channel.h"
-#include "velo/core/services/net/download_transport.h"
-#include "velo/core/services/net/upload_transport.h"
-#include "velo/features/room/room_manager.h"
-#if defined(VELO_ENABLE_VOICE)
-#include "velo/features/voice/audio_device_factory.h"
-#include "velo/features/voice/voice_room_manager.h"
-#endif
-#include "velo/features/support/support_client.h"
-#include "base/files/file_path.h"
-#include "base/task/sequenced_task_runner.h"
 
 namespace velo {
 
-struct VeloRuntime::VoiceState {
-#if defined(VELO_ENABLE_VOICE)
-  std::unique_ptr<AudioDeviceFactory> audio_device_factory;
-  std::unique_ptr<VoiceRoomManager> voice_manager;
-#endif
-};
+VeloRuntimeConfig::VeloRuntimeConfig() = default;
+VeloRuntimeConfig::VeloRuntimeConfig(const VeloRuntimeConfig&) = default;
+VeloRuntimeConfig& VeloRuntimeConfig::operator=(const VeloRuntimeConfig&) =
+    default;
+VeloRuntimeConfig::VeloRuntimeConfig(VeloRuntimeConfig&&) = default;
+VeloRuntimeConfig& VeloRuntimeConfig::operator=(VeloRuntimeConfig&&) = default;
+VeloRuntimeConfig::~VeloRuntimeConfig() = default;
 
-VeloRuntime::VeloRuntime()
-    : voice_state_(std::make_unique<VoiceState>()) {}
-VeloRuntime::~VeloRuntime() {
-  if (signaling_client_) {
-    signaling_client_->ClearObservers();
-    signaling_client_->SetHandler(nullptr);
+VeloRuntimeDependencies::VeloRuntimeDependencies() = default;
+VeloRuntimeDependencies::VeloRuntimeDependencies(VeloRuntimeDependencies&&) =
+    default;
+VeloRuntimeDependencies& VeloRuntimeDependencies::operator=(
+    VeloRuntimeDependencies&&) = default;
+VeloRuntimeDependencies::~VeloRuntimeDependencies() = default;
+
+VeloRuntime::VeloRuntime(VeloRuntimeConfig config,
+                         VeloRuntimeDependencies dependencies)
+    : config_(std::move(config)),
+      event_dispatcher_(std::move(dependencies.event_dispatcher)),
+      http_transport_(std::move(dependencies.http_transport)),
+      token_store_(std::move(dependencies.token_store)),
+      message_store_(std::move(dependencies.message_store)),
+      upload_store_(std::move(dependencies.upload_store)),
+      upload_transport_(std::move(dependencies.upload_transport)),
+      download_store_(std::move(dependencies.download_store)),
+      download_transport_(std::move(dependencies.download_transport)),
+      signaling_transport_(std::move(dependencies.signaling_transport)),
+      voice_module_factory_(std::move(dependencies.voice_module_factory)) {
+  if (!event_dispatcher_) {
+    event_dispatcher_ = std::make_unique<EventDispatcher>();
   }
-}
-
-std::string VeloRuntime::GetState() const {
-  return running_ ? "running" : "stopped";
-}
-
-void VeloRuntime::InitializeAuth(
-    std::unique_ptr<HttpTransport> http_transport,
-    std::unique_ptr<TokenStore> token_store,
-    std::string base_url) {
-  if (session_manager_) {
-    session_manager_->set_observer(nullptr);
+  if (config_.room_id.empty()) {
+    config_.room_id = "room-main";
   }
-  if (signaling_client_) {
-    signaling_client_->ClearObservers();
-    signaling_client_->SetHandler(nullptr);
-  }
-  signaling_router_.reset();
-#if defined(VELO_ENABLE_VOICE)
-  voice_state_->voice_manager.reset();
-#endif
-  message_channels_.reset();
-  room_manager_.reset();
-  message_store_.reset();
-  upload_manager_.reset();
-  upload_transport_.reset();
-  upload_store_.reset();
-  download_manager_.reset();
-  download_transport_.reset();
-  download_store_.reset();
-  signaling_client_.reset();
-  signaling_transport_.reset();
-  support_client_.reset();
-  session_manager_.reset();
-  auth_client_.reset();
-  token_store_.reset();
-  http_transport_.reset();
 
-  http_transport_ = std::move(http_transport);
-  token_store_ = std::move(token_store);
-  const std::string support_base_url = base_url;
-  auth_client_ = std::make_unique<AuthClient>(http_transport_.get(),
-                                              std::move(base_url));
-  session_manager_ = std::make_unique<SessionManager>(
-      auth_client_.get(), token_store_.get(), &event_dispatcher_);
-  support_client_ = std::make_unique<SupportClient>(
-      http_transport_.get(), session_manager_.get(), &event_dispatcher_,
-      support_base_url);
-}
-
-void VeloRuntime::InitializeSignaling(
-    std::unique_ptr<WebSocketTransport> transport,
-    std::string url) {
-  if (signaling_client_) {
-    signaling_client_->ClearObservers();
-    signaling_client_->SetHandler(nullptr);
+  if (http_transport_ && token_store_) {
+    auth_client_ = std::make_unique<AuthClient>(http_transport_.get(),
+                                                config_.base_url);
+    session_manager_ = std::make_unique<SessionManager>(
+        auth_client_.get(), token_store_.get(), event_dispatcher_.get());
+    support_client_ = std::make_unique<SupportClient>(
+        http_transport_.get(), session_manager_.get(), event_dispatcher_.get(),
+        config_.base_url);
   }
-  signaling_router_.reset();
-#if defined(VELO_ENABLE_VOICE)
-  voice_state_->voice_manager.reset();
-#endif
-  message_channels_.reset();
-  room_manager_.reset();
-  signaling_client_.reset();
-  signaling_transport_ = std::move(transport);
-  if (!session_manager_) {
+
+  if (message_store_) {
+    message_store_->Initialize(base::BindOnce([](bool ok) {
+      if (!ok) {
+        LOG(WARNING) << "[velo.store] message persistence unavailable";
+      }
+    }));
+  }
+  if (upload_store_) {
+    upload_store_->Initialize(base::BindOnce([](bool) {}));
+  }
+  if (session_manager_ && http_transport_ && upload_transport_) {
+    upload_manager_ = std::make_unique<UploadManager>(
+        http_transport_.get(), upload_transport_.get(), session_manager_.get(),
+        event_dispatcher_.get(), upload_store_.get(), config_.base_url);
+  }
+  if (download_store_) {
+    download_store_->Initialize(base::BindOnce([](bool) {}));
+  }
+  if (session_manager_ && http_transport_ && download_transport_) {
+    DownloadOptions options;
+    options.cache_dir = config_.download_cache_dir;
+    download_manager_ = std::make_unique<DownloadManager>(
+        http_transport_.get(), download_transport_.get(),
+        session_manager_.get(), event_dispatcher_.get(), download_store_.get(),
+        config_.base_url, std::move(options));
+  }
+
+  if (!session_manager_ || !signaling_transport_) {
     return;
   }
-
   auth_cleanup_done_ = false;
   signaling_client_ = std::make_unique<SignalingClient>(
-      signaling_transport_.get(), session_manager_.get(), &event_dispatcher_,
-      std::move(url));
+      signaling_transport_.get(), session_manager_.get(),
+      event_dispatcher_.get(), config_.signaling_url);
   room_manager_ = std::make_unique<RoomManager>(
-      signaling_client_.get(), &event_dispatcher_);
+      signaling_client_.get(), event_dispatcher_.get());
   message_channels_ = std::make_unique<MessageChannelManager>(
       signaling_client_.get(), room_manager_.get(), session_manager_.get(),
-      &event_dispatcher_, message_store_.get());
-#if defined(VELO_ENABLE_VOICE)
-  voice_state_->voice_manager = std::make_unique<VoiceRoomManager>(
-      signaling_client_.get(), &event_dispatcher_,
-      base::SequencedTaskRunner::GetCurrentDefault(),
-      voice_state_->audio_device_factory.get(), room_manager_.get());
-#endif
+      event_dispatcher_.get(), message_store_.get());
+  if (voice_module_factory_) {
+    voice_controller_ = voice_module_factory_->Create(
+        signaling_client_.get(), event_dispatcher_.get(), room_manager_.get());
+  }
 
   signaling_router_ = std::make_unique<SignalingMessageRouter>();
   signaling_router_->RegisterHandler("room.joined", room_manager_.get());
@@ -150,91 +139,46 @@ void VeloRuntime::InitializeSignaling(
   signaling_router_->RegisterHandler("users.profiles", message_channels_.get());
   signaling_router_->RegisterHandler("stickers.list", message_channels_.get());
   signaling_router_->RegisterHandler("stickers.updated", message_channels_.get());
-#if defined(VELO_ENABLE_VOICE)
-  auto* voice_manager = voice_state_->voice_manager.get();
-  signaling_router_->RegisterHandler("voice.joined", voice_manager);
-  signaling_router_->RegisterHandler("voice.resumed", voice_manager);
-  signaling_router_->RegisterHandler("voice.transport-created", voice_manager);
-  signaling_router_->RegisterHandler("voice.transport-connected",
-                                     voice_manager);
-  signaling_router_->RegisterHandler("voice.produced", voice_manager);
-  signaling_router_->RegisterHandler("voice.consumed", voice_manager);
-  signaling_router_->RegisterHandler("voice.consumer-resumed", voice_manager);
-  signaling_router_->RegisterHandler("voice.new-producer", voice_manager);
-  signaling_router_->RegisterHandler("voice.state", voice_manager);
-  signaling_router_->RegisterHandler("voice.peer-left", voice_manager);
-  signaling_router_->RegisterHandler("voice.speaking-state", voice_manager);
-  signaling_router_->RegisterHandler("voice.server-muted", voice_manager);
-  signaling_router_->RegisterHandler("voice.left", voice_manager);
-  signaling_router_->RegisterHandler("voice.error", voice_manager);
-#endif
+  if (voice_controller_) {
+    VoiceController* voice = voice_controller_.get();
+    signaling_router_->RegisterHandler("voice.joined", voice);
+    signaling_router_->RegisterHandler("voice.resumed", voice);
+    signaling_router_->RegisterHandler("voice.transport-created", voice);
+    signaling_router_->RegisterHandler("voice.transport-connected", voice);
+    signaling_router_->RegisterHandler("voice.produced", voice);
+    signaling_router_->RegisterHandler("voice.consumed", voice);
+    signaling_router_->RegisterHandler("voice.consumer-resumed", voice);
+    signaling_router_->RegisterHandler("voice.new-producer", voice);
+    signaling_router_->RegisterHandler("voice.state", voice);
+    signaling_router_->RegisterHandler("voice.peer-left", voice);
+    signaling_router_->RegisterHandler("voice.speaking-state", voice);
+    signaling_router_->RegisterHandler("voice.server-muted", voice);
+    signaling_router_->RegisterHandler("voice.left", voice);
+    signaling_router_->RegisterHandler("voice.error", voice);
+  }
 
   signaling_client_->SetHandler(signaling_router_.get());
   signaling_client_->AddObserver(room_manager_.get());
   session_manager_->set_observer(this);
-  room_manager_->Join("room-main");
-
+  room_manager_->Join(config_.room_id);
 }
 
-void VeloRuntime::InitializeUpload(
-    std::unique_ptr<UploadTransport> transport,
-    std::unique_ptr<UploadStore> store,
-    std::string base_url) {
-  upload_manager_.reset();
-  upload_transport_.reset();
-  upload_store_ = std::move(store);
-  upload_transport_ = std::move(transport);
-  if (upload_store_) {
-    upload_store_->Initialize(base::BindOnce([](bool) {}));
+VeloRuntime::~VeloRuntime() {
+  if (signaling_client_) {
+    signaling_client_->ClearObservers();
+    signaling_client_->SetHandler(nullptr);
   }
-  if (!session_manager_ || !http_transport_ || !upload_transport_) {
-    return;
-  }
-  upload_manager_ = std::make_unique<UploadManager>(
-      http_transport_.get(), upload_transport_.get(), session_manager_.get(),
-      &event_dispatcher_, upload_store_.get(), std::move(base_url));
 }
 
-void VeloRuntime::InitializeDownload(
-    std::unique_ptr<DownloadTransport> transport,
-    std::unique_ptr<DownloadStore> store,
-    std::string base_url,
-    std::string cache_dir) {
-  download_manager_.reset();
-  download_transport_.reset();
-  download_store_ = std::move(store);
-  download_transport_ = std::move(transport);
-  if (download_store_) {
-    download_store_->Initialize(base::BindOnce([](bool) {}));
-  }
-  if (!session_manager_ || !download_transport_) {
-    return;
-  }
-  DownloadOptions options;
-  options.cache_dir = base::FilePath::FromUTF8Unsafe(cache_dir);
-  download_manager_ = std::make_unique<DownloadManager>(
-      http_transport_.get(), download_transport_.get(), session_manager_.get(),
-      &event_dispatcher_, download_store_.get(), std::move(base_url),
-      std::move(options));
+std::unique_ptr<VeloRuntime> CreateVeloRuntime(
+    VeloRuntimeConfig config,
+    VeloRuntimeDependencies dependencies) {
+  return std::make_unique<VeloRuntime>(std::move(config),
+                                       std::move(dependencies));
 }
 
-#if defined(VELO_ENABLE_VOICE)
-void VeloRuntime::InitializeVoice(std::unique_ptr<AudioDeviceFactory> factory) {
-  voice_state_->voice_manager.reset();
-  voice_state_->audio_device_factory = std::move(factory);
-}
-#endif
-
-void VeloRuntime::InitializeMessageStore(std::unique_ptr<MessageStore> store) {
-  message_store_ = std::move(store);
-  if (!message_store_) {
-    return;
-  }
-  message_store_->Initialize(base::BindOnce([](bool ok) {
-    if (!ok) {
-      LOG(WARNING) << "[velo.store] message persistence unavailable";
-    }
-  }));
+std::string VeloRuntime::GetState() const {
+  return running_ ? "running" : "stopped";
 }
 
 void VeloRuntime::OnAuthStateChanged(AuthState state) {
@@ -508,85 +452,52 @@ void VeloRuntime::RemoveSticker(const std::string& file_id) {
 }
 
 void VeloRuntime::JoinVoice(const std::string& channel_id) {
-#if defined(VELO_ENABLE_VOICE)
-  if (voice_state_->voice_manager) {
-    voice_state_->voice_manager->Join(channel_id);
+  if (voice_controller_) {
+    voice_controller_->Join(channel_id);
   }
-#else
-  (void)channel_id;
-#endif
 }
 
 void VeloRuntime::LeaveVoice() {
-#if defined(VELO_ENABLE_VOICE)
-  if (voice_state_->voice_manager) {
-    voice_state_->voice_manager->Leave();
+  if (voice_controller_) {
+    voice_controller_->Leave();
   }
-#endif
 }
 
 void VeloRuntime::SetVoiceMuted(bool muted) {
-#if defined(VELO_ENABLE_VOICE)
-  if (voice_state_->voice_manager) {
-    voice_state_->voice_manager->SetMuted(muted);
+  if (voice_controller_) {
+    voice_controller_->SetMuted(muted);
   }
-#else
-  (void)muted;
-#endif
 }
 
 void VeloRuntime::SetVoiceDeafened(bool deafened) {
-#if defined(VELO_ENABLE_VOICE)
-  if (voice_state_->voice_manager) {
-    voice_state_->voice_manager->SetDeafened(deafened);
+  if (voice_controller_) {
+    voice_controller_->SetDeafened(deafened);
   }
-#else
-  (void)deafened;
-#endif
 }
 
 void VeloRuntime::SetVoiceAudioInterrupted(bool interrupted) {
-#if defined(VELO_ENABLE_VOICE)
-  if (voice_state_->voice_manager) {
-    voice_state_->voice_manager->SetAudioInterrupted(interrupted);
+  if (voice_controller_) {
+    voice_controller_->SetAudioInterrupted(interrupted);
   }
-#else
-  (void)interrupted;
-#endif
 }
 
 void VeloRuntime::SetParticipantVolume(const std::string& user_id,
                                        double volume) {
-#if defined(VELO_ENABLE_VOICE)
-  if (voice_state_->voice_manager) {
-    voice_state_->voice_manager->SetParticipantVolume(user_id, volume);
+  if (voice_controller_) {
+    voice_controller_->SetParticipantVolume(user_id, volume);
   }
-#else
-  (void)user_id;
-  (void)volume;
-#endif
 }
 
 void VeloRuntime::ServerMuteVoice(const std::string& target_user_id,
                                   bool muted) {
-#if defined(VELO_ENABLE_VOICE)
-  if (voice_state_->voice_manager) {
-    voice_state_->voice_manager->ServerMute(target_user_id, muted);
+  if (voice_controller_) {
+    voice_controller_->ServerMute(target_user_id, muted);
   }
-#else
-  (void)target_user_id;
-  (void)muted;
-#endif
 }
 
 std::string VeloRuntime::GetVoiceStateJson() const {
-#if defined(VELO_ENABLE_VOICE)
-  return voice_state_->voice_manager
-             ? voice_state_->voice_manager->GetStateJson()
-             : std::string("{}");
-#else
-  return std::string("{}");
-#endif
+  return voice_controller_ ? voice_controller_->GetStateJson()
+                           : std::string("{}");
 }
 
 void VeloRuntime::Start() {
@@ -596,7 +507,7 @@ void VeloRuntime::Start() {
   running_ = true;
   LOG(INFO) << "[velo] runtime started";
   RestoreCachedChannels();
-  event_dispatcher_.Dispatch("started", "");
+  event_dispatcher_->Dispatch("started", "");
 }
 
 void VeloRuntime::RestoreCachedChannels() {
@@ -604,7 +515,7 @@ void VeloRuntime::RestoreCachedChannels() {
     return;
   }
   message_store_->LoadChannels(
-      "room-main",
+      config_.room_id,
       base::BindOnce(&VeloRuntime::OnCachedChannelsLoaded,
                      weak_factory_.GetWeakPtr()));
 }
@@ -621,18 +532,16 @@ void VeloRuntime::Stop() {
     return;
   }
   running_ = false;
-#if defined(VELO_ENABLE_VOICE)
-  if (voice_state_->voice_manager) {
-    voice_state_->voice_manager->Leave();
+  if (voice_controller_) {
+    voice_controller_->Leave();
   }
-#endif
   LOG(INFO) << "[velo] runtime stopped";
-  event_dispatcher_.Dispatch("stopped", "");
+  event_dispatcher_->Dispatch("stopped", "");
 }
 
 std::string VeloRuntime::Ping(const std::string& message) {
   LOG(INFO) << "[velo] ping: " << message;
-  event_dispatcher_.Dispatch("ping", message);
+  event_dispatcher_->Dispatch("ping", message);
   return "pong:" + message;
 }
 

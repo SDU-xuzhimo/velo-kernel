@@ -1,0 +1,36 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//velo/velo.gni")
+
+# Android 平台组合根：装配 Runtime 所需的网络、存储与语音实现。
+source_set("runtime") {
+  sources = [
+    "velo_android_runtime_factory.cc",
+    "velo_android_runtime_factory.h",
+  ]
+
+  defines = []
+  deps = [
+    "//base",
+    "//content/public/browser",
+    "//velo/app/runtime",
+    "//velo/core/chromium/network",
+    "//velo/core/services/event",
+    "//velo/core/services/voice",
+    "//velo/features/download:sqlite_store",
+    "//velo/features/messaging:sqlite_store",
+    "//velo/features/upload:sqlite_store",
+    "//velo/platform/android/embedder",
+    "//velo/platform/android/secure_storage",
+  ]
+
+  if (velo_enable_voice) {
+    defines += [ "VELO_ENABLE_VOICE" ]
+    deps += [
+      "//velo/features/voice",
+      "//velo/platform/android/voice",
+    ]
+  }
+}

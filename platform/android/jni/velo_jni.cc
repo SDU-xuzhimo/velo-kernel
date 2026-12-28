@@ -8,7 +8,6 @@
 
 #include "base/android/jni_android.h"
 #include "base/android/jni_string.h"
-#include "base/files/file_path.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
 #include "base/logging.h"
@@ -24,23 +23,10 @@
 #include "velo/velo_jni/VeloRuntime_jni.h"
 
 #include "velo/app/runtime/velo_runtime.h"
-#if defined(VELO_ENABLE_VOICE)
-#include "velo/platform/android/voice/android_audio_device_factory.h"
-#endif
 #include "velo/app/session/session_manager.h"
-#include "velo/core/chromium/network/chromium_download_transport.h"
-#include "velo/core/chromium/network/chromium_http_transport.h"
 #include "velo/core/chromium/network/network_service.h"
-#include "velo/core/chromium/network/chromium_upload_transport.h"
-#include "velo/core/chromium/network/chromium_websocket_transport.h"
-#include "velo/platform/android/embedder/browser_context.h"
-#include "velo/platform/android/embedder/browser_main_parts.h"
-#include "velo/platform/android/embedder/content_browser_client.h"
-#include "velo/platform/android/secure_storage/android_secure_token_store.h"
-#include "velo/features/download/sqlite_download_store.h"
-#include "velo/features/messaging/sqlite_message_store.h"
-#include "velo/features/upload/sqlite_upload_store.h"
 #include "velo/core/services/identity/device.h"
+#include "velo/platform/android/runtime/velo_android_runtime_factory.h"
 
 using base::android::AttachCurrentThread;
 using base::android::ConvertJavaStringToUTF8;
@@ -60,62 +46,12 @@ class VeloBridge : public EventSink {
  public:
   VeloBridge(JNIEnv* env,
              const JavaRef<jobject>& java_runtime,
-             std::unique_ptr<VeloRuntime> runtime,
-             std::string auth_base_url,
-             std::string signaling_url,
-             std::string storage_dir)
+             VeloAndroidRuntime android_runtime)
       : java_runtime_(env, java_runtime),
-        runtime_(std::move(runtime)),
+        runtime_(std::move(android_runtime.runtime)),
         ui_task_runner_(content::GetUIThreadTaskRunner({})),
-        network_service_(std::make_shared<VeloNetworkService>(
-            &runtime_->event_dispatcher(),
-            base::BindRepeating([]() -> content::BrowserContext* {
-              VeloBrowserMainParts* parts =
-                  VeloContentBrowserClient::GetBrowserMainParts();
-              return parts ? parts->GetBrowserContext() : nullptr;
-            }))),
-        auth_base_url_(std::move(auth_base_url)),
-        signaling_url_(std::move(signaling_url)),
-        storage_dir_(std::move(storage_dir)) {
+        network_service_(std::move(android_runtime.network_service)) {
     runtime_->event_dispatcher().SetSink(this);
-
-    // A2：注入 Chromium HTTP 与 Android Keystore 凭证存储。
-    auto factory = network_service_->GetURLLoaderFactory();
-    LOG(INFO) << "[velo.auth] URLLoaderFactory "
-              << (factory ? "ready" : "null");
-    auto transport = std::make_unique<ChromiumHttpTransport>(factory);
-    auto token_store = std::make_unique<AndroidSecureTokenStore>();
-    const std::string auth_base =
-        auth_base_url_.empty() ? "http://127.0.0.1:8787" : auth_base_url_;
-    const std::string signaling =
-        signaling_url_.empty() ? "ws://127.0.0.1:8787/ws" : signaling_url_;
-    runtime_->InitializeAuth(std::move(transport), std::move(token_store),
-                             auth_base);
-    runtime_->InitializeMessageStore(std::make_unique<SQLiteMessageStore>(
-        base::FilePath::FromUTF8Unsafe(storage_dir_)
-            .Append(FILE_PATH_LITERAL("velo_messages.sqlite"))));
-    runtime_->InitializeUpload(
-        std::make_unique<ChromiumUploadTransport>(factory),
-        std::make_unique<SQLiteUploadStore>(
-            base::FilePath::FromUTF8Unsafe(storage_dir_)
-                .Append(FILE_PATH_LITERAL("velo_uploads.sqlite"))),
-        auth_base);
-    runtime_->InitializeDownload(
-        std::make_unique<ChromiumDownloadTransport>(factory),
-        std::make_unique<SQLiteDownloadStore>(
-            base::FilePath::FromUTF8Unsafe(storage_dir_)
-                .Append(FILE_PATH_LITERAL("velo_downloads.sqlite"))),
-        auth_base,
-        base::FilePath::FromUTF8Unsafe(storage_dir_)
-            .Append(FILE_PATH_LITERAL("download_cache"))
-            .AsUTF8Unsafe());
-
-#if defined(VELO_ENABLE_VOICE)
-    runtime_->InitializeVoice(CreatePlatformAudioDeviceFactory());
-#endif
-    auto ws_transport =
-        std::make_unique<ChromiumWebSocketTransport>(network_service_);
-    runtime_->InitializeSignaling(std::move(ws_transport), signaling);
   }
 
   VeloBridge(const VeloBridge&) = delete;
@@ -171,9 +107,6 @@ class VeloBridge : public EventSink {
   scoped_refptr<base::SequencedTaskRunner> ui_task_runner_;
   // 声明在 runtime_ 之后：析构时先于 runtime_ 销毁，保证 dispatcher_ 仍有效。
   std::shared_ptr<VeloNetworkService> network_service_;
-  std::string auth_base_url_;
-  std::string signaling_url_;
-  std::string storage_dir_;
   // 必须是最后一个成员：析构时先失效，保证没有悬空回调。
   base::WeakPtrFactory<VeloBridge> weak_factory_{this};
 };
@@ -189,11 +122,12 @@ static jlong JNI_VeloRuntime_Create(JNIEnv* env,
                                     const JavaRef<jstring>& auth_base_url,
                                     const JavaRef<jstring>& signaling_url,
                                     const JavaRef<jstring>& storage_dir) {
-  auto bridge = std::make_unique<VeloBridge>(
-      env, caller, std::make_unique<VeloRuntime>(),
+  VeloAndroidRuntime android_runtime = CreateAndroidVeloRuntime(
       ConvertJavaStringToUTF8(env, auth_base_url),
       ConvertJavaStringToUTF8(env, signaling_url),
       ConvertJavaStringToUTF8(env, storage_dir));
+  auto bridge = std::make_unique<VeloBridge>(env, caller,
+                                             std::move(android_runtime));
   return reinterpret_cast<jlong>(bridge.release());
 }
 

@@ -1,0 +1,13 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# 平台无关的语音模块契约：由平台 Runtime Factory 注入具体实现。
+source_set("voice") {
+  sources = [ "voice_controller.h" ]
+
+  deps = [
+    "//velo/core/services/event",
+    "//velo/core/services/signaling",
+  ]
+}

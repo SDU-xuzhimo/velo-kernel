@@ -77,9 +77,11 @@ android_library("velo_java") {
 # observability is usable from anywhere.
 group("velo_native") {
   public_deps = [
-    "//velo/platform/android/embedder",
+    "//velo/core/chromium/content",
     "//velo/core/chromium/network",
+    "//velo/platform/android/embedder",
     "//velo/platform/android/jni",
+    "//velo/platform/android/runtime",
     "//velo/platform/android/secure_storage",
     "//velo/features/download",
     "//velo/features/upload",
