@@ -4,6 +4,7 @@
 
 #include "velo/platform/windows/velo_windows_aura_context.h"
 
+#include <algorithm>
 #include <optional>
 
 #include "base/containers/flat_set.h"
@@ -16,6 +17,8 @@
 #include "ui/aura/window_tree_host.h"
 #include "ui/display/screen.h"
 #include "ui/display/win/screen_win.h"
+#include "ui/gfx/geometry/point.h"
+#include "ui/gfx/geometry/size.h"
 #include "ui/platform_window/platform_window_init_properties.h"
 #include "ui/wm/core/base_focus_rules.h"
 #include "ui/wm/core/cursor_loader.h"
@@ -220,7 +223,24 @@ VeloWindowsAuraContext::~VeloWindowsAuraContext() = default;
 std::unique_ptr<VeloWindowsAuraContext::ContextualizedWindowTreeHost>
 VeloWindowsAuraContext::CreateWindowTreeHost() {
   ui::PlatformWindowInitProperties properties;
-  properties.bounds = gfx::Rect(gfx::Size(1100, 760));
+  // PlatformWindow bounds are in physical pixels. Convert the desired DIP size
+  // and keep the window inside the primary display's work area.
+  const display::Display primary =
+      display::Screen::Get()->GetPrimaryDisplay();
+  const double scale = primary.device_scale_factor();
+  gfx::Size pixel_size(static_cast<int>(1180 * scale),
+                       static_cast<int>(760 * scale));
+  gfx::Rect work_pixels(static_cast<int>(primary.work_area().x() * scale),
+                        static_cast<int>(primary.work_area().y() * scale),
+                        static_cast<int>(primary.work_area().width() * scale),
+                        static_cast<int>(primary.work_area().height() * scale));
+  const int max_width = std::max(640, work_pixels.width() - 32);
+  const int max_height = std::max(480, work_pixels.height() - 32);
+  pixel_size.SetToMin(gfx::Size(max_width, max_height));
+  const gfx::Point origin(
+      work_pixels.x() + (work_pixels.width() - pixel_size.width()) / 2,
+      work_pixels.y() + (work_pixels.height() - pixel_size.height()) / 2);
+  properties.bounds = gfx::Rect(origin, pixel_size);
   auto host = aura::WindowTreeHost::Create(std::move(properties));
   return std::make_unique<ContextualizedWindowTreeHost>(
       base::PassKey<VeloWindowsAuraContext>(), this, std::move(host));

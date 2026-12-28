@@ -19,14 +19,26 @@ interface UserInfo {
   password_change_required: boolean;
 }
 
+interface RoomInfo {
+  joined?: boolean;
+  id?: string;
+  name?: string;
+  domain_id?: string;
+}
+
 interface ChannelInfo {
   id: string;
   name: string;
   kind: string;
   unread_count?: number;
+  member_count?: number;
   last_message?: {
     preview?: string;
     sender_name?: string;
+  };
+  voice?: {
+    count?: number;
+    participants?: Array<{display_name?: string}>;
   };
 }
 
@@ -54,11 +66,26 @@ interface MessageInfo {
   status?: string;
 }
 
+interface SessionInfo {
+  id: string;
+  device_id: string;
+  device_name: string;
+  platform: string;
+  created_at: number;
+  last_used_at: number;
+  expires_at: number;
+  absolute_expires_at: number;
+  current: boolean;
+}
+
 interface BootstrapInfo {
   auth_state?: string;
   base_url?: string;
+  ws_url?: string;
+  version?: string;
   device?: DeviceInfo;
   user?: UserInfo;
+  room?: RoomInfo;
   channels?: ChannelInfo[];
 }
 
@@ -92,8 +119,35 @@ interface MessageDeletedPayload {
   message_id?: string;
 }
 
+interface RoomStatePayload {
+  joined?: boolean;
+  room_id?: string;
+  room_name?: string;
+  domain_id?: string;
+}
+
 interface SignalingStatePayload {
   state?: string;
+}
+
+interface SessionsPayload {
+  sessions?: SessionInfo[];
+}
+
+interface SessionRevokedPayload {
+  id?: string;
+}
+
+interface SenderUpdatedPayload {
+  user_id?: string;
+  display_name?: string;
+  avatar_file_id?: string;
+}
+
+interface ChannelActivityPayload {
+  channel_id?: string;
+  preview?: string;
+  unread_count?: number;
 }
 
 interface PickedFilePayload {
@@ -140,11 +194,13 @@ interface DownloadEventPayload {
 
 type TaskType = 'upload'|'download';
 type DownloadPurpose = 'open'|'save';
+type UploadPurpose = 'chat'|'avatar';
+type TabName = 'channels'|'profile';
 
 interface TransferTask {
   id: string;
   type: TaskType;
-  purpose?: DownloadPurpose;
+  purpose?: DownloadPurpose|UploadPurpose;
   name: string;
   status: string;
   progress: number;
@@ -156,55 +212,109 @@ interface TransferTask {
   destinationPath?: string;
 }
 
+interface KnownUser {
+  id: string;
+  name: string;
+  avatarFileId?: string;
+}
+
 const handler = VeloUi.getRemote();
 
+function byId<T extends HTMLElement>(id: string): T {
+  const element = document.getElementById(id);
+  if (!element) {
+    throw new Error(`Missing UI element: ${id}`);
+  }
+  return element as T;
+}
+
 const views = {
-  restoring: document.getElementById('restoring-view') as HTMLElement,
-  login: document.getElementById('login-view') as HTMLElement,
-  password: document.getElementById('password-view') as HTMLElement,
-  home: document.getElementById('home-view') as HTMLElement,
+  restoring: byId<HTMLElement>('restoring-view'),
+  login: byId<HTMLElement>('login-view'),
+  password: byId<HTMLElement>('password-view'),
+  home: byId<HTMLElement>('home-view'),
 };
 
-const eventLog = document.getElementById('event-log') as HTMLElement;
-const authBadge = document.getElementById('auth-badge') as HTMLElement;
-const connectionStatus =
-    document.getElementById('connection-status') as HTMLElement;
-const authError = document.getElementById('auth-error') as HTMLElement;
-const passwordError =
-    document.getElementById('password-error') as HTMLElement;
-const serverInfo = document.getElementById('server-info') as HTMLElement;
-const deviceNameInput =
-    document.getElementById('device-name') as HTMLInputElement;
-const usernameInput = document.getElementById('username') as HTMLInputElement;
-const passwordInput = document.getElementById('password') as HTMLInputElement;
-const oldPasswordInput =
-    document.getElementById('old-password') as HTMLInputElement;
-const newPasswordInput =
-    document.getElementById('new-password') as HTMLInputElement;
-const userAvatar = document.getElementById('user-avatar') as HTMLElement;
-const userName = document.getElementById('user-name') as HTMLElement;
-const userHandle = document.getElementById('user-handle') as HTMLElement;
-const channelList = document.getElementById('channel-list') as HTMLElement;
-const taskList = document.getElementById('task-list') as HTMLElement;
-const channelTitle = document.getElementById('channel-title') as HTMLElement;
-const channelSubtitle =
-    document.getElementById('channel-subtitle') as HTMLElement;
-const chatStatus = document.getElementById('chat-status') as HTMLElement;
-const messagesElement = document.getElementById('messages') as HTMLElement;
-const composer = document.getElementById('composer') as HTMLFormElement;
-const messageInput =
-    document.getElementById('message-input') as HTMLInputElement;
-const attachButton =
-    document.getElementById('attach-button') as HTMLButtonElement;
+const eventLog = byId<HTMLElement>('event-log');
+const connectionStatus = byId<HTMLElement>('connection-status');
+const authError = byId<HTMLElement>('auth-error');
+const passwordError = byId<HTMLElement>('password-error');
+const loginButton = byId<HTMLButtonElement>('login-button');
+const registerButton = byId<HTMLButtonElement>('register-button');
+const usernameInput = byId<HTMLInputElement>('username');
+const passwordInput = byId<HTMLInputElement>('password');
+const rememberAccount = byId<HTMLInputElement>('remember-account');
+const oldPasswordInput = byId<HTMLInputElement>('old-password');
+const newPasswordInput = byId<HTMLInputElement>('new-password');
+
+const navChannels = byId<HTMLButtonElement>('nav-channels');
+const navProfile = byId<HTMLButtonElement>('nav-profile');
+const channelsLayout = byId<HTMLElement>('channels-layout');
+const profileView = byId<HTMLElement>('profile-view');
+const roomNameElement = byId<HTMLElement>('room-name');
+const roomSubtitleElement = byId<HTMLElement>('room-subtitle');
+const channelSearchInput = byId<HTMLInputElement>('channel-search');
+const textChannelList = byId<HTMLUListElement>('text-channel-list');
+const voiceChannelList = byId<HTMLUListElement>('voice-channel-list');
+const userAvatar = byId<HTMLElement>('user-avatar');
+const userName = byId<HTMLElement>('user-name');
+const userHandle = byId<HTMLElement>('user-handle');
+
+const channelTitle = byId<HTMLElement>('channel-title');
+const channelSubtitle = byId<HTMLElement>('channel-subtitle');
+const chatStatus = byId<HTMLElement>('chat-status');
+const messagesElement = byId<HTMLElement>('messages');
+const composer = byId<HTMLFormElement>('composer');
+const messageInput = byId<HTMLInputElement>('message-input');
+const attachButton = byId<HTMLButtonElement>('attach-button');
+const memberCount = byId<HTMLElement>('member-count');
+const onlineMemberList = byId<HTMLUListElement>('online-member-list');
+const taskList = byId<HTMLElement>('task-list');
+
+const profileAvatar = byId<HTMLElement>('profile-avatar');
+const profileName = byId<HTMLElement>('profile-name');
+const profileUsername = byId<HTMLElement>('profile-username');
+const profileChannelCount = byId<HTMLElement>('profile-channel-count');
+const profileDeviceCount = byId<HTMLElement>('profile-device-count');
+const accountIdUsername = byId<HTMLElement>('account-id-username');
+const deviceList = byId<HTMLElement>('device-list');
+const profileStorageStatus = byId<HTMLElement>('profile-storage-status');
+
+const editProfileModal = byId<HTMLElement>('edit-profile-modal');
+const editProfileForm = byId<HTMLFormElement>('edit-profile-form');
+const editDisplayName = byId<HTMLInputElement>('edit-display-name');
+const editProfileError = byId<HTMLElement>('edit-profile-error');
+const avatarUploadStatus = byId<HTMLElement>('avatar-upload-status');
+const changePasswordModal = byId<HTMLElement>('change-password-modal');
+const profilePasswordForm = byId<HTMLFormElement>('profile-password-form');
+const profileOldPassword = byId<HTMLInputElement>('profile-old-password');
+const profileNewPassword = byId<HTMLInputElement>('profile-new-password');
+const profilePasswordError = byId<HTMLElement>('profile-password-error');
+const createChannelModal = byId<HTMLElement>('create-channel-modal');
+const createChannelForm = byId<HTMLFormElement>('create-channel-modal-form');
+const createChannelName = byId<HTMLInputElement>('create-channel-name');
+const createChannelKind = byId<HTMLSelectElement>('create-channel-kind');
+const createChannelError = byId<HTMLElement>('create-channel-error');
 
 let device: DeviceInfo = {id: '', name: '', platform: 'windows'};
 let currentUser: UserInfo|null = null;
 let authState = 'logged_out';
+let room: RoomInfo = {};
 let channels: ChannelInfo[] = [];
 let activeChannelId = '';
+let pendingOpenChannelId = '';
+let channelSearch = '';
+let currentTab: TabName = 'channels';
+let sessions: SessionInfo[] = [];
+let sessionsLoaded = false;
+let sessionsLoading = false;
+
 const messagesByChannel = new Map<string, Map<string, MessageInfo>>();
 const uploadTasks = new Map<string, TransferTask>();
 const downloadTasks = new Map<string, TransferTask>();
+const knownUsers = new Map<string, KnownUser>();
+const emojiDisplayCache = new Map<string, string>();
+const emojiRequests = new Set<string>();
 
 function parseJson<T>(text: string, fallback: T): T {
   try {
@@ -232,6 +342,44 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function formatTime(ms?: number): string {
+  if (!ms) {
+    return '';
+  }
+  return new Date(ms).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit'});
+}
+
+function formatDateTime(ms?: number): string {
+  if (!ms) {
+    return '';
+  }
+  const date = new Date(ms);
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${formatTime(ms)}`;
+}
+
+function avatarInitial(name: string): string {
+  const trimmed = name.trim();
+  return trimmed ? trimmed.slice(0, 1).toUpperCase() : '?';
+}
+
+function avatarVariantClass(id: string): string {
+  if (currentUser && id === currentUser.id) {
+    return '';
+  }
+  let hash = 0;
+  for (let i = 0; i < id.length; i++) {
+    hash = (hash * 31 + id.charCodeAt(i)) | 0;
+  }
+  return `alt-avatar-${Math.abs(hash) % 4 + 1}`;
+}
+
+function createAvatar(id: string, name: string, extraClass = ''): HTMLElement {
+  const avatar = document.createElement('div');
+  avatar.className = `avatar ${avatarVariantClass(id)} ${extraClass}`.trim();
+  avatar.textContent = avatarInitial(name || id);
+  return avatar;
+}
+
 function logEvent(line: string): void {
   const now = new Date().toLocaleTimeString();
   eventLog.textContent = `${now} ${line}\n${eventLog.textContent ?? ''}`;
@@ -244,6 +392,7 @@ function showView(name: keyof typeof views): void {
   for (const key of Object.keys(views) as Array<keyof typeof views>) {
     views[key].hidden = key !== name;
   }
+  document.body.dataset['view'] = name;
 }
 
 function setAuthError(message: string): void {
@@ -256,52 +405,148 @@ function setPasswordError(message: string): void {
   passwordError.hidden = message.length === 0;
 }
 
+function setModalError(element: HTMLElement, message: string): void {
+  element.textContent = message;
+  element.hidden = message.length === 0;
+}
+
 function setChatStatus(message: string): void {
   chatStatus.textContent = message;
 }
 
+function setProfileStorageStatus(message: string): void {
+  profileStorageStatus.textContent = message;
+}
+
+function formatErrorMessage(data: ErrorPayload, fallback: string): string {
+  const code = data.code || '';
+  const messages: Record<string, string> = {
+    session_invalid: '登录已失效，请重新登录',
+    invalid_credentials: '账号或密码错误',
+    username_taken: '账号已存在',
+    registration_disabled: '当前未开放注册',
+    invalid_request: '请求内容无效',
+    rate_limited: '操作过于频繁，请稍后再试',
+    network_error: '网络连接失败，请稍后重试',
+  };
+  if (messages[code]) {
+    return messages[code];
+  }
+  return [code, data.message].filter(Boolean).join(': ') || fallback;
+}
+
 function setConnectionStatus(state: string): void {
-  connectionStatus.textContent = state;
-  connectionStatus.classList.toggle(
-      'online', state === 'ready' || state === 'connected');
+  const labels: Record<string, string> = {
+    ready: '在线',
+    connected: '在线',
+    connecting: '连接中',
+    authenticating: '认证中',
+    reconnecting: '重连中',
+    disconnected: '离线',
+    offline: '离线',
+  };
+  connectionStatus.textContent = labels[state] || state;
+  const online = state === 'ready' || state === 'connected';
+  connectionStatus.classList.toggle('online', online);
+  connectionStatus.title = `连接状态：${state}`;
+}
+
+function updateKnownUser(id: string, name: string, avatarFileId?: string): void {
+  if (!id) {
+    return;
+  }
+  const existing = knownUsers.get(id);
+  knownUsers.set(id, {
+    id,
+    name: name || existing?.name || id,
+    avatarFileId: avatarFileId || existing?.avatarFileId || '',
+  });
+}
+
+function updateMessageSenderProfile(
+    userId: string,
+    displayName: string,
+): void {
+  for (const channelMessages of messagesByChannel.values()) {
+    for (const message of channelMessages.values()) {
+      if (message.sender_id === userId && displayName) {
+        message.sender_name = displayName;
+      }
+    }
+  }
 }
 
 function renderUser(): void {
   if (!currentUser) {
     userName.textContent = 'Velo user';
-    userHandle.textContent = '';
+    userHandle.textContent = '未登录';
     userAvatar.textContent = 'V';
+    profileName.textContent = 'Velo user';
+    profileUsername.textContent = '@username';
+    accountIdUsername.textContent = '@username';
+    profileAvatar.textContent = 'V';
     return;
   }
+  updateKnownUser(currentUser.id, currentUser.display_name || currentUser.username);
   const displayName =
       currentUser.display_name || currentUser.username || 'Velo user';
+  const username = currentUser.username || '';
   userName.textContent = displayName;
-  userHandle.textContent = `@${currentUser.username || ''}`;
-  userAvatar.textContent = displayName.slice(0, 1).toUpperCase();
+  userHandle.textContent = '在线';
+  userAvatar.textContent = avatarInitial(displayName);
+  profileName.textContent = displayName;
+  profileUsername.textContent = `@${username} · 在线`;
+  accountIdUsername.textContent = `@${username}`;
+  profileAvatar.textContent = avatarInitial(displayName);
+}
+
+function compareChannels(a: ChannelInfo, b: ChannelInfo): number {
+  if (a.kind !== b.kind) {
+    return a.kind === 'text' ? -1 : 1;
+  }
+  return (a.name || a.id).localeCompare(b.name || b.id, 'zh-CN');
+}
+
+function renderRoomHeader(): void {
+  const name = room.name || room.id || 'SKTalk';
+  roomNameElement.textContent = name;
+  const textCount = channels.filter((c) => c.kind === 'text').length;
+  const voiceCount = channels.filter((c) => c.kind !== 'text').length;
+  const online = collectOnlineMembers().length;
+  roomSubtitleElement.textContent =
+      `${channels.length} 个频道 · ${online} 人在线` +
+      (textCount + voiceCount > 0 ? '' : ' · 正在加载');
 }
 
 function renderChannelList(): void {
-  channelList.replaceChildren();
-  const sorted = [...channels].sort((a, b) => {
-    if (a.kind !== b.kind) {
-      return a.kind === 'text' ? -1 : 1;
-    }
-    return a.name.localeCompare(b.name);
-  });
+  textChannelList.replaceChildren();
+  voiceChannelList.replaceChildren();
+  const query = channelSearch.trim().toLowerCase();
+  const sorted = [...channels].sort(compareChannels);
+  let textShown = 0;
+  let voiceShown = 0;
+
   for (const channel of sorted) {
+    const preview = channel.last_message?.preview || '';
+    const sender = channel.last_message?.sender_name || '';
+    const haystack = `${channel.name || ''} ${preview} ${channel.id}`.toLowerCase();
+    if (query && !haystack.includes(query)) {
+      continue;
+    }
+    const isVoice = channel.kind === 'voice';
+
     const item = document.createElement('li');
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'channel-item';
-    if (channel.id === activeChannelId) {
-      button.classList.add('active');
-    }
+    button.className = `channel-item ${isVoice ? 'voice-item' : ''} ` +
+        (channel.id === activeChannelId ? 'active' : '');
+    button.title = channel.name || channel.id;
 
     const top = document.createElement('div');
     top.className = 'channel-top';
     const kind = document.createElement('span');
     kind.className = 'channel-kind';
-    kind.textContent = channel.kind === 'voice' ? '◉' : '#';
+    kind.textContent = isVoice ? '◉' : '#';
     const name = document.createElement('span');
     name.className = 'channel-name';
     name.textContent = channel.name || channel.id;
@@ -315,95 +560,396 @@ function renderChannelList(): void {
     }
     button.append(top);
 
-    if (channel.last_message?.preview) {
-      const preview = document.createElement('div');
-      preview.className = 'channel-preview';
-      const sender = channel.last_message.sender_name ?? '';
-      preview.textContent =
-          sender ? `${sender}: ${channel.last_message.preview}` :
-                   channel.last_message.preview;
-      button.append(preview);
+    if (isVoice) {
+      const meta = document.createElement('div');
+      meta.className = 'voice-meta';
+      const voiceCount = channel.voice?.count ?? channel.member_count ?? 0;
+      meta.textContent =
+          voiceCount > 0 ? `${voiceCount} 人在麦 · 点击进入` : '空闲 · 点击开始语音';
+      button.append(meta);
+      voiceShown++;
+    } else {
+      const previewLine = document.createElement('div');
+      previewLine.className = 'channel-preview';
+      previewLine.textContent =
+          preview ? (sender ? `${sender}：${preview}` : preview) : '暂无消息';
+      button.append(previewLine);
+      textShown++;
     }
 
     button.addEventListener('click', () => {
-      if (channel.kind !== 'text') {
-        setChatStatus('Voice is not available on Windows yet');
+      if (isVoice) {
+        setChatStatus('Windows 语音将在下一阶段支持');
         return;
       }
+      activeChannelId = channel.id;
+      pendingOpenChannelId = channel.id;
+      updateChatHeader(channel);
+      renderChannelList();
       handler.openChannel(channel.id);
     });
     item.append(button);
-    channelList.append(item);
+    (isVoice ? voiceChannelList : textChannelList).append(item);
   }
+
+  if (textShown === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'channel-empty';
+    empty.textContent = query ? '没有匹配的文字频道' : '暂无文字频道';
+    textChannelList.append(empty);
+  }
+  if (voiceShown === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'channel-empty';
+    empty.textContent = query ? '没有匹配的语音频道' : '暂无语音频道';
+    voiceChannelList.append(empty);
+  }
+  renderRoomHeader();
+}
+
+function currentTextChannel(): ChannelInfo|undefined {
+  return channels.find((channel) => channel.id === activeChannelId &&
+      channel.kind === 'text');
+}
+
+function defaultTextChannel(): ChannelInfo|undefined {
+  const textChannels = channels.filter((channel) => channel.kind === 'text');
+  if (textChannels.length === 0) {
+    return undefined;
+  }
+  return textChannels.find((channel) => channel.id === 'channel-general') ||
+      textChannels[0];
+}
+
+function updateChatHeader(channel?: ChannelInfo): void {
+  const active = channel || currentTextChannel();
+  if (!active) {
+    channelTitle.textContent = '闲聊茶馆';
+    channelSubtitle.textContent = '选择文字频道';
+    return;
+  }
+  channelTitle.textContent = active.name || active.id;
+  const memberCountValue = active.member_count || collectOnlineMembers().length;
+  channelSubtitle.textContent =
+      `文字频道 · ${memberCountValue > 0 ? memberCountValue + ' 人在线' : '默认打开'}`;
+  messageInput.placeholder = `在 ${active.name || active.id} 说点什么...`;
+}
+
+function ensureDefaultTextChannelOpen(): void {
+  if (authState !== 'logged_in') {
+    return;
+  }
+  const clicked = channels.find((channel) => channel.id === activeChannelId &&
+      channel.kind === 'text');
+  const target = clicked || defaultTextChannel();
+  if (!target) {
+    activeChannelId = '';
+    pendingOpenChannelId = '';
+    composer.hidden = true;
+    renderChannelList();
+    renderMessages();
+    renderMembers();
+    return;
+  }
+  if (target.id !== activeChannelId) {
+    activeChannelId = target.id;
+    updateChatHeader(target);
+    renderChannelList();
+    renderMessages();
+  }
+  if (pendingOpenChannelId !== target.id && !clicked) {
+    pendingOpenChannelId = target.id;
+    handler.openChannel(target.id);
+  }
+}
+
+function getActiveMessages(): MessageInfo[] {
+  const map = messagesByChannel.get(activeChannelId);
+  if (!map) {
+    return [];
+  }
+  return [...map.values()].sort((a, b) => {
+    const aSeq = a.server_seq ?? 0;
+    const bSeq = b.server_seq ?? 0;
+    if (aSeq !== bSeq && aSeq > 0 && bSeq > 0) {
+      return aSeq - bSeq;
+    }
+    return (a.created_at_ms ?? 0) - (b.created_at_ms ?? 0);
+  });
+}
+
+function collectOnlineMembers(): KnownUser[] {
+  const result = new Map<string, KnownUser>();
+  if (currentUser) {
+    const name =
+        currentUser.display_name || currentUser.username || 'Velo user';
+    result.set(currentUser.id, {id: currentUser.id, name});
+  }
+  const messages = getActiveMessages();
+  for (const message of messages) {
+    if (!message.sender_id) {
+      continue;
+    }
+    const known = knownUsers.get(message.sender_id);
+    result.set(message.sender_id, {
+      id: message.sender_id,
+      name: message.sender_name || known?.name || message.sender_id,
+    });
+  }
+  for (const known of knownUsers.values()) {
+    if (!result.has(known.id) && known.id === activeChannelId) {
+      result.set(known.id, known);
+    }
+  }
+  return [...result.values()].sort((a, b) => {
+    if (currentUser && a.id === currentUser.id) {
+      return -1;
+    }
+    if (currentUser && b.id === currentUser.id) {
+      return 1;
+    }
+    return a.name.localeCompare(b.name, 'zh-CN');
+  });
+}
+
+function renderMembers(): void {
+  onlineMemberList.replaceChildren();
+  const members = collectOnlineMembers();
+  memberCount.textContent = `${members.length} 人`;
+  for (const member of members) {
+    const item = document.createElement('li');
+    item.className = 'member-item';
+    item.append(createAvatar(member.id, member.name));
+    const info = document.createElement('div');
+    info.className = 'member-info';
+    const name = document.createElement('div');
+    name.className = 'member-name';
+    name.textContent = member.name;
+    const status = document.createElement('div');
+    status.className = 'member-status';
+    status.textContent = currentUser && member.id === currentUser.id ? '你 · 在线' : '在线';
+    info.append(name, status);
+    item.append(info);
+    onlineMemberList.append(item);
+  }
+  updateChatHeader();
+}
+
+function displayMessageBody(element: HTMLElement, body: string): void {
+  const cached = emojiDisplayCache.get(body);
+  if (cached !== undefined) {
+    element.textContent = cached;
+    return;
+  }
+  element.textContent = body;
+  if (!body || emojiRequests.has(body) || !body.includes('[')) {
+    return;
+  }
+  emojiRequests.add(body);
+  void handler.getEmojiDisplayText(body).then(({text}) => {
+    emojiDisplayCache.set(body, text);
+    element.textContent = text;
+  }).catch(() => {
+    // Keep the raw body when emoji expansion is unavailable.
+  });
+}
+
+function renderMessages(): void {
+  messagesElement.replaceChildren();
+  if (!activeChannelId || !currentTextChannel()) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = '选择一个文字频道开始聊天';
+    messagesElement.append(empty);
+    return;
+  }
+  const messages = getActiveMessages();
+  if (messages.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = '还没有消息，发一句打个招呼吧';
+    messagesElement.append(empty);
+    return;
+  }
+  const dividerRow = document.createElement('div');
+  dividerRow.className = 'day-divider-row';
+  const divider = document.createElement('span');
+  divider.className = 'day-divider';
+  divider.textContent = '今天';
+  dividerRow.append(divider);
+  messagesElement.append(dividerRow);
+
+  for (const message of messages) {
+    const mine = Boolean(currentUser && message.sender_id === currentUser.id);
+    const senderName =
+        mine ? (currentUser?.display_name || message.sender_name || '我') :
+               (message.sender_name || message.sender_id || '未知用户');
+    updateKnownUser(message.sender_id, senderName);
+
+    const row = document.createElement('div');
+    row.className = `message-row ${mine ? 'mine' : ''}`;
+    row.append(createAvatar(message.sender_id, senderName));
+
+    const stack = document.createElement('div');
+    stack.className = 'message-stack';
+    const meta = document.createElement('div');
+    meta.className = 'message-meta';
+    const sender = document.createElement('span');
+    sender.className = 'message-sender';
+    sender.textContent = senderName;
+    const time = document.createElement('span');
+    time.textContent = formatTime(message.created_at_ms);
+    meta.append(sender, time);
+    stack.append(meta);
+
+    if (message.body) {
+      const bubble = document.createElement('div');
+      bubble.className = 'message-bubble';
+      displayMessageBody(bubble, message.body);
+      stack.append(bubble);
+    } else if (!message.attachments || message.attachments.length === 0) {
+      const bubble = document.createElement('div');
+      bubble.className = 'message-bubble';
+      bubble.textContent = `[${message.kind || '消息'}]`;
+      stack.append(bubble);
+    }
+
+    if (message.attachments && message.attachments.length > 0) {
+      const attachmentList = document.createElement('div');
+      attachmentList.className = 'attachment-list';
+      for (const attachment of message.attachments) {
+        const item = document.createElement('div');
+        item.className = 'attachment';
+        const icon = document.createElement('div');
+        icon.className = 'attachment-icon';
+        const rawName = attachment.name || attachment.file_id;
+        const extension = rawName.includes('.') ?
+            rawName.split('.').pop()?.toUpperCase().slice(0, 4) || '' : '';
+        icon.textContent = attachment.sticker ? 'S' : (extension || 'FILE');
+
+        const info = document.createElement('div');
+        info.className = 'attachment-info';
+        const name = document.createElement('div');
+        name.className = 'attachment-name';
+        name.textContent = rawName;
+        const size = document.createElement('div');
+        size.className = 'attachment-size';
+        const sizeText = formatBytes(attachment.size || 0);
+        size.textContent = attachment.sticker ?
+            '收藏表情' : (sizeText || '文件');
+        info.append(name, size);
+        item.append(icon, info);
+
+        if (!attachment.sticker) {
+          const actions = document.createElement('div');
+          actions.className = 'attachment-actions';
+          const open = document.createElement('button');
+          open.type = 'button';
+          open.textContent = '打开';
+          open.addEventListener('click', () => {
+            void openAttachment(attachment);
+          });
+          const save = document.createElement('button');
+          save.type = 'button';
+          save.textContent = '另存为';
+          save.addEventListener('click', () => {
+            void saveAttachment(attachment);
+          });
+          actions.append(open, save);
+          item.append(actions);
+        }
+        attachmentList.append(item);
+      }
+      stack.append(attachmentList);
+    }
+
+    if (message.status === 'pending') {
+      const state = document.createElement('div');
+      state.className = 'message-state';
+      state.textContent = '发送中…';
+      stack.append(state);
+    }
+
+    row.append(stack);
+    messagesElement.append(row);
+  }
+  messagesElement.scrollTop = messagesElement.scrollHeight;
+}
+
+function openChannelView(channel: ChannelInfo): void {
+  activeChannelId = channel.id;
+  pendingOpenChannelId = '';
+  const existingIndex = channels.findIndex((item) => item.id === channel.id);
+  if (existingIndex >= 0) {
+    channels[existingIndex] = {...channels[existingIndex], ...channel};
+  } else {
+    channels = [...channels, channel];
+  }
+  setChatStatus('');
+  composer.hidden = channel.kind !== 'text';
+  updateChatHeader(channel);
+  renderChannelList();
+  renderMessages();
+  renderMembers();
+}
+
+function closeChannelView(channelId: string): void {
+  if (channelId !== activeChannelId) {
+    return;
+  }
+  activeChannelId = '';
+  pendingOpenChannelId = '';
+  setChatStatus('');
+  renderChannelList();
+  ensureDefaultTextChannelOpen();
+  renderMessages();
+  renderMembers();
 }
 
 function renderTask(task: TransferTask): HTMLElement {
   const row = document.createElement('div');
-  row.className = 'task';
-  if (task.status === 'failed') {
-    row.classList.add('error');
-  }
+  row.className = `task ${task.status === 'failed' ? 'error' : ''}`;
 
   const name = document.createElement('div');
   name.className = 'task-name';
-  name.textContent = task.name;
+  name.textContent = task.purpose === 'avatar' ? `头像：${task.name}` : task.name;
   row.append(name);
 
   const status = document.createElement('div');
   status.className = 'task-status';
   let statusText = task.status;
+  if (task.status === 'completed' && task.localPath) {
+    statusText = `已保存：${task.localPath}`;
+  }
   if (task.status === 'failed' && task.error) {
-    statusText = `failed: ${task.error}`;
+    statusText = `失败：${task.error}`;
   } else if (task.progress > 0 && task.progress < 100 &&
              task.status !== 'completed') {
     statusText = `${task.status} ${Math.round(task.progress)}%`;
-  } else if (task.status === 'completed' && task.localPath) {
-    statusText = `saved: ${task.localPath}`;
   }
   status.textContent = statusText;
   row.append(status);
 
   const actions = document.createElement('div');
   actions.className = 'task-actions';
-
   if (task.status === 'failed') {
-    const retry = document.createElement('button');
-    retry.type = 'button';
-    retry.className = 'secondary';
-    retry.textContent = 'Retry';
-    retry.addEventListener('click', () => {
-      task.status = 'retrying';
-      task.error = undefined;
-      renderTasks();
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.textContent = '移除';
+    remove.addEventListener('click', () => {
       if (task.type === 'upload') {
-        handler.retryUpload(BigInt(task.id));
-      } else {
-        handler.retryDownload(BigInt(task.id));
-      }
-    });
-    actions.append(retry);
-
-    const cancel = document.createElement('button');
-    cancel.type = 'button';
-    cancel.className = 'secondary';
-    cancel.textContent = 'Remove';
-    cancel.addEventListener('click', () => {
-      if (task.type === 'upload') {
-        handler.cancelUpload(BigInt(task.id));
         uploadTasks.delete(task.id);
       } else {
-        handler.cancelDownload(BigInt(task.id));
         downloadTasks.delete(task.id);
       }
       renderTasks();
     });
-    actions.append(cancel);
+    actions.append(remove);
   } else if (task.status === 'completed') {
     if (task.localPath) {
       const open = document.createElement('button');
       open.type = 'button';
-      open.className = 'secondary';
-      open.textContent = 'Open';
+      open.textContent = '打开';
       open.addEventListener('click', () => {
         if (task.localPath) {
           handler.openLocalPath(task.localPath);
@@ -413,19 +959,20 @@ function renderTask(task: TransferTask): HTMLElement {
     }
     const dismiss = document.createElement('button');
     dismiss.type = 'button';
-    dismiss.className = 'secondary';
-    dismiss.textContent = 'Dismiss';
+    dismiss.textContent = '移除';
     dismiss.addEventListener('click', () => {
-      downloadTasks.delete(task.id);
-      uploadTasks.delete(task.id);
+      if (task.type === 'upload') {
+        uploadTasks.delete(task.id);
+      } else {
+        downloadTasks.delete(task.id);
+      }
       renderTasks();
     });
     actions.append(dismiss);
   } else {
     const cancel = document.createElement('button');
     cancel.type = 'button';
-    cancel.className = 'secondary';
-    cancel.textContent = 'Cancel';
+    cancel.textContent = '取消';
     cancel.addEventListener('click', () => {
       if (task.type === 'upload') {
         handler.cancelUpload(BigInt(task.id));
@@ -435,7 +982,6 @@ function renderTask(task: TransferTask): HTMLElement {
     });
     actions.append(cancel);
   }
-
   if (actions.childElementCount > 0) {
     row.append(actions);
   }
@@ -445,6 +991,13 @@ function renderTask(task: TransferTask): HTMLElement {
 function renderTasks(): void {
   taskList.replaceChildren();
   const tasks = [...uploadTasks.values(), ...downloadTasks.values()];
+  if (tasks.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-note';
+    empty.textContent = '暂无传输任务';
+    taskList.append(empty);
+    return;
+  }
   for (const task of tasks) {
     taskList.append(renderTask(task));
   }
@@ -480,8 +1033,7 @@ async function saveAttachment(attachment: AttachmentInfo): Promise<void> {
     return;
   }
   const variant = 'original';
-  const contentUrl =
-      `/files/${attachment.file_id}/content?variant=${variant}`;
+  const contentUrl = `/files/${attachment.file_id}/content?variant=${variant}`;
   const {id} = await handler.startFileDownload(
       attachment.file_id, contentUrl, defaultName,
       attachment.mime || 'application/octet-stream',
@@ -503,8 +1055,8 @@ async function saveAttachment(attachment: AttachmentInfo): Promise<void> {
 }
 
 async function pickAndUploadAttachment(): Promise<void> {
-  if (!activeChannelId) {
-    setChatStatus('Select a text channel before attaching files');
+  if (!activeChannelId || !currentTextChannel()) {
+    setChatStatus('请先打开一个文字频道');
     return;
   }
   const channelId = activeChannelId;
@@ -520,6 +1072,7 @@ async function pickAndUploadAttachment(): Promise<void> {
   uploadTasks.set(key, {
     id: key,
     type: 'upload',
+    purpose: 'chat',
     name,
     status: 'starting',
     progress: 0,
@@ -528,143 +1081,164 @@ async function pickAndUploadAttachment(): Promise<void> {
   renderTasks();
 }
 
-function getActiveMessages(): MessageInfo[] {
-  const map = messagesByChannel.get(activeChannelId);
-  if (!map) {
-    return [];
+async function pickAvatarUpload(): Promise<void> {
+  setModalError(editProfileError, '');
+  const {json} = await handler.pickUploadFile();
+  const file = parseJson<PickedFilePayload>(json, {});
+  if (!file.path) {
+    return;
   }
-  return [...map.values()].sort((a, b) => {
-    const aSeq = a.server_seq ?? 0;
-    const bSeq = b.server_seq ?? 0;
-    if (aSeq !== bSeq && aSeq > 0 && bSeq > 0) {
-      return aSeq - bSeq;
-    }
-    return (a.created_at_ms ?? 0) - (b.created_at_ms ?? 0);
+  const name = file.name || file.path.split(/[\\/]/).pop() || 'avatar';
+  const mime = file.mime || 'application/octet-stream';
+  const {id} = await handler.startUpload(file.path, name, mime);
+  const key = id.toString();
+  uploadTasks.set(key, {
+    id: key,
+    type: 'upload',
+    purpose: 'avatar',
+    name,
+    status: 'starting',
+    progress: 0,
   });
+  avatarUploadStatus.textContent = `正在上传 ${name}…`;
+  renderTasks();
 }
 
-function renderMessages(): void {
-  messagesElement.replaceChildren();
-  if (!activeChannelId) {
-    const empty = document.createElement('div');
-    empty.className = 'empty-state';
-    empty.textContent = 'Select a text channel to start chatting.';
-    messagesElement.append(empty);
+function renderDevices(): void {
+  deviceList.replaceChildren();
+  if (!sessionsLoaded) {
+    const loading = document.createElement('div');
+    loading.className = 'empty-note';
+    loading.textContent = sessionsLoading ? '正在加载登录设备…' : '打开此页面即可加载登录设备';
+    deviceList.append(loading);
     return;
   }
-  const messages = getActiveMessages();
-  if (messages.length === 0) {
+  if (sessions.length === 0) {
     const empty = document.createElement('div');
-    empty.className = 'empty-state';
-    empty.textContent = 'No messages yet.';
-    messagesElement.append(empty);
+    empty.className = 'empty-note';
+    empty.textContent = '暂无登录设备记录';
+    deviceList.append(empty);
     return;
   }
-  for (const message of messages) {
+  const sorted = [...sessions].sort((a, b) => Number(b.current) - Number(a.current));
+  for (const session of sorted) {
     const row = document.createElement('div');
-    row.className = 'message';
-    if (currentUser && message.sender_id === currentUser.id) {
-      row.classList.add('mine');
-    }
-
+    row.className = 'device-row';
+    const icon = document.createElement('div');
+    icon.className = 'device-icon';
+    icon.textContent = session.platform.toLowerCase().includes('win') ? '⊞' : '▣';
+    const info = document.createElement('div');
+    info.className = 'device-info';
+    const name = document.createElement('div');
+    name.className = 'device-name';
+    name.textContent = session.device_name || session.device_id || '未知设备';
     const meta = document.createElement('div');
-    meta.className = 'message-meta';
-    const time = message.created_at_ms ?
-        new Date(message.created_at_ms).toLocaleTimeString() : '';
-    const status = message.status === 'pending' ? ' · sending' : '';
-    meta.textContent = `${message.sender_name || message.sender_id} ${time}${status}`;
-
-    const body = document.createElement('div');
-    body.className = 'message-body';
-    if (message.body) {
-      body.textContent = message.body;
-    } else if (!message.attachments || message.attachments.length === 0) {
-      body.textContent = `[${message.kind}]`;
+    meta.className = 'device-meta';
+    const platform = session.platform === 'windows' ? 'Windows' :
+        (session.platform || '未知平台');
+    const timeText = session.last_used_at ?
+        `最后活跃 ${formatDateTime(session.last_used_at)}` :
+        `创建于 ${formatDateTime(session.created_at)}`;
+    meta.textContent = `${platform} · ${timeText}`;
+    info.append(name, meta);
+    row.append(icon, info);
+    if (session.current) {
+      const badge = document.createElement('span');
+      badge.className = 'current-badge';
+      badge.textContent = '当前';
+      row.append(badge);
+    } else {
+      const revoke = document.createElement('button');
+      revoke.type = 'button';
+      revoke.className = 'text-button';
+      revoke.textContent = '下线';
+      revoke.addEventListener('click', () => {
+        handler.revokeSession(session.id);
+      });
+      row.append(revoke);
     }
-    row.append(meta, body);
-
-    if (message.attachments && message.attachments.length > 0) {
-      const attachmentList = document.createElement('div');
-      attachmentList.className = 'attachment-list';
-      for (const attachment of message.attachments) {
-        const item = document.createElement('div');
-        item.className = 'attachment';
-        const label = document.createElement('span');
-        label.className = 'attachment-name';
-        label.textContent =
-            `${attachment.sticker ? 'Sticker' : 'File'}: ${attachment.name || attachment.file_id}`;
-        item.append(label);
-        if (attachment.size) {
-          const size = document.createElement('span');
-          size.className = 'attachment-size';
-          size.textContent = formatBytes(attachment.size);
-          item.append(size);
-        }
-        if (!attachment.sticker) {
-          const actions = document.createElement('div');
-          actions.className = 'attachment-actions';
-          const open = document.createElement('button');
-          open.type = 'button';
-          open.className = 'secondary';
-          open.textContent = 'Open';
-          open.addEventListener('click', () => {
-            void openAttachment(attachment);
-          });
-          const save = document.createElement('button');
-          save.type = 'button';
-          save.className = 'secondary';
-          save.textContent = 'Save as…';
-          save.addEventListener('click', () => {
-            void saveAttachment(attachment);
-          });
-          actions.append(open, save);
-          item.append(actions);
-        }
-        attachmentList.append(item);
-      }
-      row.append(attachmentList);
-    }
-
-    messagesElement.append(row);
+    deviceList.append(row);
   }
-  messagesElement.scrollTop = messagesElement.scrollHeight;
 }
 
-function openChannelView(channel: ChannelInfo): void {
-  activeChannelId = channel.id;
-  channelTitle.textContent = `# ${channel.name || channel.id}`;
-  const permissionText =
-      channel.kind === 'text' ? 'Text channel' : 'Voice channel';
-  channelSubtitle.textContent = `${permissionText} · ${channel.id}`;
-  composer.hidden = channel.kind !== 'text';
-  setChatStatus('');
-  renderChannelList();
-  renderMessages();
+function renderProfile(): void {
+  renderUser();
+  profileChannelCount.textContent = `${channels.length} 个频道`;
+  profileDeviceCount.textContent =
+      sessionsLoaded ? `${sessions.length} 台` : '...';
+  renderDevices();
 }
 
-function closeChannelView(channelId: string): void {
-  if (channelId !== activeChannelId) {
+function selectTab(tab: TabName): void {
+  currentTab = tab;
+  navChannels.classList.toggle('active', tab === 'channels');
+  navProfile.classList.toggle('active', tab === 'profile');
+  channelsLayout.hidden = tab !== 'channels';
+  profileView.hidden = tab !== 'profile';
+  if (tab === 'profile') {
+    renderProfile();
+    if (authState === 'logged_in' && !sessionsLoading) {
+      sessionsLoading = true;
+      handler.loadSessions();
+      renderDevices();
+    }
+  } else {
+    renderChannelList();
+    renderMembers();
+  }
+}
+
+function openModal(element: HTMLElement): void {
+  element.hidden = false;
+}
+
+function closeModal(element: HTMLElement): void {
+  element.hidden = true;
+}
+
+function closeAllModals(): void {
+  closeModal(editProfileModal);
+  closeModal(changePasswordModal);
+  closeModal(createChannelModal);
+}
+
+function openEditProfileModal(): void {
+  if (!currentUser) {
     return;
   }
-  activeChannelId = '';
-  channelTitle.textContent = 'Select a channel';
-  channelSubtitle.textContent = '';
-  composer.hidden = true;
-  renderChannelList();
-  renderMessages();
+  editDisplayName.value =
+      currentUser.display_name || currentUser.username || '';
+  avatarUploadStatus.textContent = currentUser.avatar_file_id ?
+      `已绑定头像 ${currentUser.avatar_file_id.slice(0, 8)}` :
+      '尚未设置头像，上传图片即可更新';
+  setModalError(editProfileError, '');
+  openModal(editProfileModal);
+  editDisplayName.focus();
+}
+
+function openChangePasswordModal(): void {
+  profileOldPassword.value = '';
+  profileNewPassword.value = '';
+  setModalError(profilePasswordError, '');
+  openModal(changePasswordModal);
+  profileOldPassword.focus();
+}
+
+function openCreateChannelModal(kind: 'text'|'voice'): void {
+  createChannelName.value = '';
+  createChannelKind.value = kind;
+  setModalError(createChannelError, '');
+  openModal(createChannelModal);
+  createChannelName.focus();
 }
 
 function handleAuthState(state: string): void {
   authState = state;
-  authBadge.textContent = state.replace(/_/g, ' ');
   logEvent(`auth.state=${state}`);
   if (state === 'restoring' || state === 'authenticating') {
     showView('restoring');
-    const restoringText = document.getElementById('restoring-text');
-    if (restoringText) {
-      restoringText.textContent =
-          state === 'restoring' ? 'Restoring session…' : 'Signing in…';
-    }
+    byId<HTMLElement>('restoring-text').textContent =
+        state === 'restoring' ? '正在恢复会话…' : '正在登录…';
     return;
   }
   if (state === 'password_change_required') {
@@ -674,24 +1248,43 @@ function handleAuthState(state: string): void {
   }
   if (state === 'logged_in') {
     setAuthError('');
+    closeAllModals();
     showView('home');
     renderUser();
     renderChannelList();
     renderMessages();
+    renderMembers();
+    renderTasks();
+    selectTab(currentTab);
+    ensureDefaultTextChannelOpen();
     return;
   }
   if (state === 'network_unavailable') {
+    setAuthError('网络不可用，请检查网络后重试');
+    loginButton.disabled = false;
+    registerButton.disabled = false;
     showView('login');
     return;
   }
   if (state === 'logged_out' || state === 'logging_out') {
     currentUser = null;
     channels = [];
+    room = {};
     activeChannelId = '';
+    pendingOpenChannelId = '';
     messagesByChannel.clear();
+    sessions = [];
+    sessionsLoaded = false;
+    sessionsLoading = false;
+    knownUsers.clear();
+    currentTab = 'channels';
+    loginButton.disabled = false;
+    registerButton.disabled = false;
+    closeAllModals();
     renderUser();
-    renderChannelList();
+    renderProfile();
     renderMessages();
+    selectTab('channels');
     showView('login');
   }
 }
@@ -710,6 +1303,10 @@ function handleUploadEvent(type: string, payload: string): void {
       task.status = phase;
       task.progress = Math.max(
           0, Math.min(100, (data.overall_progress || 0) * 100));
+      if (task.purpose === 'avatar' && !editProfileModal.hidden) {
+        avatarUploadStatus.textContent =
+            `正在上传 ${task.name}… ${Math.round(task.progress)}%`;
+      }
       renderTasks();
       break;
     }
@@ -734,8 +1331,25 @@ function handleUploadEvent(type: string, payload: string): void {
       task.status = 'completed';
       task.progress = 100;
       renderTasks();
+      if (task.purpose === 'avatar') {
+        if (fileId) {
+          avatarUploadStatus.textContent = '头像上传完成，正在保存资料…';
+          handler.updateProfile(
+              editDisplayName.value.trim() ||
+                  currentUser?.display_name || '',
+              fileId);
+        } else {
+          avatarUploadStatus.textContent = '上传完成但未返回文件 ID';
+        }
+        uploadTasks.delete(key);
+        renderTasks();
+        break;
+      }
+      renderTasks();
       if (fileId) {
         if (task.channelId && task.channelId !== activeChannelId) {
+          activeChannelId = task.channelId;
+          pendingOpenChannelId = task.channelId;
           handler.openChannel(task.channelId);
         }
         handler.sendChatAttachment(
@@ -752,12 +1366,19 @@ function handleUploadEvent(type: string, payload: string): void {
       }
       task.status = 'failed';
       task.error = [data.code, data.message].filter(Boolean).join(': ') ||
-          'upload failed';
+          '上传失败';
+      if (task.purpose === 'avatar') {
+        avatarUploadStatus.textContent = `头像上传失败：${task.error}`;
+        setModalError(editProfileError, avatarUploadStatus.textContent);
+      }
       renderTasks();
       break;
     }
     case 'upload.canceled': {
       uploadTasks.delete(key);
+      if (task?.purpose === 'avatar') {
+        avatarUploadStatus.textContent = '头像上传已取消';
+      }
       renderTasks();
       break;
     }
@@ -813,7 +1434,7 @@ function handleDownloadEvent(type: string, payload: string): void {
       }
       task.status = 'failed';
       task.error = [data.code, data.message].filter(Boolean).join(': ') ||
-          'download failed';
+          '下载失败';
       renderTasks();
       break;
     }
@@ -823,7 +1444,8 @@ function handleDownloadEvent(type: string, payload: string): void {
       break;
     }
     case 'download.cache.cleared': {
-      setChatStatus('Download cache cleared');
+      setProfileStorageStatus('下载缓存已清理');
+      setChatStatus('下载缓存已清理');
       break;
     }
     default:
@@ -857,33 +1479,94 @@ function handleEvent(type: string, payload: string): void {
         avatar_file_id: '',
         password_change_required: false,
       });
+      updateKnownUser(currentUser.id,
+          currentUser.display_name || currentUser.username);
       renderUser();
       renderMessages();
+      renderMembers();
+      renderProfile();
       break;
     }
     case 'auth.error': {
       const data = parseJson<ErrorPayload>(payload, {});
-      const message = [data.code, data.message].filter(Boolean).join(': ') ||
-          'Authentication failed';
+      const message = formatErrorMessage(data, '认证失败');
       setAuthError(message);
+      loginButton.disabled = false;
+      registerButton.disabled = false;
       if (authState !== 'logged_in') {
         showView('login');
       }
       break;
     }
     case 'auth.offline': {
-      setChatStatus('Offline mode');
+      setChatStatus('离线模式');
       logEvent('auth offline: using cached session');
       break;
     }
+    case 'auth.sessions': {
+      const data = parseJson<SessionsPayload>(payload, {});
+      sessions = Array.isArray(data.sessions) ? data.sessions : [];
+      sessionsLoaded = true;
+      sessionsLoading = false;
+      renderProfile();
+      break;
+    }
+    case 'auth.sessions.error': {
+      const data = parseJson<ErrorPayload>(payload, {});
+      sessionsLoaded = true;
+      sessionsLoading = false;
+      deviceList.replaceChildren();
+      const error = document.createElement('div');
+      error.className = 'empty-note';
+      error.textContent = formatErrorMessage(data, '加载登录设备失败');
+      deviceList.append(error);
+      break;
+    }
+    case 'auth.session.revoked': {
+      const data = parseJson<SessionRevokedPayload>(payload, {});
+      if (data.id) {
+        sessions = sessions.filter((session) => session.id !== data.id);
+        renderProfile();
+      }
+      break;
+    }
+    case 'auth.profile.updated': {
+      closeModal(editProfileModal);
+      avatarUploadStatus.textContent = '';
+      setProfileStorageStatus('个人资料已更新');
+      renderProfile();
+      break;
+    }
+    case 'auth.profile.error': {
+      const data = parseJson<ErrorPayload>(payload, {});
+      setModalError(editProfileError, formatErrorMessage(data, '保存资料失败'));
+      break;
+    }
     case 'auth.password.changed': {
+      closeModal(changePasswordModal);
       setPasswordError('');
+      setProfileStorageStatus('密码已修改');
+      if (authState === 'password_change_required') {
+        showView('login');
+      }
       break;
     }
     case 'auth.password.error': {
       const data = parseJson<ErrorPayload>(payload, {});
-      setPasswordError([data.code, data.message].filter(Boolean).join(': ') ||
-                       'Password change failed');
+      const message = formatErrorMessage(data, '修改密码失败');
+      setPasswordError(message);
+      setModalError(profilePasswordError, message);
+      break;
+    }
+    case 'room.state': {
+      const data = parseJson<RoomStatePayload>(payload, {});
+      room = {
+        joined: data.joined,
+        id: data.room_id || room.id,
+        name: data.room_name || room.name,
+        domain_id: data.domain_id || room.domain_id,
+      };
+      renderRoomHeader();
       break;
     }
     case 'room.channels': {
@@ -891,21 +1574,31 @@ function handleEvent(type: string, payload: string): void {
       if (Array.isArray(data.channels)) {
         channels = data.channels;
         renderChannelList();
-        if (activeChannelId) {
-          const active = channels.find((c) => c.id === activeChannelId);
-          if (active) {
-            channelTitle.textContent = `# ${active.name || active.id}`;
-          }
+        ensureDefaultTextChannelOpen();
+        renderMembers();
+        if (currentTab === 'profile') {
+          renderProfile();
         }
       }
+      break;
+    }
+    case 'room.channel.created': {
+      const data = parseJson<ChannelPayload>(payload, {});
+      if (data.channel) {
+        if (!channels.some((channel) => channel.id === data.channel?.id)) {
+          channels = [...channels, data.channel];
+        }
+        renderChannelList();
+        if (currentTab === 'profile') {
+          renderProfile();
+        }
+      }
+      closeModal(createChannelModal);
       break;
     }
     case 'chat.channel.opened': {
       const data = parseJson<ChannelPayload>(payload, {});
       if (data.channel) {
-        if (!channels.some((c) => c.id === data.channel?.id)) {
-          channels = [...channels, data.channel];
-        }
         openChannelView(data.channel);
       }
       break;
@@ -924,6 +1617,7 @@ function handleEvent(type: string, payload: string): void {
       if (!message || !message.id || !message.channel_id) {
         break;
       }
+      updateKnownUser(message.sender_id, message.sender_name || message.sender_id);
       let channelMessages = messagesByChannel.get(message.channel_id);
       if (!channelMessages) {
         channelMessages = new Map<string, MessageInfo>();
@@ -932,6 +1626,7 @@ function handleEvent(type: string, payload: string): void {
       channelMessages.set(message.id, message);
       if (message.channel_id === activeChannelId) {
         renderMessages();
+        renderMembers();
       }
       break;
     }
@@ -941,20 +1636,34 @@ function handleEvent(type: string, payload: string): void {
         messagesByChannel.get(data.channel_id)?.delete(data.message_id);
         if (data.channel_id === activeChannelId) {
           renderMessages();
+          renderMembers();
         }
       }
       break;
     }
+    case 'chat.sender.updated': {
+      const data = parseJson<SenderUpdatedPayload>(payload, {});
+      if (data.user_id) {
+        updateKnownUser(data.user_id,
+            data.display_name || data.user_id, data.avatar_file_id);
+        updateMessageSenderProfile(data.user_id, data.display_name || '');
+        renderMessages();
+        renderMembers();
+      }
+      break;
+    }
     case 'chat.channel.activity': {
-      const data = parseJson<{
-        channel_id?: string;
-        preview?: string;
-        unread_count?: number;
-      }>(payload, {});
+      const data = parseJson<ChannelActivityPayload>(payload, {});
       if (data.channel_id) {
         const channel = channels.find((c) => c.id === data.channel_id);
         if (channel) {
           channel.unread_count = data.unread_count ?? channel.unread_count;
+          if (data.preview) {
+            channel.last_message = {
+              ...(channel.last_message || {}),
+              preview: data.preview,
+            };
+          }
           renderChannelList();
         }
       }
@@ -962,12 +1671,13 @@ function handleEvent(type: string, payload: string): void {
     }
     case 'chat.history.loaded': {
       setChatStatus('');
+      renderMessages();
       break;
     }
     case 'chat.error': {
       const data = parseJson<ErrorPayload>(payload, {});
       setChatStatus([data.code, data.message].filter(Boolean).join(': ') ||
-                    'Chat error');
+          '聊天发生错误');
       break;
     }
     case 'signaling.state': {
@@ -988,27 +1698,52 @@ class Observer implements VeloUiObserverInterface {
   }
 }
 
+function loadRememberedAccount(): void {
+  try {
+    const stored = localStorage.getItem('velo.rememberedAccount');
+    if (stored) {
+      usernameInput.value = stored;
+      rememberAccount.checked = true;
+    }
+  } catch {
+    // localStorage may be unavailable in restricted WebUI contexts.
+  }
+}
+
+function saveRememberedAccount(username: string, remember: boolean): void {
+  try {
+    if (remember) {
+      localStorage.setItem('velo.rememberedAccount', username);
+    } else {
+      localStorage.removeItem('velo.rememberedAccount');
+    }
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
 async function bootstrap(): Promise<void> {
   try {
     const {json} = await handler.getBootstrap();
     const info = parseJson<BootstrapInfo>(json, {});
     if (info.device) {
       device = info.device;
-      if (!deviceNameInput.value) {
-        deviceNameInput.value = device.name;
-      }
-    }
-    if (info.base_url) {
-      serverInfo.textContent = info.base_url;
     }
     if (info.user) {
       currentUser = info.user;
-      renderUser();
+      updateKnownUser(currentUser.id,
+          currentUser.display_name || currentUser.username);
+    }
+    if (info.room) {
+      room = info.room;
     }
     if (Array.isArray(info.channels)) {
       channels = info.channels;
-      renderChannelList();
     }
+    renderUser();
+    renderChannelList();
+    renderTasks();
+    renderProfile();
     if (info.auth_state === 'logged_in' ||
         info.auth_state === 'password_change_required') {
       handleAuthState(info.auth_state);
@@ -1022,43 +1757,52 @@ async function bootstrap(): Promise<void> {
 }
 
 function setupEvents(): void {
-  document.getElementById('login-form')?.addEventListener('submit', (event) => {
+  byId<HTMLFormElement>('login-form').addEventListener('submit', (event) => {
     event.preventDefault();
     setAuthError('');
     const username = usernameInput.value.trim();
     const password = passwordInput.value;
     if (!username || !password) {
-      setAuthError('Username and password are required');
+      setAuthError('请输入账号和密码');
       return;
     }
-    const deviceName =
-        deviceNameInput.value.trim() || device.name || 'Windows PC';
+    saveRememberedAccount(username, rememberAccount.checked);
+    loginButton.disabled = true;
+    registerButton.disabled = true;
     showView('restoring');
-    const restoringText = document.getElementById('restoring-text');
-    if (restoringText) {
-      restoringText.textContent = 'Signing in…';
-    }
-    handler.login(username, password, device.id, deviceName, device.platform);
+    byId<HTMLElement>('restoring-text').textContent = '正在登录…';
+    handler.login(
+        username, password, device.id,
+        device.name || 'Windows PC', device.platform || 'windows');
   });
 
-  document.getElementById('register-button')?.addEventListener('click', () => {
+  registerButton.addEventListener('click', () => {
     setAuthError('');
     const username = usernameInput.value.trim();
     const password = passwordInput.value;
     if (!username || !password) {
-      setAuthError('Username and password are required');
+      setAuthError('请输入账号和密码');
       return;
     }
-    const deviceName =
-        deviceNameInput.value.trim() || device.name || 'Windows PC';
-    handler.register(username, password, device.id, deviceName, device.platform);
+    saveRememberedAccount(username, rememberAccount.checked);
+    loginButton.disabled = true;
+    registerButton.disabled = true;
+    handler.register(
+        username, password, device.id,
+        device.name || 'Windows PC', device.platform || 'windows');
   });
 
-  document.getElementById('password-form')?.addEventListener('submit', (event) => {
+  byId<HTMLButtonElement>('toggle-password').addEventListener('click', () => {
+    const showing = passwordInput.type === 'text';
+    passwordInput.type = showing ? 'password' : 'text';
+    byId<HTMLButtonElement>('toggle-password').textContent = showing ? '◉' : '◎';
+  });
+
+  byId<HTMLFormElement>('password-form').addEventListener('submit', (event) => {
     event.preventDefault();
     setPasswordError('');
     if (!oldPasswordInput.value || !newPasswordInput.value) {
-      setPasswordError('Both password fields are required');
+      setPasswordError('请填写当前密码和新密码');
       return;
     }
     handler.changePassword(oldPasswordInput.value, newPasswordInput.value);
@@ -1066,31 +1810,39 @@ function setupEvents(): void {
     newPasswordInput.value = '';
   });
 
-  document.getElementById('password-logout')?.addEventListener('click', () => {
+  byId<HTMLButtonElement>('password-logout').addEventListener('click', () => {
     handler.logout();
   });
 
-  document.getElementById('logout-button')?.addEventListener('click', () => {
-    handler.logout();
+  navChannels.addEventListener('click', () => {
+    selectTab('channels');
+  });
+  navProfile.addEventListener('click', () => {
+    selectTab('profile');
+  });
+  byId<HTMLButtonElement>('channel-user-card').addEventListener('click', () => {
+    selectTab('profile');
   });
 
-  document.getElementById('create-channel-form')?.addEventListener(
-      'submit', (event) => {
-        event.preventDefault();
-        const input =
-            document.getElementById('new-channel-name') as HTMLInputElement;
-        const name = input.value.trim();
-        if (!name) {
-          return;
-        }
-        handler.createChannel(name, 'text');
-        input.value = '';
-      });
+  channelSearchInput.addEventListener('input', () => {
+    channelSearch = channelSearchInput.value;
+    renderChannelList();
+  });
+
+  byId<HTMLButtonElement>('open-create-channel').addEventListener('click', () => {
+    openCreateChannelModal('text');
+  });
+  byId<HTMLButtonElement>('add-text-channel').addEventListener('click', () => {
+    openCreateChannelModal('text');
+  });
+  byId<HTMLButtonElement>('add-voice-channel').addEventListener('click', () => {
+    openCreateChannelModal('voice');
+  });
 
   composer.addEventListener('submit', (event) => {
     event.preventDefault();
     const body = messageInput.value.trim();
-    if (!body || !activeChannelId) {
+    if (!body || !activeChannelId || !currentTextChannel()) {
       return;
     }
     handler.sendChatMessage(body);
@@ -1101,21 +1853,134 @@ function setupEvents(): void {
     void pickAndUploadAttachment();
   });
 
-  document.getElementById('load-older')?.addEventListener('click', () => {
+  byId<HTMLButtonElement>('load-older').addEventListener('click', () => {
     if (activeChannelId) {
       handler.loadOlderMessages(activeChannelId);
     }
   });
 
-  document.getElementById('clear-cache')?.addEventListener('click', () => {
+  byId<HTMLButtonElement>('clear-cache').addEventListener('click', () => {
+    setProfileStorageStatus('正在清理下载缓存…');
     handler.clearDownloadCache();
+  });
+  byId<HTMLButtonElement>('clear-cache-profile').addEventListener('click', () => {
+    setProfileStorageStatus('正在清理下载缓存…');
+    handler.clearDownloadCache();
+  });
+
+  byId<HTMLButtonElement>('edit-profile-button').addEventListener('click', () => {
+    openEditProfileModal();
+  });
+  byId<HTMLButtonElement>('edit-profile-button-2').addEventListener('click', () => {
+    openEditProfileModal();
+  });
+
+  editProfileForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = editDisplayName.value.trim();
+    if (!name) {
+      setModalError(editProfileError, '昵称不能为空');
+      return;
+    }
+    setModalError(editProfileError, '');
+    handler.updateProfile(name, currentUser?.avatar_file_id || '');
+  });
+
+  byId<HTMLButtonElement>('pick-avatar-button').addEventListener('click', () => {
+    void pickAvatarUpload();
+  });
+
+  byId<HTMLButtonElement>('open-change-password').addEventListener('click', () => {
+    openChangePasswordModal();
+  });
+
+  profilePasswordForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    setModalError(profilePasswordError, '');
+    if (!profileOldPassword.value || !profileNewPassword.value) {
+      setModalError(profilePasswordError, '请填写当前密码和新密码');
+      return;
+    }
+    handler.changePassword(
+        profileOldPassword.value, profileNewPassword.value);
+    profileOldPassword.value = '';
+    profileNewPassword.value = '';
+  });
+
+  byId<HTMLButtonElement>('profile-logout-button').addEventListener('click', () => {
+    handler.logout();
+  });
+  byId<HTMLButtonElement>('profile-logout-all-button').addEventListener('click', () => {
+    handler.logoutAll();
+  });
+
+  byId<HTMLButtonElement>('refresh-sessions').addEventListener('click', () => {
+    sessionsLoading = true;
+    renderDevices();
+    handler.loadSessions();
+  });
+
+  byId<HTMLButtonElement>('copy-account-id').addEventListener('click', () => {
+    const username = currentUser?.username || '';
+    if (!username) {
+      return;
+    }
+    const text = `@${username}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      void navigator.clipboard.writeText(text).then(() => {
+        setProfileStorageStatus('账号 ID 已复制');
+      }).catch(() => {
+        setProfileStorageStatus(`账号 ID：${text}`);
+      });
+    } else {
+      setProfileStorageStatus(`账号 ID：${text}`);
+    }
+  });
+
+  createChannelForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = createChannelName.value.trim();
+    if (!name) {
+      setModalError(createChannelError, '请输入频道名称');
+      return;
+    }
+    setModalError(createChannelError, '');
+    handler.createChannel(name, createChannelKind.value);
+    closeModal(createChannelModal);
+  });
+
+  document.querySelectorAll<HTMLElement>('[data-close-modal]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const id = button.dataset['closeModal'];
+      if (id) {
+        closeModal(byId<HTMLElement>(id));
+      }
+    });
+  });
+
+  for (const modal of [editProfileModal, changePasswordModal, createChannelModal]) {
+    modal.addEventListener('click', (event) => {
+      if (event.target === modal) {
+        closeModal(modal);
+      }
+    });
+  }
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      closeAllModals();
+    }
   });
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+  loadRememberedAccount();
   setupEvents();
+  renderChannelList();
   renderMessages();
+  renderMembers();
   renderTasks();
+  renderProfile();
   const receiver = new VeloUiObserverReceiver(new Observer());
   handler.subscribe(receiver.$.bindNewPipeAndPassRemote());
   void bootstrap().then(() => {

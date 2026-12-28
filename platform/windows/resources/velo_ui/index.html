@@ -1,127 +1,357 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Velo</title>
+  <title>SKTalk</title>
   <link rel="stylesheet" href="app.css">
   <script type="module" src="app.js"></script>
 </head>
-<body>
-  <header class="topbar">
-    <div class="brand">
-      <span class="brand-mark">V</span>
-      <span class="brand-name">Velo</span>
-      <span class="server-info" id="server-info"></span>
-    </div>
-    <div class="topbar-right">
-      <span class="connection-pill" id="connection-status">offline</span>
-      <span class="badge" id="auth-badge">signed out</span>
-    </div>
-  </header>
-
+<body data-view="restoring">
   <main id="views">
     <section id="restoring-view" class="center-view">
-      <div class="card small-card">
-        <h1>Connecting…</h1>
-        <p id="restoring-text" class="muted">Restoring session</p>
+      <div class="state-card">
+        <div class="brand-logo small-logo">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <path d="M16 16h32a10 10 0 0 1 10 10v12a10 10 0 0 1-10 10H32l-12 9v-9h-4A10 10 0 0 1 6 38V26a10 10 0 0 1 10-10z" fill="#fff"/>
+            <g fill="#4F5BD5">
+              <rect x="21" y="28" width="5" height="11" rx="2.5"/>
+              <rect x="30" y="23" width="5" height="21" rx="2.5"/>
+              <rect x="39" y="26" width="5" height="15" rx="2.5"/>
+            </g>
+          </svg>
+        </div>
+        <h1>正在连接 SKTalk</h1>
+        <p id="restoring-text" class="muted">正在恢复会话…</p>
       </div>
     </section>
 
     <section id="login-view" class="center-view" hidden>
-      <div class="card auth-card">
-        <h1>Sign in to Velo</h1>
-        <p class="muted">Use your Velo account on this Windows device.</p>
-        <form id="login-form" class="stack">
-          <label for="username">Username</label>
-          <input id="username" name="username" autocomplete="username" required>
+      <div class="login-window">
+        <div class="login-brand">
+          <div class="brand-logo">
+            <svg viewBox="0 0 64 64" aria-hidden="true">
+              <path d="M16 16h32a10 10 0 0 1 10 10v12a10 10 0 0 1-10 10H32l-12 9v-9h-4A10 10 0 0 1 6 38V26a10 10 0 0 1 10-10z" fill="#fff"/>
+              <g fill="#4F5BD5">
+                <rect x="21" y="28" width="5" height="11" rx="2.5"/>
+                <rect x="30" y="23" width="5" height="21" rx="2.5"/>
+                <rect x="39" y="26" width="5" height="15" rx="2.5"/>
+              </g>
+            </svg>
+          </div>
+          <h1>SKTalk</h1>
+          <p class="login-subtitle">使用管理员发放的账号登录</p>
+        </div>
 
-          <label for="password">Password</label>
-          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <form id="login-form" class="login-form">
+          <label class="field-label" for="username">账号</label>
+          <input id="username" name="username" autocomplete="username" placeholder="请输入账号" required>
 
-          <label for="device-name">Device name</label>
-          <input id="device-name" name="device-name" autocomplete="off">
+          <label class="field-label" for="password">密码</label>
+          <div class="password-field">
+            <input id="password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" required>
+            <button id="toggle-password" type="button" class="icon-button password-toggle" title="显示密码" aria-label="显示密码">◉</button>
+          </div>
 
           <p id="auth-error" class="error" hidden></p>
 
-          <div class="button-row">
-            <button id="login-button" type="submit">Sign in</button>
-            <button id="register-button" type="button" class="secondary">Register</button>
+          <div class="login-options">
+            <label class="checkbox-label">
+              <input id="remember-account" type="checkbox">
+              <span>记住账号</span>
+            </label>
+            <span class="tiny muted">本期为邀请制账号</span>
+          </div>
+
+          <button id="login-button" type="submit" class="primary-button">登 录</button>
+          <button id="register-button" type="button" class="link-button">没有账号？注册</button>
+
+          <div class="login-footer">
+            <span class="lock-icon">▣</span>
+            <span>安全登录 · 仅用于本机设备</span>
           </div>
         </form>
       </div>
     </section>
 
     <section id="password-view" class="center-view" hidden>
-      <div class="card auth-card">
-        <h1>Change password</h1>
-        <p class="muted">This account requires a password change before continuing.</p>
-        <form id="password-form" class="stack">
-          <label for="old-password">Current password</label>
+      <div class="login-window password-window">
+        <div class="login-brand compact">
+          <div class="brand-logo small-logo">
+            <svg viewBox="0 0 64 64" aria-hidden="true">
+              <path d="M16 16h32a10 10 0 0 1 10 10v12a10 10 0 0 1-10 10H32l-12 9v-9h-4A10 10 0 0 1 6 38V26a10 10 0 0 1 10-10z" fill="#fff"/>
+              <g fill="#4F5BD5">
+                <rect x="21" y="28" width="5" height="11" rx="2.5"/>
+                <rect x="30" y="23" width="5" height="21" rx="2.5"/>
+                <rect x="39" y="26" width="5" height="15" rx="2.5"/>
+              </g>
+            </svg>
+          </div>
+          <h1>修改初始密码</h1>
+          <p class="login-subtitle">首次登录需要先修改密码后才能继续使用</p>
+        </div>
+        <form id="password-form" class="login-form">
+          <label class="field-label" for="old-password">当前密码</label>
           <input id="old-password" type="password" autocomplete="current-password" required>
-
-          <label for="new-password">New password</label>
+          <label class="field-label" for="new-password">新密码</label>
           <input id="new-password" type="password" autocomplete="new-password" required>
-
           <p id="password-error" class="error" hidden></p>
-
           <div class="button-row">
-            <button type="submit">Change password</button>
-            <button id="password-logout" type="button" class="secondary">Sign out</button>
+            <button type="submit" class="primary-button">确认修改</button>
+            <button id="password-logout" type="button" class="secondary-button">退出登录</button>
           </div>
         </form>
       </div>
     </section>
 
-    <section id="home-view" class="home" hidden>
-      <aside class="sidebar">
-        <div class="profile-card">
-          <div class="avatar" id="user-avatar">V</div>
-          <div class="profile-text">
-            <div class="profile-name" id="user-name">Velo user</div>
-            <div class="profile-handle" id="user-handle"></div>
-          </div>
-          <button id="logout-button" type="button" class="ghost">Sign out</button>
+    <section id="home-view" class="home-shell" hidden>
+      <nav class="nav-rail" aria-label="主导航">
+        <div class="rail-logo" title="SKTalk">
+          <svg viewBox="0 0 64 64" aria-hidden="true">
+            <path d="M16 16h32a10 10 0 0 1 10 10v12a10 10 0 0 1-10 10H32l-12 9v-9h-4A10 10 0 0 1 6 38V26a10 10 0 0 1 10-10z" fill="#fff"/>
+            <g fill="#4F5BD5">
+              <rect x="21" y="28" width="5" height="11" rx="2.5"/>
+              <rect x="30" y="23" width="5" height="21" rx="2.5"/>
+              <rect x="39" y="26" width="5" height="15" rx="2.5"/>
+            </g>
+          </svg>
         </div>
-
-        <div class="section-title">Text channels</div>
-        <ul id="channel-list" class="channel-list"></ul>
-
-        <form id="create-channel-form" class="create-channel">
-          <input id="new-channel-name" placeholder="New text channel" autocomplete="off">
-          <button type="submit" title="Create channel">+</button>
-        </form>
-
-        <div class="section-title tasks-title">Transfers</div>
-        <div id="task-list" class="task-list"></div>
-        <div class="cache-row">
-          <button id="clear-cache" type="button" class="secondary small">Clear download cache</button>
+        <button id="nav-channels" type="button" class="rail-button active" title="频道">
+          <span class="rail-icon">☰</span>
+          <span class="rail-label">频道</span>
+        </button>
+        <button id="nav-profile" type="button" class="rail-button" title="我的">
+          <span class="rail-icon">◯</span>
+          <span class="rail-label">我的</span>
+        </button>
+        <div class="rail-spacer"></div>
+        <div class="rail-status" title="连接状态">
+          <span id="connection-status" class="connection-dot">offline</span>
         </div>
-      </aside>
+      </nav>
 
-      <section class="chat">
-        <header class="chat-header">
-          <div>
-            <div class="chat-title" id="channel-title">Select a channel</div>
-            <div class="chat-subtitle" id="channel-subtitle"></div>
+      <div id="channels-layout" class="channels-layout">
+        <aside class="channel-sidebar">
+          <header class="room-header">
+            <div class="room-title-wrap">
+              <div id="room-name" class="room-name">SKTalk</div>
+              <div id="room-subtitle" class="room-subtitle">正在连接…</div>
+            </div>
+            <button id="open-create-channel" type="button" class="round-button" title="创建频道">+</button>
+          </header>
+
+          <div class="search-box">
+            <span class="search-icon">⌕</span>
+            <input id="channel-search" type="search" placeholder="搜索频道或消息" autocomplete="off">
           </div>
-          <div class="chat-status" id="chat-status"></div>
+
+          <div id="channel-scroll" class="channel-scroll">
+            <div class="section-heading"><span>文字频道</span><button id="add-text-channel" type="button" class="section-add" title="创建文字频道">+</button></div>
+            <ul id="text-channel-list" class="channel-list"></ul>
+            <div class="section-heading voice-heading"><span>语音频道</span><button id="add-voice-channel" type="button" class="section-add" title="创建语音频道">+</button></div>
+            <ul id="voice-channel-list" class="channel-list voice-list"></ul>
+          </div>
+
+          <button id="channel-user-card" type="button" class="user-card" title="打开我的资料">
+            <div class="avatar" id="user-avatar">V</div>
+            <div class="user-card-text">
+              <div id="user-name" class="user-card-name">Velo user</div>
+              <div id="user-handle" class="user-card-status">在线</div>
+            </div>
+            <span class="user-card-gear">⚙</span>
+          </button>
+        </aside>
+
+        <section class="chat-panel">
+          <header class="chat-header">
+            <div class="chat-header-main">
+              <div class="chat-title-line">
+                <span class="chat-hash">#</span>
+                <h1 id="channel-title" class="chat-title">闲聊茶馆</h1>
+                <span id="chat-status" class="chat-status"></span>
+              </div>
+              <div id="channel-subtitle" class="chat-subtitle">文字频道</div>
+            </div>
+            <div class="chat-header-actions">
+              <button id="load-older" type="button" class="header-button" title="加载更早的消息">更早消息</button>
+            </div>
+          </header>
+
+          <div id="messages" class="messages"></div>
+
+          <form id="composer" class="composer" hidden>
+            <input id="message-input" type="text" placeholder="在 闲聊茶馆 说点什么..." autocomplete="off">
+            <div class="composer-toolbar">
+              <button id="attach-button" type="button" class="tool-button" title="添加附件">📎 文件</button>
+              <span class="composer-hint">Enter 发送</span>
+              <button type="submit" class="primary-button send-button">发送</button>
+            </div>
+          </form>
+        </section>
+
+        <aside class="member-sidebar">
+          <div class="member-header">
+            <span>在线成员</span>
+            <span id="member-count" class="count-pill">0 人</span>
+          </div>
+          <ul id="online-member-list" class="member-list"></ul>
+
+          <div class="member-divider"></div>
+          <div class="member-header transfers-header">
+            <span>传输</span>
+            <button id="clear-cache" type="button" class="text-button">清理缓存</button>
+          </div>
+          <div id="task-list" class="task-list"></div>
+        </aside>
+      </div>
+
+      <section id="profile-view" class="profile-view" hidden>
+        <header class="profile-header">
+          <h1>我的</h1>
+          <p class="muted">管理你的账号、设备和偏好</p>
         </header>
 
-        <div id="messages" class="messages"></div>
+        <div class="profile-layout">
+          <div class="profile-left-column">
+            <div class="profile-card profile-summary-card">
+              <div class="avatar avatar-large" id="profile-avatar">K</div>
+              <button id="edit-profile-button" type="button" class="avatar-edit-badge" title="编辑头像">+</button>
+              <div id="profile-name" class="profile-card-name">Velo user</div>
+              <div id="profile-username" class="profile-card-handle">@username · 在线</div>
+              <button id="edit-profile-button-2" type="button" class="pill-button">编辑资料</button>
+              <div class="profile-stats">
+                <div class="profile-stat">
+                  <span class="profile-stat-label">已加入</span>
+                  <span id="profile-channel-count" class="profile-stat-value">0 个频道</span>
+                </div>
+                <div class="profile-stat">
+                  <span class="profile-stat-label">登录设备</span>
+                  <span id="profile-device-count" class="profile-stat-value">...</span>
+                </div>
+              </div>
+            </div>
 
-        <form id="composer" class="composer" hidden>
-          <button id="load-older" type="button" class="secondary small">Older</button>
-          <button id="attach-button" type="button" class="secondary" title="Attach file">📎</button>
-          <input id="message-input" placeholder="Type a message…" autocomplete="off">
-          <button type="submit">Send</button>
-        </form>
+            <div class="profile-card quick-card">
+              <div class="card-heading">账号操作</div>
+              <button id="profile-logout-button" type="button" class="danger-outline-button">退出登录</button>
+              <button id="profile-logout-all-button" type="button" class="secondary-button">退出全部设备</button>
+            </div>
+          </div>
+
+          <div class="profile-right-column">
+            <div class="profile-card">
+              <div class="card-heading">账号与安全</div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">账号 ID</div>
+                  <div id="account-id-username" class="setting-desc">@username</div>
+                </div>
+                <button id="copy-account-id" type="button" class="text-button">复制</button>
+              </div>
+              <div class="setting-divider"></div>
+              <div class="setting-row">
+                <div>
+                  <div class="setting-title">修改密码</div>
+                  <div class="setting-desc">修改后其他设备会下线</div>
+                </div>
+                <button id="open-change-password" type="button" class="pill-button">修改密码</button>
+              </div>
+            </div>
+
+            <div class="profile-card">
+              <div class="card-heading-row">
+                <div class="card-heading">存储空间</div>
+                <button id="clear-cache-profile" type="button" class="text-button">清理下载缓存</button>
+              </div>
+              <div class="setting-desc">清理已缓存的下载文件，不会影响已保存到指定位置的文件。</div>
+              <div id="profile-storage-status" class="profile-status-line"></div>
+            </div>
+
+            <div class="profile-card">
+              <div class="card-heading-row">
+                <div class="card-heading">登录设备</div>
+                <button id="refresh-sessions" type="button" class="text-button">刷新</button>
+              </div>
+              <div id="device-list" class="device-list">
+                <div class="empty-note">正在加载登录设备…</div>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
     </section>
   </main>
 
+  <!-- modal: edit profile -->
+  <div id="edit-profile-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="edit-profile-title">
+      <div class="modal-heading">
+        <h2 id="edit-profile-title">编辑资料</h2>
+        <button type="button" class="modal-close" data-close-modal="edit-profile-modal">×</button>
+      </div>
+      <form id="edit-profile-form" class="modal-form">
+        <label class="field-label" for="edit-display-name">昵称</label>
+        <input id="edit-display-name" type="text" autocomplete="nickname" maxlength="40" required>
+        <div class="avatar-upload-row">
+          <span class="tiny muted" id="avatar-upload-status">使用文件名生成头像</span>
+          <button id="pick-avatar-button" type="button" class="secondary-button small-button">上传头像</button>
+        </div>
+        <p id="edit-profile-error" class="error" hidden></p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" data-close-modal="edit-profile-modal">取消</button>
+          <button type="submit" class="primary-button">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- modal: change password -->
+  <div id="change-password-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="change-password-title">
+      <div class="modal-heading">
+        <h2 id="change-password-title">修改密码</h2>
+        <button type="button" class="modal-close" data-close-modal="change-password-modal">×</button>
+      </div>
+      <form id="profile-password-form" class="modal-form">
+        <label class="field-label" for="profile-old-password">当前密码</label>
+        <input id="profile-old-password" type="password" autocomplete="current-password" required>
+        <label class="field-label" for="profile-new-password">新密码</label>
+        <input id="profile-new-password" type="password" autocomplete="new-password" required>
+        <p id="profile-password-error" class="error" hidden></p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" data-close-modal="change-password-modal">取消</button>
+          <button type="submit" class="primary-button">确认修改</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- modal: create channel -->
+  <div id="create-channel-modal" class="modal-backdrop" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="create-channel-title">
+      <div class="modal-heading">
+        <h2 id="create-channel-title">创建频道</h2>
+        <button type="button" class="modal-close" data-close-modal="create-channel-modal">×</button>
+      </div>
+      <form id="create-channel-modal-form" class="modal-form">
+        <label class="field-label" for="create-channel-name">频道名称</label>
+        <input id="create-channel-name" type="text" maxlength="40" autocomplete="off" required>
+        <label class="field-label" for="create-channel-kind">频道类型</label>
+        <select id="create-channel-kind">
+          <option value="text">文字频道</option>
+          <option value="voice">语音频道</option>
+        </select>
+        <p id="create-channel-error" class="error" hidden></p>
+        <div class="modal-actions">
+          <button type="button" class="secondary-button" data-close-modal="create-channel-modal">取消</button>
+          <button type="submit" class="primary-button">创建</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <details class="debug">
-    <summary>Events</summary>
+    <summary>事件日志</summary>
     <pre id="event-log"></pre>
   </details>
 </body>
