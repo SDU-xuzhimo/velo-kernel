@@ -159,6 +159,10 @@ class VeloRuntime : public SessionManager::Observer {
   EventDispatcher& event_dispatcher() { return event_dispatcher_; }
 
  private:
+  // Kept out of line so the public class layout does not depend on whether
+  // voice is compiled into a particular target.
+  struct VoiceState;
+
   void RestoreCachedChannels();
   void OnCachedChannelsLoaded(std::vector<Channel> channels);
 
@@ -183,10 +187,7 @@ class VeloRuntime : public SessionManager::Observer {
   std::unique_ptr<SignalingClient> signaling_client_;
   std::unique_ptr<RoomManager> room_manager_;
   std::unique_ptr<MessageChannelManager> message_channels_;
-#if defined(VELO_ENABLE_VOICE)
-  std::unique_ptr<AudioDeviceFactory> audio_device_factory_;
-  std::unique_ptr<VoiceRoomManager> voice_manager_;
-#endif
+  std::unique_ptr<VoiceState> voice_state_;
   // 路由器最后声明，析构时先于 handler 销毁。
   std::unique_ptr<SignalingMessageRouter> signaling_router_;
   // 必须是最后一个成员。
