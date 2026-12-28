@@ -23,7 +23,6 @@
 #include "velo/velo_jni/VeloRuntime_jni.h"
 
 #include "velo/app/runtime/velo_runtime.h"
-#include "velo/app/session/session_manager.h"
 #include "velo/core/chromium/network/network_service.h"
 #include "velo/core/services/identity/device.h"
 #include "velo/platform/android/runtime/velo_android_runtime_factory.h"
@@ -182,10 +181,7 @@ static void JNI_VeloRuntime_Fetch(JNIEnv* env,
 
 static void JNI_VeloRuntime_RestoreSession(JNIEnv* env, jlong handle) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_RestoreSession");
-  auto* manager = FromHandle(handle)->runtime()->session_manager();
-  if (manager) {
-    manager->Restore();
-  }
+  FromHandle(handle)->runtime()->RestoreSession();
 }
 
 static void JNI_VeloRuntime_Login(JNIEnv* env,
@@ -196,16 +192,13 @@ static void JNI_VeloRuntime_Login(JNIEnv* env,
                                   const JavaRef<jstring>& device_name,
                                   const JavaRef<jstring>& platform) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_Login");
-  auto* manager = FromHandle(handle)->runtime()->session_manager();
-  if (!manager) {
-    return;
-  }
   Device device;
   device.id = ConvertJavaStringToUTF8(env, device_id);
   device.name = ConvertJavaStringToUTF8(env, device_name);
   device.platform = ConvertJavaStringToUTF8(env, platform);
-  manager->Login(ConvertJavaStringToUTF8(env, username),
-                 ConvertJavaStringToUTF8(env, password), device);
+  FromHandle(handle)->runtime()->Login(ConvertJavaStringToUTF8(env, username),
+                                       ConvertJavaStringToUTF8(env, password),
+                                       device);
 }
 
 static void JNI_VeloRuntime_Register(JNIEnv* env,
@@ -216,50 +209,36 @@ static void JNI_VeloRuntime_Register(JNIEnv* env,
                                      const JavaRef<jstring>& device_name,
                                      const JavaRef<jstring>& platform) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_Register");
-  auto* manager = FromHandle(handle)->runtime()->session_manager();
-  if (!manager) {
-    return;
-  }
   Device device;
   device.id = ConvertJavaStringToUTF8(env, device_id);
   device.name = ConvertJavaStringToUTF8(env, device_name);
   device.platform = ConvertJavaStringToUTF8(env, platform);
-  manager->Register(ConvertJavaStringToUTF8(env, username),
-                    ConvertJavaStringToUTF8(env, password), device);
+  FromHandle(handle)->runtime()->Register(
+      ConvertJavaStringToUTF8(env, username),
+      ConvertJavaStringToUTF8(env, password), device);
 }
 
 static void JNI_VeloRuntime_Logout(JNIEnv* env, jlong handle) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_Logout");
-  auto* manager = FromHandle(handle)->runtime()->session_manager();
-  if (manager) {
-    manager->Logout();
-  }
+  FromHandle(handle)->runtime()->Logout();
 }
 
 static void JNI_VeloRuntime_LoadSessions(JNIEnv* env, jlong handle) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_LoadSessions");
-  auto* manager = FromHandle(handle)->runtime()->session_manager();
-  if (manager) {
-    manager->LoadSessions();
-  }
+  FromHandle(handle)->runtime()->LoadSessions();
 }
 
 static void JNI_VeloRuntime_RevokeSession(JNIEnv* env,
                                           jlong handle,
                                           const JavaRef<jstring>& session_id) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_RevokeSession");
-  auto* manager = FromHandle(handle)->runtime()->session_manager();
-  if (manager) {
-    manager->RevokeSession(ConvertJavaStringToUTF8(env, session_id));
-  }
+  FromHandle(handle)->runtime()->RevokeSession(
+      ConvertJavaStringToUTF8(env, session_id));
 }
 
 static void JNI_VeloRuntime_LogoutAll(JNIEnv* env, jlong handle) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_LogoutAll");
-  auto* manager = FromHandle(handle)->runtime()->session_manager();
-  if (manager) {
-    manager->LogoutAll();
-  }
+  FromHandle(handle)->runtime()->LogoutAll();
 }
 
 static void JNI_VeloRuntime_OpenChannel(JNIEnv* env,
@@ -475,11 +454,9 @@ static void JNI_VeloRuntime_ChangePassword(JNIEnv* env,
                                            const JavaRef<jstring>& old_password,
                                            const JavaRef<jstring>& new_password) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_ChangePassword");
-  auto* manager = FromHandle(handle)->runtime()->session_manager();
-  if (manager) {
-    manager->ChangePassword(ConvertJavaStringToUTF8(env, old_password),
-                            ConvertJavaStringToUTF8(env, new_password));
-  }
+  FromHandle(handle)->runtime()->ChangePassword(
+      ConvertJavaStringToUTF8(env, old_password),
+      ConvertJavaStringToUTF8(env, new_password));
 }
 
 static ScopedJavaLocalRef<jstring> JNI_VeloRuntime_GetAuthState(JNIEnv* env,

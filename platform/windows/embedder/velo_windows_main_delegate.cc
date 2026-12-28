@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/platform/windows/velo_windows_main_delegate.h"
+#include "velo/platform/windows/embedder/velo_windows_main_delegate.h"
 
 #include <string>
 
@@ -20,9 +20,9 @@
 #include "content/public/common/content_client.h"
 #include "content/public/common/content_switches.h"
 #include "ui/base/resource/resource_bundle.h"
-#include "velo/platform/windows/velo_windows_content_browser_client.h"
-#include "velo/platform/windows/velo_windows_content_client.h"
-#include "velo/platform/windows/velo_windows_paths.h"
+#include "velo/core/chromium/content/content_client.h"
+#include "velo/platform/windows/embedder/velo_windows_content_browser_client.h"
+#include "velo/platform/windows/embedder/velo_windows_paths.h"
 
 #if BUILDFLAG(IS_WIN)
 #include <windows.h>
@@ -125,7 +125,7 @@ void VeloWindowsMainDelegate::PreSandboxStartup() {
 }
 
 content::ContentClient* VeloWindowsMainDelegate::CreateContentClient() {
-  content_client_ = std::make_unique<VeloWindowsContentClient>();
+  content_client_ = std::make_unique<VeloContentClient>();
   return content_client_.get();
 }
 

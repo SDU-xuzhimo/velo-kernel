@@ -12,7 +12,7 @@
 #include "content/public/app/content_main.h"
 #include "content/public/app/sandbox_helper_win.h"
 #include "sandbox/win/src/sandbox_types.h"
-#include "velo/platform/windows/velo_windows_main_delegate.h"
+#include "velo/platform/windows/embedder/velo_windows_main_delegate.h"
 
 int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, wchar_t*, int) {
   base::win::PinUser32();

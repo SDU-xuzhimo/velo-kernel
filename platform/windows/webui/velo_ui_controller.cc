@@ -25,12 +25,11 @@
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "mojo/public/cpp/bindings/self_owned_receiver.h"
 #include "services/network/public/mojom/content_security_policy.mojom.h"
-#include "velo/app/session/session_manager.h"
 #include "velo/app/runtime/velo_runtime.h"
 #include "velo/core/services/identity/device.h"
 #include "velo/platform/windows/dialogs/velo_windows_file_dialog.h"
-#include "velo/platform/windows/velo_windows_browser_main_parts.h"
-#include "velo/platform/windows/velo_windows_content_browser_client.h"
+#include "velo/platform/windows/embedder/velo_windows_browser_main_parts.h"
+#include "velo/platform/windows/embedder/velo_windows_content_browser_client.h"
 #include "velo/platform/windows/runtime/velo_windows_runtime_host.h"
 #include "velo/grit/velo_ui_resources.h"
 #include "velo/grit/velo_ui_resources_map.h"
@@ -117,8 +116,8 @@ class VeloUiPageHandler : public velo::mojom::VeloUi {
   }
 
   void RestoreSession() override {
-    if (auto* manager = session_manager()) {
-      manager->Restore();
+    if (auto* r = runtime()) {
+      r->RestoreSession();
     }
   }
 
@@ -127,9 +126,9 @@ class VeloUiPageHandler : public velo::mojom::VeloUi {
              const std::string& device_id,
              const std::string& device_name,
              const std::string& platform) override {
-    if (auto* manager = session_manager()) {
-      manager->Login(username, password,
-                     BuildDevice(device_id, device_name, platform));
+    if (auto* r = runtime()) {
+      r->Login(username, password,
+               BuildDevice(device_id, device_name, platform));
     }
   }
 
@@ -138,47 +137,47 @@ class VeloUiPageHandler : public velo::mojom::VeloUi {
                 const std::string& device_id,
                 const std::string& device_name,
                 const std::string& platform) override {
-    if (auto* manager = session_manager()) {
-      manager->Register(username, password,
-                        BuildDevice(device_id, device_name, platform));
+    if (auto* r = runtime()) {
+      r->Register(username, password,
+                  BuildDevice(device_id, device_name, platform));
     }
   }
 
   void Logout() override {
-    if (auto* manager = session_manager()) {
-      manager->Logout();
+    if (auto* r = runtime()) {
+      r->Logout();
     }
   }
 
   void LoadSessions() override {
-    if (auto* manager = session_manager()) {
-      manager->LoadSessions();
+    if (auto* r = runtime()) {
+      r->LoadSessions();
     }
   }
 
   void RevokeSession(const std::string& session_id) override {
-    if (auto* manager = session_manager()) {
-      manager->RevokeSession(session_id);
+    if (auto* r = runtime()) {
+      r->RevokeSession(session_id);
     }
   }
 
   void LogoutAll() override {
-    if (auto* manager = session_manager()) {
-      manager->LogoutAll();
+    if (auto* r = runtime()) {
+      r->LogoutAll();
     }
   }
 
   void ChangePassword(const std::string& old_password,
                       const std::string& new_password) override {
-    if (auto* manager = session_manager()) {
-      manager->ChangePassword(old_password, new_password);
+    if (auto* r = runtime()) {
+      r->ChangePassword(old_password, new_password);
     }
   }
 
   void UpdateProfile(const std::string& display_name,
                      const std::string& avatar_file_id) override {
-    if (auto* manager = session_manager()) {
-      manager->UpdateProfile(display_name, avatar_file_id);
+    if (auto* r = runtime()) {
+      r->UpdateProfile(display_name, avatar_file_id);
     }
   }
 
@@ -395,11 +394,6 @@ class VeloUiPageHandler : public velo::mojom::VeloUi {
 
  private:
   VeloRuntime* runtime() { return host_ ? host_->runtime() : nullptr; }
-
-  SessionManager* session_manager() {
-    VeloRuntime* r = runtime();
-    return r ? r->session_manager() : nullptr;
-  }
 
   Device BuildDevice(const std::string& device_id,
                      const std::string& device_name,

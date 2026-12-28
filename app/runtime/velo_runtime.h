@@ -6,6 +6,7 @@
 #define VELO_APP_RUNTIME_VELO_RUNTIME_H_
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -15,6 +16,7 @@
 #include "velo/app/session/session_manager.h"
 #include "velo/core/services/event/event_dispatcher.h"
 #include "velo/features/room/channel.h"
+#include "velo/features/room/room.h"
 
 namespace velo {
 
@@ -54,11 +56,28 @@ class VeloRuntime : public SessionManager::Observer {
   // 供平台层在 Activity 重建后查询状态（运行状态）。
   std::string GetState() const;
 
-  SessionManager* session_manager() { return session_manager_.get(); }
-  SignalingClient* signaling_client() { return signaling_client_.get(); }
-  RoomManager* room_manager() { return room_manager_.get(); }
-  MessageChannelManager* message_channels() { return message_channels_.get(); }
+  // 登录态与账号命令：平台桥接只依赖 Runtime 门面。
+  void RestoreSession();
+  void Login(const std::string& username,
+             const std::string& password,
+             const Device& device);
+  void Register(const std::string& username,
+                const std::string& password,
+                const Device& device);
+  void Logout();
+  void LoadSessions();
+  void RevokeSession(const std::string& session_id);
+  void LogoutAll();
+  void ChangePassword(const std::string& old_password,
+                      const std::string& new_password);
   std::string GetAuthState() const;
+
+  // 平台 UI 只读快照；不暴露内部 Manager。
+  std::optional<User> current_user() const;
+  bool has_room() const;
+  bool room_joined() const;
+  Room current_room() const;
+  std::vector<Channel> channels() const;
   // 内置表情目录与 token 解析；由 Android/Windows 平台 UI 调用。
   std::string GetEmojiCatalogJson() const;
   std::string GetEmojiDisplayText(const std::string& body) const;

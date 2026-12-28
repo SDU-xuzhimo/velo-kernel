@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#ifndef VELO_PLATFORM_WINDOWS_VELO_WINDOWS_BROWSER_CONTEXT_H_
-#define VELO_PLATFORM_WINDOWS_VELO_WINDOWS_BROWSER_CONTEXT_H_
+#ifndef VELO_PLATFORM_WINDOWS_EMBEDDER_BROWSER_CONTEXT_H_
+#define VELO_PLATFORM_WINDOWS_EMBEDDER_BROWSER_CONTEXT_H_
 
 #include <memory>
 
@@ -53,4 +53,4 @@ class VeloWindowsBrowserContext : public content::BrowserContext {
 
 }  // namespace velo::windows
 
-#endif  // VELO_PLATFORM_WINDOWS_VELO_WINDOWS_BROWSER_CONTEXT_H_
+#endif  // VELO_PLATFORM_WINDOWS_EMBEDDER_BROWSER_CONTEXT_H_

@@ -391,6 +391,82 @@ void VeloRuntime::UpdateProfile(const std::string& display_name,
   }
 }
 
+void VeloRuntime::RestoreSession() {
+  if (session_manager_) {
+    session_manager_->Restore();
+  }
+}
+
+void VeloRuntime::Login(const std::string& username,
+                        const std::string& password,
+                        const Device& device) {
+  if (session_manager_) {
+    session_manager_->Login(username, password, device);
+  }
+}
+
+void VeloRuntime::Register(const std::string& username,
+                           const std::string& password,
+                           const Device& device) {
+  if (session_manager_) {
+    session_manager_->Register(username, password, device);
+  }
+}
+
+void VeloRuntime::Logout() {
+  if (session_manager_) {
+    session_manager_->Logout();
+  }
+}
+
+void VeloRuntime::LoadSessions() {
+  if (session_manager_) {
+    session_manager_->LoadSessions();
+  }
+}
+
+void VeloRuntime::RevokeSession(const std::string& session_id) {
+  if (session_manager_) {
+    session_manager_->RevokeSession(session_id);
+  }
+}
+
+void VeloRuntime::LogoutAll() {
+  if (session_manager_) {
+    session_manager_->LogoutAll();
+  }
+}
+
+void VeloRuntime::ChangePassword(const std::string& old_password,
+                                 const std::string& new_password) {
+  if (session_manager_) {
+    session_manager_->ChangePassword(old_password, new_password);
+  }
+}
+
+std::optional<User> VeloRuntime::current_user() const {
+  if (!session_manager_) {
+    return std::nullopt;
+  }
+  return session_manager_->user();
+}
+
+bool VeloRuntime::has_room() const {
+  return room_manager_ != nullptr;
+}
+
+bool VeloRuntime::room_joined() const {
+  return room_manager_ && room_manager_->joined();
+}
+
+Room VeloRuntime::current_room() const {
+  return room_manager_ ? room_manager_->current_room() : Room();
+}
+
+std::vector<Channel> VeloRuntime::channels() const {
+  return room_manager_ ? room_manager_->channels() : std::vector<Channel>();
+}
+
 void VeloRuntime::SubmitSupportLog(const std::string& file_id,
                                    const std::string& app_version,
                                    const std::string& platform,

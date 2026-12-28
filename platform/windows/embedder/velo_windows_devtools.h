@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#ifndef VELO_PLATFORM_WINDOWS_VELO_WINDOWS_DEVTOOLS_H_
-#define VELO_PLATFORM_WINDOWS_VELO_WINDOWS_DEVTOOLS_H_
+#ifndef VELO_PLATFORM_WINDOWS_EMBEDDER_DEVTOOLS_H_
+#define VELO_PLATFORM_WINDOWS_EMBEDDER_DEVTOOLS_H_
 
 namespace content {
 class BrowserContext;
@@ -18,4 +18,4 @@ void StopVeloDevToolsServer();
 
 }  // namespace velo::windows
 
-#endif  // VELO_PLATFORM_WINDOWS_VELO_WINDOWS_DEVTOOLS_H_
+#endif  // VELO_PLATFORM_WINDOWS_EMBEDDER_DEVTOOLS_H_

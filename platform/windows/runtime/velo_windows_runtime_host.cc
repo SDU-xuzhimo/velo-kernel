@@ -20,10 +20,9 @@
 #include "content/public/browser/browser_task_traits.h"
 #include "content/public/browser/browser_thread.h"
 #include "velo/app/runtime/velo_runtime.h"
-#include "velo/app/session/session_manager.h"
+#include "velo/core/services/identity/user.h"
 #include "velo/features/room/channel.h"
 #include "velo/features/room/room.h"
-#include "velo/features/room/room_manager.h"
 #include "velo/platform/windows/identity/velo_windows_device.h"
 #include "velo/platform/windows/runtime/velo_windows_runtime_factory.h"
 
@@ -111,20 +110,22 @@ std::string VeloWindowsRuntimeHost::GetBootstrapJson() {
   snapshot.Set("runtime_state",
                runtime_ ? runtime_->GetState() : "stopped");
   snapshot.Set("device", DeviceToValue(device_));
-  if (runtime_ && runtime_->session_manager()) {
-    snapshot.Set("user", UserToValue(runtime_->session_manager()->user()));
+  if (runtime_) {
+    if (std::optional<User> user = runtime_->current_user()) {
+      snapshot.Set("user", UserToValue(*user));
+    }
   }
-  if (runtime_ && runtime_->room_manager()) {
-    RoomManager* room_manager = runtime_->room_manager();
-    base::Value::Dict room;
-    room.Set("joined", room_manager->joined());
-    room.Set("id", room_manager->current_room().id);
-    room.Set("name", room_manager->current_room().name);
-    room.Set("domain_id", room_manager->current_room().domain_id);
-    snapshot.Set("room", std::move(room));
+  if (runtime_ && runtime_->has_room()) {
+    const Room room = runtime_->current_room();
+    base::Value::Dict room_value;
+    room_value.Set("joined", runtime_->room_joined());
+    room_value.Set("id", room.id);
+    room_value.Set("name", room.name);
+    room_value.Set("domain_id", room.domain_id);
+    snapshot.Set("room", std::move(room_value));
 
     base::Value::List channels;
-    for (const Channel& channel : room_manager->channels()) {
+    for (const Channel& channel : runtime_->channels()) {
       channels.Append(ChannelToValue(channel));
     }
     snapshot.Set("channels", std::move(channels));

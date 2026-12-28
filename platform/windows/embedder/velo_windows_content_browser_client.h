@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#ifndef VELO_PLATFORM_WINDOWS_VELO_WINDOWS_CONTENT_BROWSER_CLIENT_H_
-#define VELO_PLATFORM_WINDOWS_VELO_WINDOWS_CONTENT_BROWSER_CLIENT_H_
+#ifndef VELO_PLATFORM_WINDOWS_EMBEDDER_CONTENT_BROWSER_CLIENT_H_
+#define VELO_PLATFORM_WINDOWS_EMBEDDER_CONTENT_BROWSER_CLIENT_H_
 
 #include <memory>
 #include <string>
@@ -42,4 +42,4 @@ class VeloWindowsContentBrowserClient : public content::ContentBrowserClient {
 
 }  // namespace velo::windows
 
-#endif  // VELO_PLATFORM_WINDOWS_VELO_WINDOWS_CONTENT_BROWSER_CLIENT_H_
+#endif  // VELO_PLATFORM_WINDOWS_EMBEDDER_CONTENT_BROWSER_CLIENT_H_

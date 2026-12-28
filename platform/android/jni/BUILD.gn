@@ -15,7 +15,6 @@ source_set("jni") {
     "//third_party/jni_zero",
     "//velo:velo_jni",
     "//velo/app/runtime",
-    "//velo/app/session",
     "//velo/core/chromium/network",
     "//velo/core/services/identity",
     "//velo/observability/logging",

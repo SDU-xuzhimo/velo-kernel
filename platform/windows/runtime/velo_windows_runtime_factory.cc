@@ -27,7 +27,7 @@
 #include "velo/features/messaging/sqlite_message_store.h"
 #include "velo/features/upload/sqlite_upload_store.h"
 #include "velo/platform/windows/secure_storage/velo_windows_token_store.h"
-#include "velo/platform/windows/velo_windows_paths.h"
+#include "velo/platform/windows/embedder/velo_windows_paths.h"
 
 namespace velo::windows {
 

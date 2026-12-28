@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/platform/windows/velo_windows_content_browser_client.h"
+#include "velo/platform/windows/embedder/velo_windows_content_browser_client.h"
 
 #include <memory>
 #include <string>
@@ -11,8 +11,8 @@
 #include "components/embedder_support/user_agent_utils.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/devtools_manager_delegate.h"
-#include "velo/platform/windows/velo_windows_browser_context.h"
-#include "velo/platform/windows/velo_windows_browser_main_parts.h"
+#include "velo/platform/windows/embedder/velo_windows_browser_context.h"
+#include "velo/platform/windows/embedder/velo_windows_browser_main_parts.h"
 
 namespace velo::windows {
 

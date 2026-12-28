@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/platform/windows/velo_windows_browser_main_parts.h"
+#include "velo/platform/windows/embedder/velo_windows_browser_main_parts.h"
 
 #include <memory>
 #include <string>
@@ -21,9 +21,9 @@
 #include "url/gurl.h"
 #include "velo/platform/windows/mojom/velo_ui.mojom.h"
 #include "velo/platform/windows/velo_windows_aura_context.h"
-#include "velo/platform/windows/velo_windows_browser_context.h"
-#include "velo/platform/windows/velo_windows_devtools.h"
-#include "velo/platform/windows/velo_windows_paths.h"
+#include "velo/platform/windows/embedder/velo_windows_browser_context.h"
+#include "velo/platform/windows/embedder/velo_windows_devtools.h"
+#include "velo/platform/windows/embedder/velo_windows_paths.h"
 #include "velo/platform/windows/velo_windows_window.h"
 #include "velo/platform/windows/runtime/velo_windows_runtime_host.h"
 #include "velo/platform/windows/webui/velo_ui_controller.h"
