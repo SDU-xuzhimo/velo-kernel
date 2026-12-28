@@ -25,7 +25,6 @@ class BrowserContext;
 
 namespace velo {
 
-class VeloNetworkService;
 class VeloRuntime;
 
 }  // namespace velo
@@ -65,14 +64,11 @@ class VeloWindowsRuntimeHost : public EventSink {
   void OnObserverDisconnected();
 
   std::unique_ptr<VeloRuntime> runtime_;
-  std::shared_ptr<VeloNetworkService> network_service_;
   std::unique_ptr<VeloWindowsFileDialog> file_dialog_;
   scoped_refptr<base::SequencedTaskRunner> ui_task_runner_;
   mojo::Remote<velo::mojom::VeloUiObserver> observer_;
   gfx::NativeWindow owner_window_ = nullptr;
   Device device_;
-  std::string base_url_;
-  std::string ws_url_;
 
   // 必须是最后一个成员。
   base::WeakPtrFactory<VeloWindowsRuntimeHost> weak_factory_{this};

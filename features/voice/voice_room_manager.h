@@ -15,6 +15,7 @@
 #include "base/values.h"
 #include "velo/core/services/event/event_dispatcher.h"
 #include "velo/core/services/signaling/signaling_client.h"
+#include "velo/core/services/voice/voice_controller.h"
 #include "velo/features/room/room_manager.h"
 #include "velo/features/voice/voice_session.h"
 
@@ -25,7 +26,7 @@ class AudioEngine;
 
 // Application-level owner of the current voice session and the shared WebRTC
 // audio engine. UI/JNI calls this on the main task runner.
-class VoiceRoomManager : public SignalingClient::Handler,
+class VoiceRoomManager : public VoiceController,
                          public SignalingClient::Observer,
                          public RoomManager::Observer {
  public:
@@ -38,13 +39,13 @@ class VoiceRoomManager : public SignalingClient::Handler,
   VoiceRoomManager& operator=(const VoiceRoomManager&) = delete;
   ~VoiceRoomManager() override;
 
-  bool Join(const std::string& channel_id);
-  void Leave();
-  void SetMuted(bool muted);
-  void SetDeafened(bool deafened);
-  void SetAudioInterrupted(bool interrupted);
-  void SetParticipantVolume(const std::string& user_id, double volume);
-  void ServerMute(const std::string& target_user_id, bool muted);
+  bool Join(const std::string& channel_id) override;
+  void Leave() override;
+  void SetMuted(bool muted) override;
+  void SetDeafened(bool deafened) override;
+  void SetAudioInterrupted(bool interrupted) override;
+  void SetParticipantVolume(const std::string& user_id, double volume) override;
+  void ServerMute(const std::string& target_user_id, bool muted) override;
 
   // SignalingClient::Handler:
   void OnSignalingMessage(const std::string& type,
@@ -57,7 +58,7 @@ class VoiceRoomManager : public SignalingClient::Handler,
   void OnRoomJoined(const Room& room) override;
   void OnRoomLeft() override;
 
-  std::string GetStateJson() const;
+  std::string GetStateJson() const override;
   bool has_session() const { return session_ != nullptr; }
 
   void Shutdown();

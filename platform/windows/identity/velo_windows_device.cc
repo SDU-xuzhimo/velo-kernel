@@ -13,7 +13,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/uuid.h"
-#include "velo/platform/windows/velo_windows_paths.h"
+#include "velo/platform/windows/embedder/velo_windows_paths.h"
 
 namespace velo::windows {
 

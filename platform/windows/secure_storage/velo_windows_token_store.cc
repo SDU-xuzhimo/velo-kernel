@@ -19,7 +19,7 @@
 #include "base/task/thread_pool.h"
 #include "base/win/wincrypt_shim.h"
 #include "velo/core/services/auth/session_json.h"
-#include "velo/platform/windows/velo_windows_paths.h"
+#include "velo/platform/windows/embedder/velo_windows_paths.h"
 
 namespace velo::windows {
 

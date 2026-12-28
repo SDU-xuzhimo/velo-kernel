@@ -6,20 +6,22 @@
 #define VELO_APP_RUNTIME_VELO_RUNTIME_H_
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "base/memory/weak_ptr.h"
+#include "velo/app/runtime/velo_runtime_config.h"
+#include "velo/app/runtime/velo_runtime_dependencies.h"
 #include "velo/app/session/session_manager.h"
 #include "velo/core/services/event/event_dispatcher.h"
 #include "velo/features/room/channel.h"
+#include "velo/features/room/room.h"
 
 namespace velo {
 
-class AudioDeviceFactory;
 class AuthClient;
 class DownloadManager;
-class DownloadStore;
 class DownloadTransport;
 class HttpTransport;
 class MessageChannelManager;
@@ -31,16 +33,18 @@ class SupportClient;
 class UploadManager;
 class UploadStore;
 class UploadTransport;
-class VoiceRoomManager;
+class VoiceController;
+class VoiceModuleFactory;
 class WebSocketTransport;
 class TokenStore;
 
 // Platform-independent heart of Velo. It owns all business state and knows
-// nothing about Android or JNI; the platform layer drives it and observes it
-// through EventDispatcher.
+// nothing about Android, Windows, JNI, or WebUI; the platform layer constructs
+// it through CreateVeloRuntime() and observes it through EventDispatcher.
 class VeloRuntime : public SessionManager::Observer {
  public:
-  VeloRuntime();
+  VeloRuntime(VeloRuntimeConfig config,
+              VeloRuntimeDependencies dependencies);
   VeloRuntime(const VeloRuntime&) = delete;
   VeloRuntime& operator=(const VeloRuntime&) = delete;
   ~VeloRuntime() override;
@@ -52,28 +56,28 @@ class VeloRuntime : public SessionManager::Observer {
   // 供平台层在 Activity 重建后查询状态（运行状态）。
   std::string GetState() const;
 
-  // 由平台层注入 HTTP/凭证存储实现，并创建认证栈。
-  void InitializeAuth(std::unique_ptr<HttpTransport> http_transport,
-                      std::unique_ptr<TokenStore> token_store,
-                      std::string base_url);
-  void InitializeSignaling(std::unique_ptr<WebSocketTransport> transport,
-                           std::string url);
-#if defined(VELO_ENABLE_VOICE)
-  void InitializeVoice(std::unique_ptr<AudioDeviceFactory> factory);
-#endif
-  void InitializeMessageStore(std::unique_ptr<MessageStore> store);
-  void InitializeUpload(std::unique_ptr<UploadTransport> transport,
-                        std::unique_ptr<UploadStore> store,
-                        std::string base_url);
-  void InitializeDownload(std::unique_ptr<DownloadTransport> transport,
-                          std::unique_ptr<DownloadStore> store,
-                          std::string base_url,
-                          std::string cache_dir);
-  SessionManager* session_manager() { return session_manager_.get(); }
-  SignalingClient* signaling_client() { return signaling_client_.get(); }
-  RoomManager* room_manager() { return room_manager_.get(); }
-  MessageChannelManager* message_channels() { return message_channels_.get(); }
+  // 登录态与账号命令：平台桥接只依赖 Runtime 门面。
+  void RestoreSession();
+  void Login(const std::string& username,
+             const std::string& password,
+             const Device& device);
+  void Register(const std::string& username,
+                const std::string& password,
+                const Device& device);
+  void Logout();
+  void LoadSessions();
+  void RevokeSession(const std::string& session_id);
+  void LogoutAll();
+  void ChangePassword(const std::string& old_password,
+                      const std::string& new_password);
   std::string GetAuthState() const;
+
+  // 平台 UI 只读快照；不暴露内部 Manager。
+  std::optional<User> current_user() const;
+  bool has_room() const;
+  bool room_joined() const;
+  Room current_room() const;
+  std::vector<Channel> channels() const;
   // 内置表情目录与 token 解析；由 Android/Windows 平台 UI 调用。
   std::string GetEmojiCatalogJson() const;
   std::string GetEmojiDisplayText(const std::string& body) const;
@@ -156,15 +160,17 @@ class VeloRuntime : public SessionManager::Observer {
   // Minimal Java<->C++ round trip used by the bubble skeleton.
   std::string Ping(const std::string& message);
 
-  EventDispatcher& event_dispatcher() { return event_dispatcher_; }
+  const VeloRuntimeConfig& config() const { return config_; }
+  EventDispatcher& event_dispatcher() { return *event_dispatcher_; }
 
  private:
   void RestoreCachedChannels();
   void OnCachedChannelsLoaded(std::vector<Channel> channels);
 
+  VeloRuntimeConfig config_;
   bool running_ = false;
   bool auth_cleanup_done_ = false;
-  EventDispatcher event_dispatcher_;
+  std::unique_ptr<EventDispatcher> event_dispatcher_;
 
   // 声明顺序保证析构顺序：session -> auth_client -> token_store -> transport。
   std::unique_ptr<HttpTransport> http_transport_;
@@ -183,15 +189,18 @@ class VeloRuntime : public SessionManager::Observer {
   std::unique_ptr<SignalingClient> signaling_client_;
   std::unique_ptr<RoomManager> room_manager_;
   std::unique_ptr<MessageChannelManager> message_channels_;
-#if defined(VELO_ENABLE_VOICE)
-  std::unique_ptr<AudioDeviceFactory> audio_device_factory_;
-  std::unique_ptr<VoiceRoomManager> voice_manager_;
-#endif
+  // Factory 必须晚于 voice_controller_ 销毁，保证其持有的平台音频工厂存活。
+  std::unique_ptr<VoiceModuleFactory> voice_module_factory_;
+  std::unique_ptr<VoiceController> voice_controller_;
   // 路由器最后声明，析构时先于 handler 销毁。
   std::unique_ptr<SignalingMessageRouter> signaling_router_;
   // 必须是最后一个成员。
   base::WeakPtrFactory<VeloRuntime> weak_factory_{this};
 };
+
+std::unique_ptr<VeloRuntime> CreateVeloRuntime(
+    VeloRuntimeConfig config,
+    VeloRuntimeDependencies dependencies);
 
 }  // namespace velo
 
