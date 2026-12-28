@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#ifndef VELO_CORE_CHROMIUM_EMBEDDER_CONTENT_BROWSER_CLIENT_H_
-#define VELO_CORE_CHROMIUM_EMBEDDER_CONTENT_BROWSER_CLIENT_H_
+#ifndef VELO_PLATFORM_ANDROID_EMBEDDER_CONTENT_BROWSER_CLIENT_H_
+#define VELO_PLATFORM_ANDROID_EMBEDDER_CONTENT_BROWSER_CLIENT_H_
 
 #include <memory>
 
@@ -39,4 +39,4 @@ class VeloContentBrowserClient : public content::ContentBrowserClient {
 
 }  // namespace velo
 
-#endif  // VELO_CORE_CHROMIUM_EMBEDDER_CONTENT_BROWSER_CLIENT_H_
+#endif  // VELO_PLATFORM_ANDROID_EMBEDDER_CONTENT_BROWSER_CLIENT_H_

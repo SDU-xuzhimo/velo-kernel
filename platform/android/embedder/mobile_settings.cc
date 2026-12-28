@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/core/chromium/embedder/mobile_settings.h"
+#include "velo/platform/android/embedder/mobile_settings.h"
 
 #include "base/android/apk_info.h"
 #include "components/embedder_support/user_agent_utils.h"

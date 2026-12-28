@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/core/chromium/embedder/content_client.h"
+#include "velo/core/chromium/content/content_client.h"
 
 #include "base/memory/ref_counted_memory.h"
 #include "ui/base/resource/resource_bundle.h"
@@ -15,6 +15,13 @@ VeloContentClient::~VeloContentClient() = default;
 
 std::u16string VeloContentClient::GetLocalizedString(int message_id) {
   return ui::ResourceBundle::GetSharedInstance().GetLocalizedString(message_id);
+}
+
+std::string_view VeloContentClient::GetDataResource(
+    int resource_id,
+    ui::ResourceScaleFactor scale_factor) {
+  return ui::ResourceBundle::GetSharedInstance().GetRawDataResourceForScale(
+      resource_id, scale_factor);
 }
 
 base::RefCountedMemory* VeloContentClient::GetDataResourceBytes(

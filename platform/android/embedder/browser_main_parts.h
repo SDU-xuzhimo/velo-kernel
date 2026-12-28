@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#ifndef VELO_CORE_CHROMIUM_EMBEDDER_BROWSER_MAIN_PARTS_H_
-#define VELO_CORE_CHROMIUM_EMBEDDER_BROWSER_MAIN_PARTS_H_
+#ifndef VELO_PLATFORM_ANDROID_EMBEDDER_BROWSER_MAIN_PARTS_H_
+#define VELO_PLATFORM_ANDROID_EMBEDDER_BROWSER_MAIN_PARTS_H_
 
 #include <memory>
 
@@ -41,4 +41,4 @@ class VeloBrowserMainParts : public content::BrowserMainParts {
 
 }  // namespace velo
 
-#endif  // VELO_CORE_CHROMIUM_EMBEDDER_BROWSER_MAIN_PARTS_H_
+#endif  // VELO_PLATFORM_ANDROID_EMBEDDER_BROWSER_MAIN_PARTS_H_

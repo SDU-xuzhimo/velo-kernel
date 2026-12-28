@@ -2,10 +2,11 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#ifndef VELO_CORE_CHROMIUM_EMBEDDER_CONTENT_CLIENT_H_
-#define VELO_CORE_CHROMIUM_EMBEDDER_CONTENT_CLIENT_H_
+#ifndef VELO_CORE_CHROMIUM_CONTENT_CONTENT_CLIENT_H_
+#define VELO_CORE_CHROMIUM_CONTENT_CONTENT_CLIENT_H_
 
 #include <string>
+#include <string_view>
 
 #include "content/public/common/content_client.h"
 
@@ -30,6 +31,9 @@ class VeloContentClient : public content::ContentClient {
 
   // content::ContentClient:
   std::u16string GetLocalizedString(int message_id) override;
+  std::string_view GetDataResource(
+      int resource_id,
+      ui::ResourceScaleFactor scale_factor) override;
   base::RefCountedMemory* GetDataResourceBytes(int resource_id) override;
   std::string GetDataResourceString(int resource_id) override;
   gfx::Image& GetNativeImageNamed(int resource_id) override;
@@ -37,4 +41,4 @@ class VeloContentClient : public content::ContentClient {
 
 }  // namespace velo
 
-#endif  // VELO_CORE_CHROMIUM_EMBEDDER_CONTENT_CLIENT_H_
+#endif  // VELO_CORE_CHROMIUM_CONTENT_CONTENT_CLIENT_H_

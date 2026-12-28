@@ -2,11 +2,11 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/core/chromium/embedder/content_browser_client.h"
+#include "velo/platform/android/embedder/content_browser_client.h"
 
-#include "velo/core/chromium/embedder/browser_main_parts.h"
-#include "velo/core/chromium/embedder/devtools_manager_delegate.h"
-#include "velo/core/chromium/embedder/mobile_settings.h"
+#include "velo/platform/android/embedder/browser_main_parts.h"
+#include "velo/platform/android/embedder/devtools_manager_delegate.h"
+#include "velo/platform/android/embedder/mobile_settings.h"
 
 namespace velo {
 

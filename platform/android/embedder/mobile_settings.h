@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#ifndef VELO_CORE_CHROMIUM_EMBEDDER_MOBILE_SETTINGS_H_
-#define VELO_CORE_CHROMIUM_EMBEDDER_MOBILE_SETTINGS_H_
+#ifndef VELO_PLATFORM_ANDROID_EMBEDDER_MOBILE_SETTINGS_H_
+#define VELO_PLATFORM_ANDROID_EMBEDDER_MOBILE_SETTINGS_H_
 
 #include <string>
 
@@ -21,4 +21,4 @@ void ApplyVeloMobileWebPreferences(blink::web_pref::WebPreferences* prefs);
 
 }  // namespace velo
 
-#endif  // VELO_CORE_CHROMIUM_EMBEDDER_MOBILE_SETTINGS_H_
+#endif  // VELO_PLATFORM_ANDROID_EMBEDDER_MOBILE_SETTINGS_H_

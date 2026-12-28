@@ -16,7 +16,7 @@ source_set("jni") {
     "//velo:velo_jni",
     "//velo/app/runtime",
     "//velo/app/session",
-    "//velo/core/chromium/embedder",
+    "//velo/platform/android/embedder",
     "//velo/core/chromium/network",
     "//velo/core/services/auth",
     "//velo/core/services/identity",

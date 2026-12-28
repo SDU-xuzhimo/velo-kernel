@@ -2,17 +2,17 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/core/chromium/embedder/browser_main_parts.h"
+#include "velo/platform/android/embedder/browser_main_parts.h"
 
 #include <memory>
 
 #include "base/logging.h"
 #include "content/public/browser/web_contents.h"
 #include "third_party/blink/public/common/user_agent/user_agent_metadata.h"
-#include "velo/core/chromium/embedder/browser_context.h"
-#include "velo/core/chromium/embedder/devtools_manager_delegate.h"
-#include "velo/core/chromium/embedder/mobile_settings.h"
-#include "velo/core/chromium/embedder/web_contents_delegate.h"
+#include "velo/platform/android/embedder/browser_context.h"
+#include "velo/platform/android/embedder/devtools_manager_delegate.h"
+#include "velo/platform/android/embedder/mobile_settings.h"
+#include "velo/core/chromium/content/web_contents_delegate.h"
 
 namespace velo {
 

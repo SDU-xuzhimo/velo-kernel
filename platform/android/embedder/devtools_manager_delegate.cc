@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/core/chromium/embedder/devtools_manager_delegate.h"
+#include "velo/platform/android/embedder/devtools_manager_delegate.h"
 
 #include <memory>
 #include <string>
@@ -17,9 +17,9 @@
 #include "net/base/net_errors.h"
 #include "net/socket/server_socket.h"
 #include "net/socket/unix_domain_server_socket_posix.h"
-#include "velo/core/chromium/embedder/browser_context.h"
-#include "velo/core/chromium/embedder/browser_main_parts.h"
-#include "velo/core/chromium/embedder/content_browser_client.h"
+#include "velo/platform/android/embedder/browser_context.h"
+#include "velo/platform/android/embedder/browser_main_parts.h"
+#include "velo/platform/android/embedder/content_browser_client.h"
 
 namespace velo {
 

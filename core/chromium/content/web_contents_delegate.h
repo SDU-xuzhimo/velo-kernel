@@ -2,8 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#ifndef VELO_CORE_CHROMIUM_EMBEDDER_WEB_CONTENTS_DELEGATE_H_
-#define VELO_CORE_CHROMIUM_EMBEDDER_WEB_CONTENTS_DELEGATE_H_
+#ifndef VELO_CORE_CHROMIUM_CONTENT_WEB_CONTENTS_DELEGATE_H_
+#define VELO_CORE_CHROMIUM_CONTENT_WEB_CONTENTS_DELEGATE_H_
 
 #include <memory>
 
@@ -40,4 +40,4 @@ class VeloWebContentsDelegate : public content::WebContentsDelegate {
 
 }  // namespace velo
 
-#endif  // VELO_CORE_CHROMIUM_EMBEDDER_WEB_CONTENTS_DELEGATE_H_
+#endif  // VELO_CORE_CHROMIUM_CONTENT_WEB_CONTENTS_DELEGATE_H_

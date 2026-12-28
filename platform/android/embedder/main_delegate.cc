@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "velo/core/chromium/embedder/main_delegate.h"
+#include "velo/platform/android/embedder/main_delegate.h"
 
 #include <tuple>
 #include <utility>
@@ -22,8 +22,8 @@
 #include "ui/base/resource/resource_bundle.h"
 #include "velo/observability/logging/chromium_log_bridge.h"
 #include "velo/platform/android/crash/crash_reporter_client.h"
-#include "velo/core/chromium/embedder/content_browser_client.h"
-#include "velo/core/chromium/embedder/content_client.h"
+#include "velo/platform/android/embedder/content_browser_client.h"
+#include "velo/core/chromium/content/content_client.h"
 
 namespace velo {
 

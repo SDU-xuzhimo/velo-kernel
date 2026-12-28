@@ -2,7 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
-# Chromium Content embedder：browser 进程接入 content，不含业务。
+# Android Chromium Content embedder：平台入口、BrowserContext 与移动端配置。
 source_set("embedder") {
   sources = [
     "browser_context.cc",
@@ -11,21 +11,16 @@ source_set("embedder") {
     "browser_main_parts.h",
     "content_browser_client.cc",
     "content_browser_client.h",
-    "content_client.cc",
-    "content_client.h",
     "devtools_manager_delegate.cc",
     "devtools_manager_delegate.h",
     "main_delegate.cc",
     "main_delegate.h",
     "mobile_settings.cc",
     "mobile_settings.h",
-    "web_contents_delegate.cc",
-    "web_contents_delegate.h",
   ]
 
   deps = [
     "//base",
-    "//velo:velo_jni",
     "//components/embedder_support/android:view",
     "//components/embedder_support:user_agent",
     "//components/keyed_service/content",
@@ -43,7 +38,9 @@ source_set("embedder") {
     "//services/network:network_service",
     "//services/network/public/cpp",
     "//services/network/public/mojom",
+    "//ui/base",
     "//url",
+    "//velo/core/chromium/content",
     "//velo/observability/logging",
     "//velo/platform/android/crash",
   ]
