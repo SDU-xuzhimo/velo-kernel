@@ -1,0 +1,167 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+import("//build/config/win/console_app.gni")
+import("//tools/grit/grit_rule.gni")
+import("//tools/grit/repack.gni")
+
+# Data resources needed by the content embedder on Windows.
+repack("velo_resources_pak") {
+  sources = [
+    "$root_gen_dir/content/content_resources.pak",
+    "$root_gen_dir/net/net_resources.pak",
+    "$root_gen_dir/third_party/blink/public/resources/blink_resources.pak",
+    "$root_gen_dir/third_party/blink/public/resources/blink_scaled_resources_100_percent.pak",
+    "$root_gen_dir/ui/resources/ui_resources_100_percent.pak",
+    "$root_gen_dir/velo/velo_ui_resources.pak",
+    "$root_gen_dir/mojo/public/js/mojo_bindings_resources.pak",
+    "$root_gen_dir/ui/webui/resources/webui_resources.pak",
+  ]
+  deps = [
+    "//content:content_resources",
+    "//mojo/public/js:resources",
+    "//net:net_resources",
+    "//third_party/blink/public:resources",
+    "//third_party/blink/public:scaled_resources_100_percent",
+    "//ui/resources",
+    "//ui/webui/resources",
+    "//velo/platform/windows/resources/velo_ui:resources",
+  ]
+  output = "$root_out_dir/velo.pak"
+}
+
+# Locale string packs for en-US / zh-CN / zh-TW.
+repack_locales("velo_locales") {
+  input_locales = [
+    "en-US",
+    "zh-CN",
+    "zh-TW",
+  ]
+  output_locales = [
+    "en-US",
+    "zh-CN",
+    "zh-TW",
+  ]
+  source_patterns = [
+    "$root_gen_dir/components/strings/components_branded_strings_",
+    "$root_gen_dir/components/strings/components_locale_settings_",
+    "$root_gen_dir/components/strings/components_strings_",
+    "$root_gen_dir/components/strings/privacy_sandbox_strings_",
+    "$root_gen_dir/device/bluetooth/strings/bluetooth_strings_",
+    "$root_gen_dir/device/fido/strings/fido_strings_",
+    "$root_gen_dir/third_party/blink/public/strings/blink_strings_",
+    "$root_gen_dir/third_party/libaddressinput/address_input_strings_",
+    "$root_gen_dir/ui/strings/app_locale_settings_",
+    "$root_gen_dir/ui/strings/auto_image_annotation_strings_",
+    "$root_gen_dir/ui/strings/ax_strings_",
+    "$root_gen_dir/ui/strings/ui_strings_",
+  ]
+  deps = [
+    "//components/strings:components_branded_strings",
+    "//components/strings:components_locale_settings",
+    "//components/strings:components_strings",
+    "//components/strings:privacy_sandbox_strings",
+    "//device/bluetooth/strings",
+    "//device/fido/strings",
+    "//third_party/blink/public/strings",
+    "//third_party/libaddressinput:strings",
+    "//ui/strings:app_locale_settings",
+    "//ui/strings:auto_image_annotation_strings",
+    "//ui/strings:ax_strings",
+    "//ui/strings:ui_strings",
+  ]
+  output_dir = "$root_out_dir/velo/locales"
+}
+
+executable("velo_win") {
+  sources = [
+    "dialogs/velo_windows_file_dialog.cc",
+    "dialogs/velo_windows_file_dialog.h",
+    "identity/velo_windows_device.cc",
+    "identity/velo_windows_device.h",
+    "main.cc",
+    "runtime/velo_windows_runtime_factory.cc",
+    "runtime/velo_windows_runtime_factory.h",
+    "runtime/velo_windows_runtime_host.cc",
+    "runtime/velo_windows_runtime_host.h",
+    "secure_storage/velo_windows_token_store.cc",
+    "secure_storage/velo_windows_token_store.h",
+    "embedder/velo_windows_browser_context.cc",
+    "embedder/velo_windows_browser_context.h",
+    "embedder/velo_windows_browser_main_parts.cc",
+    "embedder/velo_windows_browser_main_parts.h",
+    "embedder/velo_windows_content_browser_client.cc",
+    "embedder/velo_windows_content_browser_client.h",
+    "embedder/velo_windows_devtools.cc",
+    "embedder/velo_windows_devtools.h",
+    "embedder/velo_windows_main_delegate.cc",
+    "embedder/velo_windows_main_delegate.h",
+    "embedder/velo_windows_paths.cc",
+    "embedder/velo_windows_paths.h",
+    "velo_windows_aura_context.cc",
+    "velo_windows_aura_context.h",
+    "velo_windows_window.cc",
+    "velo_windows_window.h",
+    "webui/velo_ui_controller.cc",
+    "webui/velo_ui_controller.h",
+  ]
+
+  deps = [
+    "//base",
+    "//build/win:default_exe_manifest",
+    "//components/embedder_support:user_agent",
+    "//content/public/app",
+    "//content/public/browser",
+    "//content/public/common",
+    "//content:sandbox_helper_win",
+    "//mojo/public/cpp/bindings",
+    "//net",
+    "//sandbox",
+    "//services/network/public/mojom",
+    "//ui/aura",
+    "//ui/base",
+    "//ui/display",
+    "//ui/events",
+    "//ui/gfx",
+    "//ui/platform_window",
+    "//ui/platform_window/win",
+    "//ui/shell_dialogs",
+    "//ui/webui",
+    "//ui/wm",
+    "//ui/wm/public",
+    "//url",
+    "//velo/app/runtime",
+    "//velo/core/chromium/content",
+    "//velo/core/chromium/network",
+    "//velo/core/services/auth",
+    "//velo/core/services/event",
+    "//velo/core/services/identity",
+    "//velo/features/download:sqlite_store",
+    "//velo/features/messaging:sqlite_store",
+    "//velo/features/room",
+    "//velo/features/upload:sqlite_store",
+    "//velo/platform/windows/mojom:velo_ui",
+    "//velo/platform/windows/resources/velo_ui:resources",
+  ]
+
+  data_deps = [
+    ":velo_locales",
+    ":velo_resources_pak",
+    "//third_party/icu:icudata",
+  ]
+
+  if (is_win) {
+    if (win_console_app) {
+      defines = [ "WIN_CONSOLE_APP" ]
+    } else {
+      configs -= [ "//build/config/win:console" ]
+      configs += [ "//build/config/win:windowed" ]
+    }
+    libs = [
+      "crypt32.lib",
+      "shell32.lib",
+    ]
+    ldflags = [ "/STACK:0x800000" ]
+  }
+}

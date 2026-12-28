@@ -1,0 +1,347 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900">
+  <defs>
+    <linearGradient id="desktop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0A1022"/>
+      <stop offset="0.55" stop-color="#141B3A"/>
+      <stop offset="1" stop-color="#302A6D"/>
+    </linearGradient>
+    <linearGradient id="brand" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4F5BD5"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <linearGradient id="voice" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5B5FEF"/>
+      <stop offset="1" stop-color="#A06BFF"/>
+    </linearGradient>
+    <linearGradient id="button" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4F5BD5"/>
+      <stop offset="0.55" stop-color="#6D5BEF"/>
+      <stop offset="1" stop-color="#9A5CFF"/>
+    </linearGradient>
+    <linearGradient id="avatar" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4F5BD5"/>
+      <stop offset="1" stop-color="#8B5CF6"/>
+    </linearGradient>
+    <linearGradient id="avatar-m" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F08A7A"/>
+      <stop offset="1" stop-color="#D95C83"/>
+    </linearGradient>
+    <linearGradient id="avatar-l" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#3BB8A0"/>
+      <stop offset="1" stop-color="#2B8E9E"/>
+    </linearGradient>
+    <linearGradient id="avatar-a" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E7A54B"/>
+      <stop offset="1" stop-color="#D77B44"/>
+    </linearGradient>
+    <filter id="window-shadow" x="-10%" y="-10%" width="120%" height="130%">
+      <feDropShadow dx="0" dy="18" stdDeviation="28" flood-color="#020610" flood-opacity="0.55"/>
+    </filter>
+    <filter id="soft-shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="8" stdDeviation="14" flood-color="#38427E" flood-opacity="0.10"/>
+    </filter>
+    <style>
+      .ink { fill: #171B2E; }
+      .muted { fill: #7D8499; }
+      .white { fill: #FFFFFF; }
+      .primary { fill: #4F5BD5; }
+      .green { fill: #1FAE84; }
+      .brand-text { font: 700 16px 'Droid Sans Fallback', Arial, sans-serif; }
+      .h1 { font: 700 22px 'Droid Sans Fallback', Arial, sans-serif; }
+      .h2 { font: 700 17px 'Droid Sans Fallback', Arial, sans-serif; }
+      .h3 { font: 700 14px 'Droid Sans Fallback', Arial, sans-serif; }
+      .body { font: 500 13px 'Droid Sans Fallback', Arial, sans-serif; }
+      .small { font: 500 11px 'Droid Sans Fallback', Arial, sans-serif; }
+      .tiny { font: 500 10px 'Droid Sans Fallback', Arial, sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="1440" height="900" fill="url(#desktop)"/>
+  <circle cx="280" cy="120" r="360" fill="#5B5FEF" opacity="0.08"/>
+  <circle cx="1240" cy="820" r="380" fill="#39E3C6" opacity="0.06"/>
+
+  <!-- app window -->
+  <rect x="40" y="30" width="1360" height="840" rx="18" fill="#FFFFFF" filter="url(#window-shadow)"/>
+  <path d="M58 30h1324a18 18 0 0 1 18 18v26H40V48a18 18 0 0 1 18-18z" fill="#FBFBFE"/>
+  <line x1="40" y1="74" x2="1400" y2="74" stroke="#ECEEF5"/>
+
+  <!-- title bar -->
+  <g transform="translate(60 42)">
+    <rect width="26" height="26" rx="8" fill="url(#brand)"/>
+    <path d="M7 8h12a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4h-5l-4 3v-3H7a4 4 0 0 1-4-4v-5a4 4 0 0 1 4-4z" fill="#FFFFFF"/>
+    <text x="36" y="18" class="brand-text ink">SKTalk</text>
+  </g>
+  <g transform="translate(1314 44)" stroke="#8990A4" stroke-width="1.3">
+    <path d="M0 7h12"/>
+    <rect x="25" y="1" width="10" height="10" rx="1" fill="none"/>
+    <path d="M51 1l9 9M60 1l-9 9"/>
+  </g>
+
+  <!-- app body -->
+  <g transform="translate(40 74)">
+    <!-- navigation rail: icon navigation only, single user entry lives in channel sidebar -->
+    <rect width="72" height="796" fill="#10162B"/>
+    <circle cx="36" cy="38" r="17" fill="url(#brand)"/>
+    <path d="M27 30h18a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5h-8l-5 4v-4h-5a5 5 0 0 1-5-5v-8a5 5 0 0 1 5-5z" fill="#FFFFFF" opacity="0.95"/>
+
+    <rect x="14" y="102" width="44" height="44" rx="13" fill="#1C2543"/>
+    <path d="M25 115h22M25 124h22M25 133h14" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="48" cy="133" r="2.6" fill="#39E3C6"/>
+    <text x="36" y="164" text-anchor="middle" class="tiny" fill="#FFFFFF">频道</text>
+
+    <circle cx="36" cy="220" r="9" fill="none" stroke="#7D88AC" stroke-width="1.7"/>
+    <path d="M24 242c2-8 7-12 12-12s10 4 12 12" fill="none" stroke="#7D88AC" stroke-width="1.7" stroke-linecap="round"/>
+    <text x="36" y="262" text-anchor="middle" class="tiny" fill="#7D88AC">我的</text>
+
+    <g transform="translate(0 724)">
+      <circle cx="36" cy="36" r="17" fill="#18213A"/>
+      <g transform="translate(27 27)" stroke="#7D88AC" stroke-width="1.4" fill="none">
+        <circle cx="9" cy="9" r="2.6"/>
+        <path d="M9 2v2.2M9 13.8V16M2 9h2.2M13.8 9H16M4.1 4.1l1.6 1.6M12.3 12.3l1.6 1.6M13.9 4.1l-1.6 1.6M5.7 12.3l-1.6 1.6"/>
+      </g>
+    </g>
+
+    <!-- channel sidebar -->
+    <rect x="72" y="0" width="290" height="796" fill="#F7F8FC"/>
+    <line x1="362" y1="0" x2="362" y2="796" stroke="#E8EAF2"/>
+
+    <text x="94" y="46" class="h2 ink">爽K大家庭</text>
+    <text x="94" y="66" class="tiny muted">12 人在线 · 6 个频道</text>
+    <g transform="translate(306 25)">
+      <circle cx="16" cy="16" r="16" fill="#EEF0FB"/>
+      <path d="M16 8v16M8 16h16" stroke="#4F5BD5" stroke-width="2" stroke-linecap="round"/>
+    </g>
+
+    <!-- search -->
+    <rect x="94" y="88" width="246" height="38" rx="12" fill="#FFFFFF" stroke="#E8EAF2"/>
+    <circle cx="111" cy="107" r="5.5" fill="none" stroke="#9097AB" stroke-width="1.5"/>
+    <path d="M115 111l4 4" stroke="#9097AB" stroke-width="1.5" stroke-linecap="round"/>
+    <text x="128" y="111" class="tiny muted">搜索频道或消息</text>
+
+    <!-- text channels -->
+    <text x="94" y="158" class="tiny" font-weight="700" fill="#7D8499">文字频道</text>
+    <text x="340" y="159" text-anchor="end" font="700 17px 'Droid Sans Fallback', Arial" fill="#4F5BD5">+</text>
+
+    <g filter="url(#soft-shadow)">
+      <rect x="88" y="172" width="258" height="50" rx="14" fill="#EEF0FF"/>
+    </g>
+    <text x="104" y="202" font="700 16px 'Droid Sans Fallback', Arial" fill="#4F5BD5">#</text>
+    <text x="126" y="195" class="body ink" font-weight="700">闲聊茶馆</text>
+    <text x="126" y="212" class="tiny muted">小K：今晚开黑吗？</text>
+    <rect x="314" y="187" width="22" height="20" rx="10" fill="#4F5BD5"/>
+    <text x="325" y="201" text-anchor="middle" class="tiny white" font-weight="700">3</text>
+
+    <g>
+      <text x="104" y="251" font="700 16px 'Droid Sans Fallback', Arial" fill="#A1A8BA">#</text>
+      <text x="126" y="246" class="body ink">项目讨论</text>
+      <text x="126" y="263" class="tiny muted">附件：设计稿 v2.zip</text>
+    </g>
+    <g>
+      <text x="104" y="310" font="700 16px 'Droid Sans Fallback', Arial" fill="#A1A8BA">#</text>
+      <text x="126" y="305" class="body ink">资源分享</text>
+      <text x="126" y="322" class="tiny muted">新的图标包已上传</text>
+      <rect x="314" y="289" width="20" height="20" rx="10" fill="#E7EAF5"/>
+      <text x="324" y="303" text-anchor="middle" class="tiny" fill="#6B7390" font-weight="700">1</text>
+    </g>
+
+    <!-- voice channels -->
+    <text x="94" y="366" class="tiny" font-weight="700" fill="#7D8499">语音频道</text>
+    <text x="340" y="367" text-anchor="end" font="700 17px 'Droid Sans Fallback', Arial" fill="#4F5BD5">+</text>
+
+    <g>
+      <rect x="94" y="380" width="246" height="48" rx="14" fill="#FFFFFF" stroke="#E8EAF2"/>
+      <rect x="104" y="388" width="32" height="32" rx="10" fill="url(#voice)"/>
+      <path d="M120 394a4.5 4.5 0 0 1 4.5 4.5v3.5a4.5 4.5 0 0 1-9 0v-3.5a4.5 4.5 0 0 1 4.5-4.5z" fill="#FFFFFF"/>
+      <path d="M114 402c0 3 2.5 5.5 6 5.5s6-2.5 6-5.5M120 408v2.5" stroke="#FFFFFF" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+      <text x="148" y="399" class="small ink" font-weight="700">语音大厅</text>
+      <text x="148" y="414" class="tiny muted">3 人在麦</text>
+      <circle cx="326" cy="404" r="4" fill="#3EE8C8"/>
+    </g>
+    <g>
+      <rect x="94" y="438" width="246" height="48" rx="14" fill="#FFFFFF" stroke="#E8EAF2"/>
+      <rect x="104" y="446" width="32" height="32" rx="10" fill="#EEF0FB"/>
+      <path d="M120 452a4.5 4.5 0 0 1 4.5 4.5v3.5a4.5 4.5 0 0 1-9 0v-3.5a4.5 4.5 0 0 1 4.5-4.5z" fill="#7D8BD8"/>
+      <path d="M114 460c0 3 2.5 5.5 6 5.5s6-2.5 6-5.5M120 466v2.5" stroke="#7D8BD8" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+      <text x="148" y="457" class="small ink" font-weight="700">开黑房</text>
+      <text x="148" y="472" class="tiny muted">2 人在麦 · Leo、Mia</text>
+    </g>
+    <g>
+      <rect x="94" y="496" width="246" height="48" rx="14" fill="#FFFFFF" stroke="#E8EAF2"/>
+      <rect x="104" y="504" width="32" height="32" rx="10" fill="#F1F3FA"/>
+      <path d="M120 510a4.5 4.5 0 0 1 4.5 4.5v3.5a4.5 4.5 0 0 1-9 0v-3.5a4.5 4.5 0 0 1 4.5-4.5z" fill="#B3B9CF"/>
+      <path d="M114 518c0 3 2.5 5.5 6 5.5s6-2.5 6-5.5M120 524v2.5" stroke="#B3B9CF" stroke-width="1.4" fill="none" stroke-linecap="round"/>
+      <text x="148" y="515" class="small ink" font-weight="700">深夜电台</text>
+      <text x="148" y="530" class="tiny muted">空闲 · 点击开始语音</text>
+    </g>
+
+    <!-- single bottom-left user card -->
+    <line x1="88" y1="684" x2="346" y2="684" stroke="#E8EAF2"/>
+    <rect x="88" y="700" width="258" height="64" rx="16" fill="#FFFFFF" stroke="#E8EAF2"/>
+    <circle cx="122" cy="732" r="20" fill="url(#avatar)"/>
+    <text x="122" y="738" text-anchor="middle" class="h3 white">K</text>
+    <circle cx="137" cy="747" r="5" fill="#39E3C6" stroke="#FFFFFF" stroke-width="2.5"/>
+    <text x="154" y="727" class="small ink" font-weight="700">Kai</text>
+    <text x="154" y="745" class="tiny green">在线</text>
+    <g transform="translate(310 728)" stroke="#9AA1B3" stroke-width="1.5" fill="none">
+      <circle cx="6" cy="6" r="2.5"/>
+      <path d="M6 1v2M6 9v2M1 6h2M9 6h2M2.5 2.5l1.4 1.4M8.1 8.1l1.4 1.4M9.5 2.5L8.1 3.9M3.9 8.1L2.5 9.5"/>
+    </g>
+
+    <!-- chat area: fixed open default text room, desktop QQ style -->
+    <rect x="362" y="0" width="748" height="796" fill="#FFFFFF"/>
+    <line x1="362" y1="64" x2="1110" y2="64" stroke="#ECEEF5"/>
+
+    <text x="390" y="37" class="h1 ink">#  闲聊茶馆</text>
+    <text x="390" y="55" class="tiny muted">文字频道 · 6 人在线 · 默认打开</text>
+    <g transform="translate(1010 20)" fill="none" stroke="#8B93A8" stroke-width="1.5">
+      <circle cx="10" cy="10" r="6"/>
+      <path d="M15 15l5 5" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(1050 20)" fill="none" stroke="#8B93A8" stroke-width="1.5">
+      <circle cx="12" cy="6" r="3"/>
+      <path d="M5 18c1-4 4-6 7-6s6 2 7 6" stroke-linecap="round"/>
+    </g>
+
+    <!-- messages -->
+    <rect x="692" y="82" width="52" height="22" rx="11" fill="#F3F5FA"/>
+    <text x="718" y="97" text-anchor="middle" class="tiny muted">今天</text>
+
+    <!-- incoming: 小K -->
+    <circle cx="412" cy="148" r="20" fill="url(#avatar)"/>
+    <text x="412" y="153" text-anchor="middle" class="h3 white">K</text>
+    <text x="444" y="136" class="small ink" font-weight="700">小K</text>
+    <text x="470" y="136" class="tiny muted">10:24</text>
+    <rect x="444" y="146" width="356" height="44" rx="14" fill="#F5F6FB"/>
+    <text x="462" y="173" class="body ink">新来的设计稿你们看了吗？</text>
+
+    <!-- incoming: 小K second -->
+    <circle cx="412" cy="240" r="20" fill="url(#avatar)"/>
+    <text x="412" y="245" text-anchor="middle" class="h3 white">K</text>
+    <text x="444" y="228" class="small ink" font-weight="700">小K</text>
+    <text x="470" y="228" class="tiny muted">10:25</text>
+    <rect x="444" y="238" width="288" height="44" rx="14" fill="#F5F6FB"/>
+    <text x="462" y="265" class="body ink">我先看一版，晚点给反馈</text>
+
+    <!-- incoming: Mia attachment -->
+    <circle cx="412" cy="338" r="20" fill="url(#avatar-m)"/>
+    <text x="412" y="343" text-anchor="middle" class="h3 white">M</text>
+    <text x="444" y="326" class="small ink" font-weight="700">Mia</text>
+    <text x="482" y="326" class="tiny muted">10:26</text>
+    <rect x="444" y="336" width="296" height="62" rx="14" fill="#F5F6FB"/>
+    <rect x="460" y="350" width="34" height="34" rx="10" fill="#E7EAFB"/>
+    <text x="477" y="371" text-anchor="middle" font="700 9px 'Droid Sans Fallback', Arial" fill="#4F5BD5">ZIP</text>
+    <text x="506" y="363" class="small ink" font-weight="700">design-v2.zip</text>
+    <text x="506" y="380" class="tiny muted">24.8 MB · 点击下载</text>
+
+    <!-- outgoing: Kai -->
+    <circle cx="1060" cy="462" r="20" fill="url(#avatar)"/>
+    <text x="1060" y="467" text-anchor="middle" class="h3 white">K</text>
+    <text x="1034" y="450" text-anchor="end" class="small ink" font-weight="700">Kai</text>
+    <text x="1008" y="450" text-anchor="end" class="tiny muted">10:27</text>
+    <rect x="708" y="460" width="320" height="44" rx="14" fill="url(#button)"/>
+    <text x="868" y="487" text-anchor="middle" class="body white">看过了，晚点反馈。</text>
+
+    <!-- incoming: Leo -->
+    <circle cx="412" cy="566" r="20" fill="url(#avatar-l)"/>
+    <text x="412" y="571" text-anchor="middle" class="h3 white">L</text>
+    <text x="444" y="554" class="small ink" font-weight="700">Leo</text>
+    <text x="472" y="554" class="tiny muted">10:28</text>
+    <rect x="444" y="564" width="196" height="44" rx="14" fill="#F5F6FB"/>
+    <text x="462" y="591" class="body ink">今晚语音大厅见。</text>
+
+    <!-- composer -->
+    <rect x="386" y="656" width="700" height="112" rx="18" fill="#F7F8FC" stroke="#E8EAF2"/>
+    <text x="410" y="700" class="body muted">在 闲聊茶馆 说点什么...</text>
+
+    <g transform="translate(410 726)" fill="none" stroke="#7D88AC" stroke-width="1.6">
+      <circle cx="9" cy="9" r="8"/>
+      <circle cx="6" cy="8" r="1" fill="#7D88AC" stroke="none"/>
+      <circle cx="12" cy="8" r="1" fill="#7D88AC" stroke="none"/>
+      <path d="M5.5 12c1.8 2 5.2 2 7 0" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(444 726)" fill="none" stroke="#7D88AC" stroke-width="1.6">
+      <path d="M10 3l-3 12M16 3l-3 12M4 8h14M3 13h14" stroke-linecap="round" transform="rotate(-35 9 9)"/>
+    </g>
+    <g transform="translate(478 726)" fill="none" stroke="#7D88AC" stroke-width="1.6">
+      <rect x="1" y="2" width="16" height="14" rx="3"/>
+      <circle cx="6" cy="7" r="1.6"/>
+      <path d="M2 14l5-4 4 3 3-2 3 3"/>
+    </g>
+    <rect x="982" y="712" width="84" height="38" rx="12" fill="url(#button)"/>
+    <text x="1024" y="736" text-anchor="middle" class="small white" font-weight="700">发送</text>
+
+    <!-- online members sidebar -->
+    <rect x="1110" y="0" width="250" height="796" fill="#F7F8FC"/>
+    <line x1="1110" y1="0" x2="1110" y2="796" stroke="#E8EAF2"/>
+
+    <text x="1132" y="44" class="h3 ink">在线成员</text>
+    <rect x="1294" y="28" width="44" height="22" rx="11" fill="#E9F8F0"/>
+    <text x="1316" y="43" text-anchor="middle" class="tiny green" font-weight="700">6 人</text>
+
+    <!-- online list -->
+    <g>
+      <circle cx="1154" cy="96" r="18" fill="url(#avatar)"/>
+      <text x="1154" y="101" text-anchor="middle" class="small white" font-weight="700">K</text>
+      <circle cx="1167" cy="108" r="4.5" fill="#39E3C6" stroke="#F7F8FC" stroke-width="2"/>
+      <text x="1182" y="94" class="small ink" font-weight="700">Kai</text>
+      <text x="1182" y="110" class="tiny muted">你 · 在线</text>
+    </g>
+    <g>
+      <circle cx="1154" cy="152" r="18" fill="url(#avatar)"/>
+      <text x="1154" y="157" text-anchor="middle" class="small white" font-weight="700">K</text>
+      <circle cx="1167" cy="164" r="4.5" fill="#39E3C6" stroke="#F7F8FC" stroke-width="2"/>
+      <text x="1182" y="150" class="small ink" font-weight="700">小K</text>
+      <text x="1182" y="166" class="tiny green">在线</text>
+    </g>
+    <g>
+      <circle cx="1154" cy="208" r="18" fill="url(#avatar-m)"/>
+      <text x="1154" y="213" text-anchor="middle" class="small white" font-weight="700">M</text>
+      <circle cx="1167" cy="220" r="4.5" fill="#39E3C6" stroke="#F7F8FC" stroke-width="2"/>
+      <text x="1182" y="206" class="small ink" font-weight="700">Mia</text>
+      <text x="1182" y="222" class="tiny green">在线</text>
+    </g>
+    <g>
+      <circle cx="1154" cy="264" r="18" fill="url(#avatar-l)"/>
+      <text x="1154" y="269" text-anchor="middle" class="small white" font-weight="700">L</text>
+      <circle cx="1167" cy="276" r="4.5" fill="#39E3C6" stroke="#F7F8FC" stroke-width="2"/>
+      <text x="1182" y="262" class="small ink" font-weight="700">Leo</text>
+      <text x="1182" y="278" class="tiny green">在线</text>
+    </g>
+    <g>
+      <circle cx="1154" cy="320" r="18" fill="url(#avatar-a)"/>
+      <text x="1154" y="325" text-anchor="middle" class="small white" font-weight="700">A</text>
+      <circle cx="1167" cy="332" r="4.5" fill="#39E3C6" stroke="#F7F8FC" stroke-width="2"/>
+      <text x="1182" y="318" class="small ink" font-weight="700">Aria</text>
+      <text x="1182" y="334" class="tiny green">在线</text>
+    </g>
+    <g>
+      <circle cx="1154" cy="376" r="18" fill="#B8C0DA"/>
+      <text x="1154" y="381" text-anchor="middle" class="small white" font-weight="700">哲</text>
+      <circle cx="1167" cy="388" r="4.5" fill="#39E3C6" stroke="#F7F8FC" stroke-width="2"/>
+      <text x="1182" y="374" class="small ink" font-weight="700">阿哲</text>
+      <text x="1182" y="390" class="tiny green">在线</text>
+    </g>
+
+    <line x1="1132" y1="424" x2="1338" y2="424" stroke="#E8EAF2"/>
+    <text x="1132" y="460" class="tiny" font-weight="700" fill="#9AA1B3">离线成员 · 3</text>
+
+    <g opacity="0.55">
+      <circle cx="1154" cy="504" r="16" fill="#C9CFDF"/>
+      <text x="1154" y="509" text-anchor="middle" class="tiny white" font-weight="700">N</text>
+      <text x="1182" y="502" class="small ink">Nova</text>
+      <text x="1182" y="517" class="tiny muted">2 小时前活跃</text>
+    </g>
+    <g opacity="0.55">
+      <circle cx="1154" cy="556" r="16" fill="#C9CFDF"/>
+      <text x="1154" y="561" text-anchor="middle" class="tiny white" font-weight="700">山</text>
+      <text x="1182" y="554" class="small ink">山山</text>
+      <text x="1182" y="569" class="tiny muted">昨天活跃</text>
+    </g>
+    <g opacity="0.55">
+      <circle cx="1154" cy="608" r="16" fill="#C9CFDF"/>
+      <text x="1154" y="613" text-anchor="middle" class="tiny white" font-weight="700">北</text>
+      <text x="1182" y="606" class="small ink">小北</text>
+      <text x="1182" y="621" class="tiny muted">3 天前活跃</text>
+    </g>
+  </g>
+</svg>

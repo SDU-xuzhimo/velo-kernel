@@ -7,6 +7,8 @@ source_set("runtime") {
   sources = [
     "velo_runtime.cc",
     "velo_runtime.h",
+    "velo_runtime_config.h",
+    "velo_runtime_dependencies.h",
   ]
 
   deps = [
@@ -16,10 +18,10 @@ source_set("runtime") {
     "//velo/core/services/event",
     "//velo/core/services/identity",
     "//velo/core/services/signaling",
+    "//velo/core/services/voice",
     "//velo/features/download",
     "//velo/features/messaging",
     "//velo/features/upload",
-    "//velo/features/voice",
     "//velo/core/services/net:download_transport",
     "//velo/core/services/net:upload_transport",
     "//velo/features/room",

@@ -1,0 +1,22 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# 跨平台 Content 适配层：只依赖 Chromium public API，不包含平台入口。
+source_set("content") {
+  sources = [
+    "content_client.cc",
+    "content_client.h",
+    "web_contents_delegate.cc",
+    "web_contents_delegate.h",
+  ]
+
+  deps = [
+    "//base",
+    "//content/public/browser",
+    "//content/public/common",
+    "//ui/base",
+    "//ui/gfx",
+    "//url",
+  ]
+}

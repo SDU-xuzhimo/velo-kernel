@@ -72,6 +72,7 @@ source_set("voice") {
     "//third_party/webrtc/rtc_base:threading",
     "//velo/core/services/event",
     "//velo/core/services/signaling",
+    "//velo/core/services/voice",
     "//velo/features/room",
     "//velo/third_party/libmediasoupclient",
     "//velo/third_party/libsdptransform:sdptransform",
