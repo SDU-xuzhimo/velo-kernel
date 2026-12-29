@@ -2087,11 +2087,13 @@ select:focus {
   left: 50%;
   z-index: 10;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
+  gap: 6px;
+  min-width: 46px;
+  padding: 9px 6px 8px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 14px;
   background: var(--surface);
   box-shadow: var(--shadow-card);
   opacity: 0;
@@ -2102,8 +2104,16 @@ select:focus {
   white-space: nowrap;
 }
 
-.voice-volume-control:hover .voice-volume-popover,
-.voice-volume-control:focus-within .voice-volume-popover {
+.voice-volume-popover::after {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  height: 12px;
+  content: "";
+}
+
+.voice-volume-control:hover .voice-volume-popover {
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -2115,8 +2125,9 @@ select:focus {
 }
 
 .voice-volume-slider {
-  width: 86px;
-  height: 14px;
+  width: 24px;
+  height: 88px;
+  margin: 0;
   padding: 0;
   border: 0;
   border-radius: 0;
@@ -2125,6 +2136,8 @@ select:focus {
   box-shadow: none;
   accent-color: var(--primary);
   cursor: pointer;
+  direction: rtl;
+  writing-mode: vertical-lr;
 }
 
 .voice-volume-slider:focus {
