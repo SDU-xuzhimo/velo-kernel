@@ -27,8 +27,22 @@ export function preferredImageVariant(mime?: string, name?: string): string {
       'original' : 'thumb';
 }
 
+async function toDisplayUrl(dataUrl: string): Promise<string> {
+  if (!dataUrl.startsWith('data:')) {
+    return dataUrl;
+  }
+  try {
+    const response = await fetch(dataUrl);
+    const blob = await response.blob();
+    return URL.createObjectURL(blob);
+  } catch {
+    return dataUrl;
+  }
+}
+
 export class ImageStore {
   private readonly dataUrls = new Map<string, string>();
+  private readonly blobUrls = new Set<string>();
   private readonly downloads = new Map<string, ImageDownloadRequest>();
   private readonly pendingByKey = new Map<string, ImageDownloadRequest>();
   private readonly requested = new Set<string>();
@@ -152,24 +166,35 @@ export class ImageStore {
       }
       const request = imageRequest;
       const generation = this.generation;
-      void this.backend.readImageFileAsDataUrl(localPath).then(({dataUrl}) => {
-        if (this.generation !== generation) {
-          return;
-        }
-        if (!dataUrl) {
-          this.requested.delete(request.key);
-          return;
-        }
-        this.dataUrls.set(request.key, dataUrl);
-        this.applyToDom(request.key);
-        if (request.kind === 'sticker') {
-          this.onStickerReady();
-        }
-      }).catch(() => {
-        if (this.generation === generation) {
-          this.requested.delete(request.key);
-        }
-      });
+      void this.backend.readImageFileAsDataUrl(localPath)
+          .then(async ({dataUrl}) => {
+            if (this.generation !== generation) {
+              return;
+            }
+            if (!dataUrl) {
+              this.requested.delete(request.key);
+              return;
+            }
+            const displayUrl = await toDisplayUrl(dataUrl);
+            if (this.generation !== generation) {
+              if (displayUrl.startsWith('blob:')) {
+                URL.revokeObjectURL(displayUrl);
+              }
+              return;
+            }
+            if (displayUrl.startsWith('blob:')) {
+              this.blobUrls.add(displayUrl);
+            }
+            this.dataUrls.set(request.key, displayUrl);
+            this.applyToDom(request.key);
+            if (request.kind === 'sticker') {
+              this.onStickerReady();
+            }
+          }).catch(() => {
+            if (this.generation === generation) {
+              this.requested.delete(request.key);
+            }
+          });
     } else if (type === 'download.failed' || type === 'download.canceled') {
       this.requested.delete(imageRequest.key);
     }
@@ -178,6 +203,10 @@ export class ImageStore {
 
   clear(): void {
     this.generation++;
+    for (const url of this.blobUrls) {
+      URL.revokeObjectURL(url);
+    }
+    this.blobUrls.clear();
     this.dataUrls.clear();
     this.downloads.clear();
     this.pendingByKey.clear();

@@ -168,6 +168,8 @@ let olderLoadTimer: number | undefined;
 let viewingVoice = false;
 let activeVoiceChannelId = '';
 let voiceState: VoiceStateInfo = {state: 'idle', participants: []};
+let messageRenderScheduled = false;
+let preserveMessageScrollOnRender = false;
 
 const messagesByChannel = new Map<string, Map<string, MessageInfo>>();
 const uploadTasks = new Map<string, TransferTask>();
@@ -933,6 +935,21 @@ function displayMessageBody(element: HTMLElement, body: string): void {
   });
 }
 
+function scheduleMessagesRender(preserveScroll = false): void {
+  preserveMessageScrollOnRender =
+      preserveMessageScrollOnRender || preserveScroll;
+  if (messageRenderScheduled) {
+    return;
+  }
+  messageRenderScheduled = true;
+  requestAnimationFrame(() => {
+    messageRenderScheduled = false;
+    const preserve = preserveMessageScrollOnRender;
+    preserveMessageScrollOnRender = false;
+    renderMessages(preserve);
+  });
+}
+
 function renderMessages(preserveScroll = false): void {
   const previousScrollHeight = messagesElement.scrollHeight;
   const previousScrollTop = messagesElement.scrollTop;
@@ -1108,7 +1125,7 @@ function openChannelView(channel: ChannelInfo): void {
   composer.hidden = channel.kind !== 'text';
   updateChatHeader(channel);
   renderChannelList();
-  renderMessages();
+  scheduleMessagesRender();
   renderMembers();
 }
 
@@ -1123,7 +1140,7 @@ function closeChannelView(channelId: string): void {
   setChatStatus('');
   renderChannelList();
   ensureDefaultTextChannelOpen();
-  renderMessages();
+  scheduleMessagesRender();
   renderMembers();
 }
 
@@ -1835,7 +1852,7 @@ function handleEvent(type: string, payload: string): void {
       }
       channelMessages.set(message.id, message);
       if (message.channel_id === activeChannelId) {
-        renderMessages();
+        scheduleMessagesRender();
         renderMembers();
       }
       break;
@@ -1845,7 +1862,7 @@ function handleEvent(type: string, payload: string): void {
       if (data.channel_id && data.message_id) {
         messagesByChannel.get(data.channel_id)?.delete(data.message_id);
         if (data.channel_id === activeChannelId) {
-          renderMessages();
+          scheduleMessagesRender();
           renderMembers();
         }
       }
@@ -1881,7 +1898,7 @@ function handleEvent(type: string, payload: string): void {
           renderUser();
           renderProfile();
         }
-        renderMessages();
+        scheduleMessagesRender();
         renderMembers();
       }
       break;
@@ -1918,7 +1935,7 @@ function handleEvent(type: string, payload: string): void {
         }
       }
       setChatStatus('');
-      renderMessages(preserveScroll);
+      scheduleMessagesRender(preserveScroll);
       break;
     }
     case 'chat.error': {
