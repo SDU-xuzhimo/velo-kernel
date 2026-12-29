@@ -93,7 +93,6 @@ const voiceChannelList = byId<HTMLUListElement>('voice-channel-list');
 const channelTitle = byId<HTMLElement>('channel-title');
 const channelSubtitle = byId<HTMLElement>('channel-subtitle');
 const chatStatus = byId<HTMLElement>('chat-status');
-const loadOlderButton = byId<HTMLButtonElement>('load-older');
 const messagesElement = byId<HTMLElement>('messages');
 const composer = byId<HTMLFormElement>('composer');
 const messageInput = byId<HTMLInputElement>('message-input');
@@ -147,6 +146,8 @@ let presenceReceived = false;
 let connectionReady = false;
 let signalingState = 'disconnected';
 let hasOlderMessages = false;
+let loadingOlderMessages = false;
+let olderLoadTimer: number | undefined;
 
 const messagesByChannel = new Map<string, Map<string, MessageInfo>>();
 const uploadTasks = new Map<string, TransferTask>();
@@ -622,7 +623,9 @@ function displayMessageBody(element: HTMLElement, body: string): void {
   });
 }
 
-function renderMessages(): void {
+function renderMessages(preserveScroll = false): void {
+  const previousScrollHeight = messagesElement.scrollHeight;
+  const previousScrollTop = messagesElement.scrollTop;
   messagesElement.replaceChildren();
   if (!activeChannelId || !currentTextChannel()) {
     const empty = document.createElement('div');
@@ -771,14 +774,20 @@ function renderMessages(): void {
     row.append(stack);
     messagesElement.append(row);
   }
-  messagesElement.scrollTop = messagesElement.scrollHeight;
+  if (preserveScroll) {
+    messagesElement.scrollTop =
+        messagesElement.scrollHeight - previousScrollHeight +
+        previousScrollTop;
+  } else {
+    messagesElement.scrollTop = messagesElement.scrollHeight;
+  }
 }
 
 function openChannelView(channel: ChannelInfo): void {
   activeChannelId = channel.id;
   pendingOpenChannelId = '';
   hasOlderMessages = false;
-  loadOlderButton.hidden = true;
+  loadingOlderMessages = false;
   const existingIndex = channels.findIndex((item) => item.id === channel.id);
   if (existingIndex >= 0) {
     channels[existingIndex] = {...channels[existingIndex], ...channel};
@@ -800,7 +809,7 @@ function closeChannelView(channelId: string): void {
   activeChannelId = '';
   pendingOpenChannelId = '';
   hasOlderMessages = false;
-  loadOlderButton.hidden = true;
+  loadingOlderMessages = false;
   setChatStatus('');
   renderChannelList();
   ensureDefaultTextChannelOpen();
@@ -1114,7 +1123,7 @@ function handleAuthState(state: string): void {
     connectionReady = false;
     signalingState = 'disconnected';
     hasOlderMessages = false;
-    loadOlderButton.hidden = true;
+    loadingOlderMessages = false;
     messagesByChannel.clear();
     sessions = [];
     sessionsLoaded = false;
@@ -1577,12 +1586,20 @@ function handleEvent(type: string, payload: string): void {
     }
     case 'chat.history.loaded': {
       const data = parseJson<HistoryLoadedPayload>(payload, {});
+      let preserveScroll = false;
       if (!data.channel_id || data.channel_id === activeChannelId) {
         hasOlderMessages = Boolean(data.has_older);
-        loadOlderButton.hidden = !hasOlderMessages;
+        if (loadingOlderMessages) {
+          preserveScroll = true;
+          loadingOlderMessages = false;
+          if (olderLoadTimer !== undefined) {
+            window.clearTimeout(olderLoadTimer);
+            olderLoadTimer = undefined;
+          }
+        }
       }
       setChatStatus('');
-      renderMessages();
+      renderMessages(preserveScroll);
       break;
     }
     case 'chat.error': {
@@ -1789,10 +1806,25 @@ function setupEvents(): void {
     void pickAndUploadAttachment();
   });
 
-  loadOlderButton.addEventListener('click', () => {
-    if (activeChannelId) {
-      handler.loadOlderMessages(activeChannelId);
+  messagesElement.addEventListener('scroll', () => {
+    if (!activeChannelId || !hasOlderMessages || loadingOlderMessages ||
+        messagesElement.scrollTop > 24) {
+      return;
     }
+    loadingOlderMessages = true;
+    setChatStatus('正在加载更早消息…');
+    handler.loadOlderMessages(activeChannelId);
+    if (olderLoadTimer !== undefined) {
+      window.clearTimeout(olderLoadTimer);
+    }
+    olderLoadTimer = window.setTimeout(() => {
+      if (!loadingOlderMessages) {
+        return;
+      }
+      loadingOlderMessages = false;
+      olderLoadTimer = undefined;
+      setChatStatus('');
+    }, 8000);
   });
 
   byId<HTMLButtonElement>('clear-cache').addEventListener('click', () => {
