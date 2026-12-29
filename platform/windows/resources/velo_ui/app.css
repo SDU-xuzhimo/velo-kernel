@@ -206,9 +206,38 @@ select:focus {
   position: absolute;
   top: 50%;
   right: 8px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   transform: translateY(-50%);
   border: 0;
+  background: transparent;
   color: var(--muted-2);
+}
+
+.password-toggle:hover {
+  color: var(--primary);
+}
+
+.password-toggle .eye-icon {
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.password-toggle.visible {
+  color: var(--primary);
+}
+
+.password-toggle.visible::after {
+  position: absolute;
+  width: 21px;
+  height: 1.5px;
+  background: currentColor;
+  content: "";
+  transform: rotate(-42deg);
 }
 
 .error {
@@ -406,9 +435,10 @@ select:focus {
   color: #fff;
 }
 
-.rail-icon {
-  font-size: 19px;
-  line-height: 1;
+.rail-icon-svg {
+  display: block;
+  width: 20px;
+  height: 20px;
 }
 
 .rail-label {
@@ -508,10 +538,12 @@ select:focus {
 .search-icon {
   position: absolute;
   top: 50%;
-  left: 11px;
+  left: 10px;
+  width: 14px;
+  height: 14px;
   transform: translateY(-50%);
   color: var(--muted-2);
-  font-size: 15px;
+  pointer-events: none;
 }
 
 .search-box input {
@@ -737,8 +769,10 @@ select:focus {
 }
 
 .user-card-gear {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
   color: var(--muted-2);
-  font-size: 14px;
 }
 
 /* chat */
@@ -1004,6 +1038,9 @@ select:focus {
 }
 
 .tool-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   border: 0;
   padding: 2px 0;
   background: transparent;
@@ -1013,6 +1050,12 @@ select:focus {
 
 .tool-button:hover {
   color: var(--primary);
+}
+
+.tool-icon {
+  display: block;
+  width: 16px;
+  height: 16px;
 }
 
 .composer-hint {
@@ -1383,12 +1426,15 @@ select:focus {
 .device-icon {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 27px;
+  border: 1.5px solid var(--primary);
+  border-radius: 6px;
   background: var(--primary-soft);
   color: var(--primary);
-  font-size: 14px;
+  font-size: 9px;
+  font-weight: 700;
 }
 
 .device-info {

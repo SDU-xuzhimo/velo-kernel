@@ -96,6 +96,7 @@ interface AuthStatePayload {
 interface ErrorPayload {
   code?: string;
   message?: string;
+  request_type?: string;
 }
 
 interface ChannelsPayload {
@@ -295,6 +296,8 @@ const createChannelForm = byId<HTMLFormElement>('create-channel-modal-form');
 const createChannelName = byId<HTMLInputElement>('create-channel-name');
 const createChannelKind = byId<HTMLSelectElement>('create-channel-kind');
 const createChannelError = byId<HTMLElement>('create-channel-error');
+const createChannelSubmit =
+    byId<HTMLButtonElement>('create-channel-submit');
 
 let device: DeviceInfo = {id: '', name: '', platform: 'windows'};
 let currentUser: UserInfo|null = null;
@@ -308,6 +311,7 @@ let currentTab: TabName = 'channels';
 let sessions: SessionInfo[] = [];
 let sessionsLoaded = false;
 let sessionsLoading = false;
+let creatingChannel = false;
 
 const messagesByChannel = new Map<string, Map<string, MessageInfo>>();
 const uploadTasks = new Map<string, TransferTask>();
@@ -428,6 +432,13 @@ function formatErrorMessage(data: ErrorPayload, fallback: string): string {
     invalid_request: '请求内容无效',
     rate_limited: '操作过于频繁，请稍后再试',
     network_error: '网络连接失败，请稍后重试',
+    channel_exists: '同名频道已存在',
+    invalid_channel_name: '频道名称无效',
+    invalid_channel_kind: '频道类型无效',
+    invalid_room: '尚未加入房间',
+    invalid_channel: '频道不存在或已被删除',
+    channel_full: '频道人数已满',
+    forbidden: '没有操作权限',
   };
   if (messages[code]) {
     return messages[code];
@@ -1126,7 +1137,7 @@ function renderDevices(): void {
     row.className = 'device-row';
     const icon = document.createElement('div');
     icon.className = 'device-icon';
-    icon.textContent = session.platform.toLowerCase().includes('win') ? '⊞' : '▣';
+    icon.textContent = session.platform.toLowerCase().includes('win') ? 'PC' : 'APP';
     const info = document.createElement('div');
     info.className = 'device-info';
     const name = document.createElement('div');
@@ -1227,9 +1238,18 @@ function openChangePasswordModal(): void {
 function openCreateChannelModal(kind: 'text'|'voice'): void {
   createChannelName.value = '';
   createChannelKind.value = kind;
+  creatingChannel = false;
+  createChannelSubmit.disabled = false;
+  createChannelSubmit.textContent = '创建';
   setModalError(createChannelError, '');
   openModal(createChannelModal);
   createChannelName.focus();
+}
+
+function finishCreateChannelRequest(): void {
+  creatingChannel = false;
+  createChannelSubmit.disabled = false;
+  createChannelSubmit.textContent = '创建';
 }
 
 function handleAuthState(state: string): void {
@@ -1592,7 +1612,9 @@ function handleEvent(type: string, payload: string): void {
         if (currentTab === 'profile') {
           renderProfile();
         }
+        setChatStatus(`已创建频道：${data.channel.name || data.channel.id}`);
       }
+      finishCreateChannelRequest();
       closeModal(createChannelModal);
       break;
     }
@@ -1676,8 +1698,15 @@ function handleEvent(type: string, payload: string): void {
     }
     case 'chat.error': {
       const data = parseJson<ErrorPayload>(payload, {});
-      setChatStatus([data.code, data.message].filter(Boolean).join(': ') ||
-          '聊天发生错误');
+      const message = formatErrorMessage(data, '聊天发生错误');
+      if (data.request_type === 'channel.create' &&
+          !createChannelModal.hidden) {
+        finishCreateChannelRequest();
+        setModalError(createChannelError, message);
+      } else {
+        setChatStatus([data.code, data.message].filter(Boolean).join(': ') ||
+            '聊天发生错误');
+      }
       break;
     }
     case 'signaling.state': {
@@ -1795,7 +1824,11 @@ function setupEvents(): void {
   byId<HTMLButtonElement>('toggle-password').addEventListener('click', () => {
     const showing = passwordInput.type === 'text';
     passwordInput.type = showing ? 'password' : 'text';
-    byId<HTMLButtonElement>('toggle-password').textContent = showing ? '◉' : '◎';
+    const toggle = byId<HTMLButtonElement>('toggle-password');
+    toggle.classList.toggle('visible', !showing);
+    const label = showing ? '显示密码' : '隐藏密码';
+    toggle.title = label;
+    toggle.setAttribute('aria-label', label);
   });
 
   byId<HTMLFormElement>('password-form').addEventListener('submit', (event) => {
@@ -1939,14 +1972,19 @@ function setupEvents(): void {
 
   createChannelForm.addEventListener('submit', (event) => {
     event.preventDefault();
+    if (creatingChannel) {
+      return;
+    }
     const name = createChannelName.value.trim();
     if (!name) {
       setModalError(createChannelError, '请输入频道名称');
       return;
     }
     setModalError(createChannelError, '');
+    creatingChannel = true;
+    createChannelSubmit.disabled = true;
+    createChannelSubmit.textContent = '创建中…';
     handler.createChannel(name, createChannelKind.value);
-    closeModal(createChannelModal);
   });
 
   document.querySelectorAll<HTMLElement>('[data-close-modal]').forEach((button) => {

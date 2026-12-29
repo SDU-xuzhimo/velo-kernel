@@ -50,7 +50,12 @@
           <label class="field-label" for="password">密码</label>
           <div class="password-field">
             <input id="password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" required>
-            <button id="toggle-password" type="button" class="icon-button password-toggle" title="显示密码" aria-label="显示密码">◉</button>
+            <button id="toggle-password" type="button" class="icon-button password-toggle" title="显示密码" aria-label="显示密码">
+              <svg class="eye-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                <circle cx="12" cy="12" r="2.8" fill="none" stroke="currentColor" stroke-width="1.8"/>
+              </svg>
+            </button>
           </div>
 
           <p id="auth-error" class="error" hidden></p>
@@ -117,11 +122,17 @@
           </svg>
         </div>
         <button id="nav-channels" type="button" class="rail-button active" title="频道">
-          <span class="rail-icon">☰</span>
+          <svg class="rail-icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 6h16M4 12h16M4 18h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <circle cx="18" cy="18" r="2" fill="currentColor"/>
+          </svg>
           <span class="rail-label">频道</span>
         </button>
         <button id="nav-profile" type="button" class="rail-button" title="我的">
-          <span class="rail-icon">◯</span>
+          <svg class="rail-icon-svg" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+            <path d="M5.5 20c.8-4.2 3.1-6.3 6.5-6.3s5.7 2.1 6.5 6.3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+          </svg>
           <span class="rail-label">我的</span>
         </button>
         <div class="rail-spacer"></div>
@@ -141,7 +152,10 @@
           </header>
 
           <div class="search-box">
-            <span class="search-icon">⌕</span>
+            <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/>
+              <path d="M15 15l5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            </svg>
             <input id="channel-search" type="search" placeholder="搜索频道或消息" autocomplete="off">
           </div>
 
@@ -158,7 +172,11 @@
               <div id="user-name" class="user-card-name">Velo user</div>
               <div id="user-handle" class="user-card-status">在线</div>
             </div>
-            <span class="user-card-gear">⚙</span>
+            <svg class="user-card-gear" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="5" cy="12" r="1.7" fill="currentColor"/>
+              <circle cx="12" cy="12" r="1.7" fill="currentColor"/>
+              <circle cx="19" cy="12" r="1.7" fill="currentColor"/>
+            </svg>
           </button>
         </aside>
 
@@ -182,7 +200,12 @@
           <form id="composer" class="composer" hidden>
             <input id="message-input" type="text" placeholder="在 闲聊茶馆 说点什么..." autocomplete="off">
             <div class="composer-toolbar">
-              <button id="attach-button" type="button" class="tool-button" title="添加附件">📎 文件</button>
+              <button id="attach-button" type="button" class="tool-button" title="添加附件">
+                <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M8.5 12.5l6.4-6.4a3.2 3.2 0 0 1 4.5 4.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.1-8.1" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>文件</span>
+              </button>
               <span class="composer-hint">Enter 发送</span>
               <button type="submit" class="primary-button send-button">发送</button>
             </div>
@@ -344,7 +367,7 @@
         <p id="create-channel-error" class="error" hidden></p>
         <div class="modal-actions">
           <button type="button" class="secondary-button" data-close-modal="create-channel-modal">取消</button>
-          <button type="submit" class="primary-button">创建</button>
+          <button id="create-channel-submit" type="submit" class="primary-button">创建</button>
         </div>
       </form>
     </div>

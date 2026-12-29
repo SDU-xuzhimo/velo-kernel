@@ -15,6 +15,7 @@
 #include "velo/platform/windows/embedder/velo_windows_main_delegate.h"
 
 int APIENTRY wWinMain(HINSTANCE instance, HINSTANCE, wchar_t*, int) {
+  base::win::EnableHighDPISupport();
   base::win::PinUser32();
   base::win::AllowDarkModeForApp(true);
 
