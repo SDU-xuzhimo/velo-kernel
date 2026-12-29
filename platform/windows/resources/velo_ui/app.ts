@@ -256,6 +256,11 @@ function setChatStatus(message: string): void {
   chatStatus.textContent = message;
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  return target instanceof Element &&
+      Boolean(target.closest('input, textarea, [contenteditable="true"]'));
+}
+
 function setProfileStorageStatus(message: string): void {
   profileStorageStatus.textContent = message;
 }
@@ -1950,6 +1955,22 @@ function setupEvents(): void {
     if (event.key === 'Escape') {
       closeAllModals();
       emojiPicker.setVisible(false);
+    }
+  });
+
+  document.addEventListener('selectstart', (event) => {
+    if (!isEditableTarget(event.target)) {
+      event.preventDefault();
+    }
+  });
+  document.addEventListener('dragstart', (event) => {
+    if (!isEditableTarget(event.target)) {
+      event.preventDefault();
+    }
+  });
+  document.addEventListener('contextmenu', (event) => {
+    if (!isEditableTarget(event.target)) {
+      event.preventDefault();
     }
   });
 }

@@ -49,6 +49,15 @@ body {
   color: var(--ink);
   font: 14px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
   overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable="true"] {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 body[data-view="restoring"],
