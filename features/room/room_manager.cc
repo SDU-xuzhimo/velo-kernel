@@ -65,7 +65,25 @@ void RoomManager::RequestChannels() {
 }
 
 void RoomManager::CreateChannel(const std::string& name, ChannelKind kind) {
-  if (!joined_ || name.empty() || !signaling_) {
+  if (!signaling_ || name.empty()) {
+    return;
+  }
+  if (signaling_->state() != SignalingClient::State::kReady) {
+    base::Value::Dict payload;
+    payload.Set("code", "network_error");
+    payload.Set("message", "Not connected to server");
+    payload.Set("request_type", "channel.create");
+    payload.Set("channel_id", "");
+    dispatcher_->Dispatch("chat.error", WriteJson(payload));
+    return;
+  }
+  if (!joined_) {
+    base::Value::Dict payload;
+    payload.Set("code", "invalid_room");
+    payload.Set("message", "Room not joined");
+    payload.Set("request_type", "channel.create");
+    payload.Set("channel_id", "");
+    dispatcher_->Dispatch("chat.error", WriteJson(payload));
     return;
   }
   base::Value::Dict data;

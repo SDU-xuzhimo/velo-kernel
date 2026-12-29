@@ -145,6 +145,8 @@ let sessionsLoading = false;
 let creatingChannel = false;
 let onlineUsers: OnlineUserInfo[] = [];
 let presenceReceived = false;
+let connectionReady = false;
+let signalingState = 'disconnected';
 
 const messagesByChannel = new Map<string, Map<string, MessageInfo>>();
 const uploadTasks = new Map<string, TransferTask>();
@@ -267,8 +269,10 @@ function setConnectionStatus(state: string): void {
     disconnected: '离线',
     offline: '离线',
   };
+  signalingState = state;
   connectionStatus.textContent = labels[state] || state;
   const online = state === 'ready' || state === 'connected';
+  connectionReady = online;
   connectionStatus.classList.toggle('online', online);
   connectionStatus.title = `连接状态：${state}`;
 }
@@ -1109,6 +1113,8 @@ function handleAuthState(state: string): void {
     pendingOpenChannelId = '';
     onlineUsers = [];
     presenceReceived = false;
+    connectionReady = false;
+    signalingState = 'disconnected';
     messagesByChannel.clear();
     sessions = [];
     sessionsLoaded = false;
@@ -1591,6 +1597,13 @@ function handleEvent(type: string, payload: string): void {
       const data = parseJson<SignalingStatePayload>(payload, {});
       if (data.state) {
         setConnectionStatus(data.state);
+        if (creatingChannel && !connectionReady) {
+          finishCreateChannelRequest();
+          if (!createChannelModal.hidden) {
+            setModalError(createChannelError,
+                '连接已断开，创建未完成，请重试');
+          }
+        }
       }
       break;
     }
@@ -1870,6 +1883,13 @@ function setupEvents(): void {
     const name = createChannelName.value.trim();
     if (!name) {
       setModalError(createChannelError, '请输入频道名称');
+      return;
+    }
+    if (!connectionReady) {
+      setModalError(createChannelError,
+          signalingState === 'connecting' || signalingState === 'authenticating' ?
+              '正在连接服务器，请稍后重试' :
+              '当前未连接服务器，请确认服务已启动后重试');
       return;
     }
     setModalError(createChannelError, '');
