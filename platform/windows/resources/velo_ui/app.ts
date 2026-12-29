@@ -457,6 +457,8 @@ function renderVoicePanel(): void {
   const state = voiceState.state || 'idle';
   const activeSession = isVoiceSessionActive();
   const inThisChannel = isVoiceSessionInChannel(channel.id);
+  const errorForThisChannel = state === 'error' &&
+      (!voiceState.channel_id || voiceState.channel_id === channel.id);
   const participants = inThisChannel ?
       (voiceState.participants || []) :
       voiceParticipantsForChannel(channel);
@@ -470,15 +472,16 @@ function renderVoicePanel(): void {
       (activeSession && otherChannel ?
            `当前正在 ${otherChannel.name || otherChannel.id} 语音` :
            `${count} 人在麦`);
-  const pillState = inThisChannel ?
-      state :
-      (activeSession ? 'joining' : 'idle');
+  const pillState = errorForThisChannel ?
+      'error' :
+      (inThisChannel ? state : (activeSession ? 'joining' : 'idle'));
   voiceStatePill.className = `voice-state-pill ${pillState}`;
-  voiceStatePill.textContent = inThisChannel ?
-      voiceStateLabel(state) :
-      (activeSession ? '其他频道中' : '空闲');
+  voiceStatePill.textContent = errorForThisChannel ?
+      voiceStateLabel('error') :
+      (inThisChannel ? voiceStateLabel(state) :
+       (activeSession ? '其他频道中' : '空闲'));
 
-  if (inThisChannel && state === 'error') {
+  if (errorForThisChannel) {
     voiceError.textContent = voiceErrorMessage(voiceState);
     voiceError.hidden = false;
   } else {
@@ -488,7 +491,7 @@ function renderVoicePanel(): void {
       (state !== 'reconnecting_signaling' &&
        state !== 'reconnecting_media');
 
-  if (inThisChannel && state === 'error') {
+  if (errorForThisChannel) {
     voiceStageCount.textContent = '连接失败';
   } else if (inThisChannel &&
              (state === 'reconnecting_signaling' ||

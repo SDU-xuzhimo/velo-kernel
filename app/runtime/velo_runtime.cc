@@ -191,6 +191,9 @@ void VeloRuntime::OnAuthStateChanged(AuthState state) {
       if (download_manager_) {
         download_manager_->SetAccount("");
       }
+      if (voice_controller_) {
+        voice_controller_->Leave();
+      }
       if (room_manager_) {
         room_manager_->Leave();
       }
@@ -221,6 +224,9 @@ void VeloRuntime::OnAuthStateChanged(AuthState state) {
       }
       if (download_manager_) {
         download_manager_->SetAccount("");
+      }
+      if (voice_controller_) {
+        voice_controller_->Leave();
       }
       if (room_manager_) {
         room_manager_->Leave();
