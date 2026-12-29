@@ -3,6 +3,7 @@
 # found in the LICENSE file.
 
 import("//build/config/win/console_app.gni")
+import("//velo/velo.gni")
 import("//tools/grit/grit_rule.gni")
 import("//tools/grit/repack.gni")
 
@@ -107,6 +108,8 @@ executable("velo_win") {
     "webui/velo_ui_controller.h",
   ]
 
+  defines = []
+
   deps = [
     "//base",
     "//build/win:default_exe_manifest",
@@ -145,6 +148,14 @@ executable("velo_win") {
     "//velo/platform/windows/resources/velo_ui:resources",
   ]
 
+  if (velo_enable_voice) {
+    defines += [ "VELO_ENABLE_VOICE" ]
+    deps += [
+      "//velo/features/voice",
+      "//velo/platform/windows/voice",
+    ]
+  }
+
   data_deps = [
     ":velo_locales",
     ":velo_resources_pak",
@@ -153,7 +164,7 @@ executable("velo_win") {
 
   if (is_win) {
     if (win_console_app) {
-      defines = [ "WIN_CONSOLE_APP" ]
+      defines += [ "WIN_CONSOLE_APP" ]
     } else {
       configs -= [ "//build/config/win:console" ]
       configs += [ "//build/config/win:windowed" ]

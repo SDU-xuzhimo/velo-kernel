@@ -231,6 +231,56 @@ class VeloUiPageHandler : public velo::mojom::VeloUi {
     }
   }
 
+  void JoinVoice(const std::string& channel_id) override {
+    if (auto* r = runtime()) {
+      r->JoinVoice(channel_id);
+    }
+  }
+
+  void LeaveVoice() override {
+    if (auto* r = runtime()) {
+      r->LeaveVoice();
+    }
+  }
+
+  void SetVoiceMuted(bool muted) override {
+    if (auto* r = runtime()) {
+      r->SetVoiceMuted(muted);
+    }
+  }
+
+  void SetVoiceDeafened(bool deafened) override {
+    if (auto* r = runtime()) {
+      r->SetVoiceDeafened(deafened);
+    }
+  }
+
+  void SetVoiceAudioInterrupted(bool interrupted) override {
+    if (auto* r = runtime()) {
+      r->SetVoiceAudioInterrupted(interrupted);
+    }
+  }
+
+  void SetVoiceParticipantVolume(const std::string& user_id,
+                                 double volume) override {
+    if (auto* r = runtime()) {
+      r->SetParticipantVolume(user_id, volume);
+    }
+  }
+
+  void ServerMuteVoice(const std::string& target_user_id,
+                       bool muted) override {
+    if (auto* r = runtime()) {
+      r->ServerMuteVoice(target_user_id, muted);
+    }
+  }
+
+  void GetVoiceStateJson(GetVoiceStateJsonCallback callback) override {
+    auto* r = runtime();
+    std::move(callback).Run(
+        r ? r->GetVoiceStateJson() : std::string("{\"state\":\"idle\"}"));
+  }
+
   void PickUploadFile(PickUploadFileCallback callback) override {
     if (!host_) {
       std::move(callback).Run(std::string("{}"));

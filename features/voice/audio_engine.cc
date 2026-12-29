@@ -56,6 +56,12 @@ bool AudioEngine::Initialize() {
   }
 
   environment_ = webrtc::CreateEnvironment();
+  if (!audio_device_factory_->InitializePlatform()) {
+    LOG(ERROR) << "voice: failed to initialize platform audio";
+    Shutdown();
+    return false;
+  }
+  platform_audio_initialized_ = true;
   adm_ = audio_device_factory_->Create(*environment_);
   if (!adm_) {
     LOG(ERROR) << "voice: failed to create platform audio device module";
@@ -101,6 +107,10 @@ void AudioEngine::Shutdown() {
   factory_ = nullptr;
   adm_ = nullptr;
   environment_.reset();
+  if (platform_audio_initialized_) {
+    audio_device_factory_->ShutdownPlatform();
+    platform_audio_initialized_ = false;
+  }
 
   if (signaling_thread_) {
     signaling_thread_->Stop();

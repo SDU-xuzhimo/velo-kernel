@@ -52,6 +52,16 @@ interface VeloUi {
                       bool sticker);
   DeleteMessage(string message_id);
 
+  // Voice room.
+  JoinVoice(string channel_id);
+  LeaveVoice();
+  SetVoiceMuted(bool muted);
+  SetVoiceDeafened(bool deafened);
+  SetVoiceAudioInterrupted(bool interrupted);
+  SetVoiceParticipantVolume(string user_id, double volume);
+  ServerMuteVoice(string target_user_id, bool muted);
+  GetVoiceStateJson() => (string json);
+
   // Upload / download.
   PickUploadFile() => (string json);
   StartUpload(string file_path, string display_name, string mime) => (int64 id);

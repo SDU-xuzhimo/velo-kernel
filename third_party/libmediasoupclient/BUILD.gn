@@ -32,7 +32,6 @@ source_set("libmediasoupclient") {
 
   defines = [
     "LOGGING_INSIDE_WEBRTC",
-    "WEBRTC_POSIX",
   ]
 
   cflags_cc = [
@@ -49,10 +48,16 @@ source_set("libmediasoupclient") {
 
   deps = [
     "../libsdptransform:sdptransform",
-    "//third_party/webrtc/api:peer_connection_interface",
-    "//third_party/webrtc/api/environment:environment_factory",
-    "//third_party/webrtc/media:rtc_sdp_video_format_utils",
-    "//third_party/webrtc/pc:pc",
-    "//third_party/webrtc/rtc_base:ssl_adapter",
+    "//third_party/webrtc_overrides:webrtc_component",
   ]
+  if (!is_component_build) {
+    deps -= [ "//third_party/webrtc_overrides:webrtc_component" ]
+    deps += [
+      "//third_party/webrtc/api:peer_connection_interface",
+      "//third_party/webrtc/api/environment:environment_factory",
+      "//third_party/webrtc/media:rtc_sdp_video_format_utils",
+      "//third_party/webrtc/pc:pc",
+      "//third_party/webrtc/rtc_base:ssl_adapter",
+    ]
+  }
 }

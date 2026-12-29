@@ -48,6 +48,7 @@ class AudioEngine : public base::RefCountedThreadSafe<AudioEngine> {
 
   raw_ptr<AudioDeviceFactory> audio_device_factory_;
   bool initialized_ = false;
+  bool platform_audio_initialized_ = false;
   std::unique_ptr<webrtc::Thread> network_thread_;
   std::unique_ptr<webrtc::Thread> worker_thread_;
   std::unique_ptr<webrtc::Thread> signaling_thread_;

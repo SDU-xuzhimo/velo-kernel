@@ -35,7 +35,10 @@ export interface ChannelInfo {
   };
   voice?: {
     count?: number;
-    participants?: Array<{display_name?: string}>;
+    joined?: boolean;
+    joined_on_this_device?: boolean;
+    device_name?: string | null;
+    participants?: VoiceParticipantInfo[];
   };
 }
 
@@ -48,6 +51,30 @@ export interface AttachmentInfo {
   sha256?: string;
   download_url?: string;
   sticker?: boolean;
+}
+
+export interface VoiceParticipantInfo {
+  voice_session_id?: string;
+  user_id: string;
+  display_name?: string;
+  avatar_file_id?: string;
+  self_muted?: boolean;
+  server_muted?: boolean;
+  deafened?: boolean;
+  speaking?: boolean;
+  connection_state?: string;
+  joined_at_ms?: number;
+}
+
+export interface VoiceStateInfo {
+  state?: string;
+  channel_id?: string;
+  voice_session_id?: string;
+  self_user_id?: string;
+  self_can_manage?: boolean;
+  error_code?: string;
+  error_message?: string;
+  participants?: VoiceParticipantInfo[];
 }
 
 export interface MessageInfo {
@@ -128,6 +155,7 @@ export interface BootstrapInfo {
   room?: RoomInfo;
   channels?: ChannelInfo[];
   online_users?: OnlineUserInfo[];
+  voice_state?: VoiceStateInfo;
 }
 
 export interface AuthStatePayload {

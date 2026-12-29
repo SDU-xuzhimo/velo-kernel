@@ -1,0 +1,16 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+source_set("voice") {
+  sources = [
+    "velo_windows_audio_device_factory.cc",
+    "velo_windows_audio_device_factory.h",
+  ]
+
+  deps = [
+    "//base",
+    "//third_party/webrtc_overrides:webrtc_component",
+    "//velo/features/voice",
+  ]
+}

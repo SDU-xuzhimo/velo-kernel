@@ -167,7 +167,7 @@
           </div>
         </aside>
 
-        <section class="chat-panel">
+        <section id="chat-panel" class="chat-panel">
           <header class="chat-header">
             <div class="chat-header-main">
               <div class="chat-title-line">
@@ -214,6 +214,39 @@
               <button type="submit" class="primary-button send-button">发送</button>
             </div>
           </form>
+        </section>
+
+        <section id="voice-panel" class="voice-panel" hidden>
+          <header class="voice-header">
+            <div class="voice-header-main">
+              <div class="chat-title-line">
+                <span class="voice-kind-badge">◉</span>
+                <h1 id="voice-title" class="chat-title">语音频道</h1>
+                <span id="voice-state-pill" class="voice-state-pill idle">空闲</span>
+              </div>
+              <div id="voice-subtitle" class="chat-subtitle">0 人在麦</div>
+            </div>
+            <div class="voice-header-actions">
+              <button id="voice-leave-button" type="button" class="header-button" hidden>离开语音</button>
+            </div>
+          </header>
+          <div id="voice-error" class="voice-banner error" hidden></div>
+          <div id="voice-reconnect" class="voice-banner reconnect" hidden>语音连接中断，正在重连…</div>
+          <div class="voice-stage-wrap">
+            <div class="voice-stage-head">
+              <span>语音成员</span>
+              <span id="voice-stage-count" class="voice-stage-count">0 人</span>
+            </div>
+            <div id="voice-stage" class="voice-stage"></div>
+          </div>
+          <footer class="voice-controls">
+            <button id="voice-join-button" type="button" class="primary-button voice-join-button">加入语音</button>
+            <div id="voice-live-controls" class="voice-live-controls" hidden>
+              <button id="voice-mute-button" type="button" class="voice-control-button">静音</button>
+              <button id="voice-deafen-button" type="button" class="voice-control-button">耳麦静音</button>
+            </div>
+            <div id="voice-hint" class="voice-hint"></div>
+          </footer>
         </section>
 
         <aside class="member-sidebar">
