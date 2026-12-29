@@ -4,11 +4,13 @@
 
 #include "velo/features/voice/audio_engine.h"
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 
-#include "api/audio_options.h"
+#include "api/audio/audio_processing.h"
 #include "api/audio/builtin_audio_processing_builder.h"
+#include "api/audio_options.h"
 #include "api/audio_codecs/builtin_audio_decoder_factory.h"
 #include "api/audio_codecs/builtin_audio_encoder_factory.h"
 #include "api/create_modular_peer_connection_factory.h"
@@ -17,9 +19,48 @@
 #include "api/rtc_event_log/rtc_event_log_factory.h"
 #include "base/logging.h"
 #include "mediasoupclient.hpp"
+#include "modules/audio_processing/audio_buffer.h"
 #include "velo/features/voice/audio_device_factory.h"
 
 namespace velo {
+
+namespace {
+
+class CaptureGainProcessor : public webrtc::CustomProcessing {
+ public:
+  explicit CaptureGainProcessor(std::atomic<double>* gain) : gain_(gain) {}
+
+  void Initialize(int sample_rate_hz, int num_channels) override {}
+
+  void Process(webrtc::AudioBuffer* audio) override {
+    if (!audio || !gain_) {
+      return;
+    }
+    const double gain = gain_->load(std::memory_order_relaxed);
+    if (gain == 1.0) {
+      return;
+    }
+    const size_t channels = audio->num_channels();
+    const size_t frames = audio->num_frames();
+    float* const* channel_data = audio->channels();
+    for (size_t channel = 0; channel < channels; ++channel) {
+      for (size_t frame = 0; frame < frames; ++frame) {
+        channel_data[channel][frame] = static_cast<float>(
+            channel_data[channel][frame] * gain);
+      }
+    }
+  }
+
+  std::string ToString() const override { return "VeloCaptureGain"; }
+
+  void SetRuntimeSetting(
+      webrtc::AudioProcessing::RuntimeSetting setting) override {}
+
+ private:
+  raw_ptr<std::atomic<double>> gain_;
+};
+
+}  // namespace
 
 AudioEngine::AudioEngine(AudioDeviceFactory* audio_device_factory)
     : audio_device_factory_(audio_device_factory) {}
@@ -79,8 +120,11 @@ bool AudioEngine::Initialize() {
       webrtc::CreateBuiltinAudioEncoderFactory();
   dependencies.audio_decoder_factory =
       webrtc::CreateBuiltinAudioDecoderFactory();
-  dependencies.audio_processing_builder =
+  auto audio_processing_builder =
       std::make_unique<webrtc::BuiltinAudioProcessingBuilder>();
+  audio_processing_builder->SetCapturePostProcessing(
+      std::make_unique<CaptureGainProcessor>(&input_volume_));
+  dependencies.audio_processing_builder = std::move(audio_processing_builder);
   dependencies.event_log_factory = std::make_unique<webrtc::RtcEventLogFactory>();
   webrtc::EnableMedia(dependencies);
 
@@ -153,6 +197,11 @@ void AudioEngine::SetLocalAudioEnabled(bool enabled) {
   if (local_track_) {
     local_track_->set_enabled(enabled);
   }
+}
+
+void AudioEngine::SetLocalAudioVolume(double volume) {
+  input_volume_.store(std::clamp(volume, 0.0, 1.0),
+                      std::memory_order_relaxed);
 }
 
 }  // namespace velo

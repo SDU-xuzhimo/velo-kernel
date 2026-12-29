@@ -2074,18 +2074,83 @@ select:focus {
 .voice-live-controls {
   display: flex;
   align-items: center;
+  gap: 10px;
+}
+
+.voice-volume-control {
+  position: relative;
+}
+
+.voice-volume-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  z-index: 10;
+  display: flex;
+  align-items: center;
   gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transition: opacity 0.12s ease, visibility 0.12s ease;
+  white-space: nowrap;
+}
+
+.voice-volume-control:hover .voice-volume-popover,
+.voice-volume-control:focus-within .voice-volume-popover {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.voice-volume-label {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.voice-volume-slider {
+  width: 86px;
+  height: 14px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  background: transparent;
+  box-shadow: none;
+  accent-color: var(--primary);
+  cursor: pointer;
+}
+
+.voice-volume-slider:focus {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.voice-volume-value {
+  min-width: 32px;
+  color: var(--ink);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .voice-control-button {
-  height: 36px;
-  padding: 0 14px;
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
   border: 1px solid var(--border-strong);
-  border-radius: 10px;
+  border-radius: 50%;
   background: var(--surface);
   color: var(--ink);
-  font: inherit;
-  font-size: 12px;
   cursor: pointer;
 }
 
@@ -2099,11 +2164,28 @@ select:focus {
   cursor: default;
 }
 
-.voice-control-button.active {
-  border-color: rgba(79, 91, 213, 0.45);
-  background: var(--primary-soft);
-  color: var(--primary);
-  font-weight: 600;
+.voice-control-button.muted {
+  border-color: #f0c2c8;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.voice-control-button.voice-leave-button {
+  border-color: #f0c2c8;
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.voice-control-button.voice-leave-button:hover {
+  border-color: var(--danger);
+  background: #ffe7ec;
+  color: var(--danger);
+}
+
+.voice-control-icon {
+  display: block;
+  width: 18px;
+  height: 18px;
 }
 
 .voice-hint {

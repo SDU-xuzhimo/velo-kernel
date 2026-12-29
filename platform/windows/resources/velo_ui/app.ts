@@ -116,6 +116,10 @@ const voiceJoinButton = byId<HTMLButtonElement>('voice-join-button');
 const voiceLiveControls = byId<HTMLElement>('voice-live-controls');
 const voiceMuteButton = byId<HTMLButtonElement>('voice-mute-button');
 const voiceDeafenButton = byId<HTMLButtonElement>('voice-deafen-button');
+const voiceMicVolumeInput = byId<HTMLInputElement>('voice-mic-volume');
+const voiceMicVolumeValue = byId<HTMLElement>('voice-mic-volume-value');
+const voiceDeafenVolumeInput = byId<HTMLInputElement>('voice-deafen-volume');
+const voiceDeafenVolumeValue = byId<HTMLElement>('voice-deafen-volume-value');
 const voiceHint = byId<HTMLElement>('voice-hint');
 
 const profileAvatar = byId<HTMLElement>('profile-avatar');
@@ -170,6 +174,8 @@ let activeVoiceChannelId = '';
 let voiceState: VoiceStateInfo = {state: 'idle', participants: []};
 let messageRenderScheduled = false;
 let preserveMessageScrollOnRender = false;
+let voiceInputVolume = loadStoredVolume('velo.voiceInputVolume', 1);
+let voiceOutputVolume = loadStoredVolume('velo.voiceOutputVolume', 1);
 
 const messagesByChannel = new Map<string, Map<string, MessageInfo>>();
 const uploadTasks = new Map<string, TransferTask>();
@@ -415,6 +421,83 @@ function voiceStateLabel(state: string): string {
   return labels[state] || state;
 }
 
+function clampVolume(volume: number): number {
+  if (!Number.isFinite(volume)) {
+    return 1;
+  }
+  return Math.round(Math.max(0, Math.min(1, volume)) * 100) / 100;
+}
+
+function loadStoredVolume(key: string, fallback: number): number {
+  try {
+    const stored = localStorage.getItem(key);
+    if (stored !== null) {
+      return clampVolume(Number(stored));
+    }
+  } catch {
+    // Ignore storage failures.
+  }
+  return fallback;
+}
+
+function saveStoredVolume(key: string, volume: number): void {
+  try {
+    localStorage.setItem(key, String(volume));
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
+function updateVoiceVolumeUi(): void {
+  const micPercent = Math.round(voiceInputVolume * 100);
+  const outputPercent = Math.round(voiceOutputVolume * 100);
+  voiceMicVolumeInput.value = String(micPercent);
+  voiceMicVolumeValue.textContent = `${micPercent}%`;
+  voiceDeafenVolumeInput.value = String(outputPercent);
+  voiceDeafenVolumeValue.textContent = `${outputPercent}%`;
+
+  const self = selfVoiceParticipant();
+  const muted = Boolean(self?.self_muted);
+  const deafened = Boolean(self?.deafened);
+  const serverMuted = Boolean(self?.server_muted);
+  voiceMuteButton.classList.toggle('muted', muted || serverMuted);
+  voiceMuteButton.disabled = serverMuted;
+  voiceMuteButton.setAttribute('aria-pressed', String(muted || serverMuted));
+  voiceMuteButton.title = serverMuted ?
+      '已被管理员禁音' :
+      `${muted ? '取消静音' : '静音'} · 麦克风音量 ${micPercent}%（滚轮调节）`;
+  voiceMuteButton.setAttribute(
+      'aria-label', serverMuted ? '已被管理员禁音' : '静音');
+  voiceDeafenButton.classList.toggle('muted', deafened);
+  voiceDeafenButton.setAttribute('aria-pressed', String(deafened));
+  voiceDeafenButton.title = deafened ?
+      `取消耳麦静音 · 耳机音量 ${outputPercent}%（滚轮调节）` :
+      `耳麦静音 · 耳机音量 ${outputPercent}%（滚轮调节）`;
+  voiceDeafenButton.setAttribute('aria-label', '耳麦静音');
+}
+
+function setVoiceInputVolume(volume: number): void {
+  voiceInputVolume = clampVolume(volume);
+  saveStoredVolume('velo.voiceInputVolume', voiceInputVolume);
+  handler.setVoiceInputVolume(voiceInputVolume);
+  updateVoiceVolumeUi();
+}
+
+function setVoiceOutputVolume(volume: number): void {
+  voiceOutputVolume = clampVolume(volume);
+  saveStoredVolume('velo.voiceOutputVolume', voiceOutputVolume);
+  handler.setVoiceOutputVolume(voiceOutputVolume);
+  updateVoiceVolumeUi();
+}
+
+function adjustVoiceInputVolume(delta: number): void {
+  setVoiceInputVolume(voiceInputVolume + delta);
+}
+
+function adjustVoiceOutputVolume(delta: number): void {
+  setVoiceOutputVolume(voiceOutputVolume + delta);
+}
+
 function voiceErrorMessage(data: VoiceStateInfo): string {
   switch (data.error_code || '') {
     case 'audio_unavailable':
@@ -596,15 +679,7 @@ function renderVoicePanel(): void {
   }
 
   const self = selfVoiceParticipant();
-  const muted = Boolean(self?.self_muted);
-  const deafened = Boolean(self?.deafened);
-  const serverMuted = Boolean(self?.server_muted);
-  voiceMuteButton.classList.toggle('active', muted);
-  voiceMuteButton.disabled = serverMuted;
-  voiceMuteButton.textContent = serverMuted ?
-      '已被管理员禁音' : (muted ? '取消静音' : '静音');
-  voiceDeafenButton.classList.toggle('active', deafened);
-  voiceDeafenButton.textContent = deafened ? '取消耳麦静音' : '耳麦静音';
+  updateVoiceVolumeUi();
 
   if (inThisChannel && state === 'connected') {
     const flags: string[] = [];
@@ -2174,6 +2249,8 @@ function setupEvents(): void {
 
   voiceJoinButton.addEventListener('click', () => {
     if (activeVoiceChannelId) {
+      handler.setVoiceInputVolume(voiceInputVolume);
+      handler.setVoiceOutputVolume(voiceOutputVolume);
       handler.joinVoice(activeVoiceChannelId);
     }
   });
@@ -2198,6 +2275,27 @@ function setupEvents(): void {
     handler.setVoiceDeafened(next);
     renderVoicePanel();
   });
+  voiceMicVolumeInput.addEventListener('input', () => {
+    setVoiceInputVolume(Number(voiceMicVolumeInput.value) / 100);
+  });
+  voiceDeafenVolumeInput.addEventListener('input', () => {
+    setVoiceOutputVolume(Number(voiceDeafenVolumeInput.value) / 100);
+  });
+  const micVolumeControl =
+      voiceMuteButton.closest<HTMLElement>('.voice-volume-control');
+  micVolumeControl?.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    adjustVoiceInputVolume(event.deltaY < 0 ? 0.05 : -0.05);
+  }, {passive: false});
+  const outputVolumeControl =
+      voiceDeafenButton.closest<HTMLElement>('.voice-volume-control');
+  outputVolumeControl?.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    adjustVoiceOutputVolume(event.deltaY < 0 ? 0.05 : -0.05);
+  }, {passive: false});
+  handler.setVoiceInputVolume(voiceInputVolume);
+  handler.setVoiceOutputVolume(voiceOutputVolume);
+  updateVoiceVolumeUi();
 
   messagesElement.addEventListener('scroll', () => {
     if (!activeChannelId || !hasOlderMessages || loadingOlderMessages ||

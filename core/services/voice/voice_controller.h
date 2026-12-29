@@ -25,6 +25,8 @@ class VoiceController : public SignalingClient::Handler {
   virtual void Leave() = 0;
   virtual void SetMuted(bool muted) = 0;
   virtual void SetDeafened(bool deafened) = 0;
+  virtual void SetInputVolume(double volume) = 0;
+  virtual void SetOutputVolume(double volume) = 0;
   virtual void SetAudioInterrupted(bool interrupted) = 0;
   virtual void SetParticipantVolume(const std::string& user_id,
                                     double volume) = 0;

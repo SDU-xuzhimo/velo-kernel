@@ -563,6 +563,18 @@ void VeloRuntime::SetVoiceDeafened(bool deafened) {
   }
 }
 
+void VeloRuntime::SetVoiceInputVolume(double volume) {
+  if (voice_controller_) {
+    voice_controller_->SetInputVolume(volume);
+  }
+}
+
+void VeloRuntime::SetVoiceOutputVolume(double volume) {
+  if (voice_controller_) {
+    voice_controller_->SetOutputVolume(volume);
+  }
+}
+
 void VeloRuntime::SetVoiceAudioInterrupted(bool interrupted) {
   if (voice_controller_) {
     voice_controller_->SetAudioInterrupted(interrupted);

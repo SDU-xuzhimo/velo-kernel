@@ -43,6 +43,8 @@ class VoiceRoomManager : public VoiceController,
   void Leave() override;
   void SetMuted(bool muted) override;
   void SetDeafened(bool deafened) override;
+  void SetInputVolume(double volume) override;
+  void SetOutputVolume(double volume) override;
   void SetAudioInterrupted(bool interrupted) override;
   void SetParticipantVolume(const std::string& user_id, double volume) override;
   void ServerMute(const std::string& target_user_id, bool muted) override;
@@ -80,6 +82,8 @@ class VoiceRoomManager : public VoiceController,
   std::string pending_channel_id_;
   std::string desired_channel_id_;
   bool resume_after_room_join_ = false;
+  double input_volume_ = 1.0;
+  double output_volume_ = 1.0;
   base::WeakPtrFactory<VoiceRoomManager> weak_factory_{this};
 };
 

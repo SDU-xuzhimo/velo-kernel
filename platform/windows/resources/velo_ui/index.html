@@ -226,9 +226,6 @@
               </div>
               <div id="voice-subtitle" class="chat-subtitle">0 人在麦</div>
             </div>
-            <div class="voice-header-actions">
-              <button id="voice-leave-button" type="button" class="header-button" hidden>离开语音</button>
-            </div>
           </header>
           <div id="voice-error" class="voice-banner error" hidden></div>
           <div id="voice-reconnect" class="voice-banner reconnect" hidden>语音连接中断，正在重连…</div>
@@ -242,8 +239,38 @@
           <footer class="voice-controls">
             <button id="voice-join-button" type="button" class="primary-button voice-join-button">加入语音</button>
             <div id="voice-live-controls" class="voice-live-controls" hidden>
-              <button id="voice-mute-button" type="button" class="voice-control-button">静音</button>
-              <button id="voice-deafen-button" type="button" class="voice-control-button">耳麦静音</button>
+              <div class="voice-volume-control">
+                <div class="voice-volume-popover">
+                  <span class="voice-volume-label">麦克风</span>
+                  <input id="voice-mic-volume" class="voice-volume-slider" type="range" min="0" max="100" step="5" value="100" aria-label="麦克风音量">
+                  <span id="voice-mic-volume-value" class="voice-volume-value">100%</span>
+                </div>
+                <button id="voice-mute-button" type="button" class="voice-control-button" title="静音" aria-label="静音" aria-pressed="false">
+                  <svg class="voice-control-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <rect x="9" y="3" width="6" height="11" rx="3" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                    <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                  </svg>
+                </button>
+              </div>
+              <button id="voice-leave-button" type="button" class="voice-control-button voice-leave-button" title="离开语音" aria-label="离开语音" hidden>
+                <svg class="voice-control-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 14.5c4.5-4 9.5-4 14 0l-1.4 2.7-3-.7-.5-2.7M5 14.5l1.4 2.7 3-.7.5-2.7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </button>
+              <div class="voice-volume-control">
+                <div class="voice-volume-popover">
+                  <span class="voice-volume-label">耳机</span>
+                  <input id="voice-deafen-volume" class="voice-volume-slider" type="range" min="0" max="100" step="5" value="100" aria-label="耳机音量">
+                  <span id="voice-deafen-volume-value" class="voice-volume-value">100%</span>
+                </div>
+                <button id="voice-deafen-button" type="button" class="voice-control-button" title="耳麦静音" aria-label="耳麦静音" aria-pressed="false">
+                  <svg class="voice-control-icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M4 14v-2a8 8 0 0 1 16 0v2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                    <rect x="3" y="13" width="4" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                    <rect x="17" y="13" width="4" height="7" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                  </svg>
+                </button>
+              </div>
             </div>
             <div id="voice-hint" class="voice-hint"></div>
           </footer>

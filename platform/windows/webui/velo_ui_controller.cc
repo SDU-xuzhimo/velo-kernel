@@ -255,6 +255,18 @@ class VeloUiPageHandler : public velo::mojom::VeloUi {
     }
   }
 
+  void SetVoiceInputVolume(double volume) override {
+    if (auto* r = runtime()) {
+      r->SetVoiceInputVolume(volume);
+    }
+  }
+
+  void SetVoiceOutputVolume(double volume) override {
+    if (auto* r = runtime()) {
+      r->SetVoiceOutputVolume(volume);
+    }
+  }
+
   void SetVoiceAudioInterrupted(bool interrupted) override {
     if (auto* r = runtime()) {
       r->SetVoiceAudioInterrupted(interrupted);

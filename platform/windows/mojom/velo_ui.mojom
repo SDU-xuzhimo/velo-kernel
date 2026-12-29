@@ -57,6 +57,8 @@ interface VeloUi {
   LeaveVoice();
   SetVoiceMuted(bool muted);
   SetVoiceDeafened(bool deafened);
+  SetVoiceInputVolume(double volume);
+  SetVoiceOutputVolume(double volume);
   SetVoiceAudioInterrupted(bool interrupted);
   SetVoiceParticipantVolume(string user_id, double volume);
   ServerMuteVoice(string target_user_id, bool muted);
