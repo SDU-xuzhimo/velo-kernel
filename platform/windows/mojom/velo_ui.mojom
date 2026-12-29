@@ -72,6 +72,9 @@ interface VeloUi {
   ClearDownloadCache();
   OpenLocalPath(string path);
 
+  // Reads a cached local image file as a data URL for WebUI display.
+  ReadImageFileAsDataUrl(string path) => (string data_url);
+
   // Emoji / stickers.
   GetEmojiCatalogJson() => (string json);
   GetEmojiDisplayText(string body) => (string text);

@@ -8,6 +8,7 @@
 #include <string>
 #include <utility>
 
+#include "base/base64.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
@@ -16,6 +17,7 @@
 #include "base/logging.h"
 #include "base/memory/raw_ptr.h"
 #include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/time/time.h"
 #include "base/values.h"
 #include "content/public/browser/web_contents.h"
@@ -352,6 +354,43 @@ class VeloUiPageHandler : public velo::mojom::VeloUi {
 
   void OpenLocalPath(const std::string& path) override {
     VeloWindowsFileDialog::OpenLocalPath(path);
+  }
+
+  void ReadImageFileAsDataUrl(
+      const std::string& path,
+      ReadImageFileAsDataUrlCallback callback) override {
+    std::string data_url;
+    if (!path.empty()) {
+      const base::FilePath file_path = base::FilePath::FromUTF8Unsafe(path);
+      std::string contents;
+      constexpr size_t kMaxImageBytes = 64 * 1024 * 1024;
+      if (base::ReadFileToStringWithMaxSize(file_path, &contents,
+                                            kMaxImageBytes) &&
+          !contents.empty()) {
+        std::string mime;
+        const std::string_view bytes(contents);
+        if (bytes.size() >= 8 && bytes.substr(0, 8) == "\x89PNG\r\n\x1a\n") {
+          mime = "image/png";
+        } else if (bytes.size() >= 3 &&
+                   static_cast<unsigned char>(bytes[0]) == 0xFF &&
+                   static_cast<unsigned char>(bytes[1]) == 0xD8 &&
+                   static_cast<unsigned char>(bytes[2]) == 0xFF) {
+          mime = "image/jpeg";
+        } else if (bytes.size() >= 6 &&
+                   (bytes.substr(0, 6) == "GIF87a" ||
+                    bytes.substr(0, 6) == "GIF89a")) {
+          mime = "image/gif";
+        } else if (bytes.size() >= 12 && bytes.substr(0, 4) == "RIFF" &&
+                   bytes.substr(8, 4) == "WEBP") {
+          mime = "image/webp";
+        }
+        if (!mime.empty()) {
+          data_url =
+              "data:" + mime + ";base64," + base::Base64Encode(contents);
+        }
+      }
+    }
+    std::move(callback).Run(std::move(data_url));
   }
 
   void GetEmojiCatalogJson(GetEmojiCatalogJsonCallback callback) override {

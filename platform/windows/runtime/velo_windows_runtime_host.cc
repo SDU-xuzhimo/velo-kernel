@@ -129,6 +129,12 @@ std::string VeloWindowsRuntimeHost::GetBootstrapJson() {
       channels.Append(ChannelToValue(channel));
     }
     snapshot.Set("channels", std::move(channels));
+
+    base::Value::List online_users;
+    for (const OnlineUser& user : runtime_->online_users()) {
+      online_users.Append(OnlineUserToValue(user));
+    }
+    snapshot.Set("online_users", std::move(online_users));
   }
   snapshot.Set(
       "snapshot_ms",

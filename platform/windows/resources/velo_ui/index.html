@@ -197,6 +197,17 @@
 
           <div id="messages" class="messages"></div>
 
+          <div id="emoji-panel" class="emoji-panel" hidden>
+            <div class="emoji-panel-header">
+              <div class="emoji-tabs" role="tablist">
+                <button id="emoji-tab-builtin" type="button" class="emoji-tab active" role="tab" aria-selected="true">小黄豆</button>
+                <button id="emoji-tab-stickers" type="button" class="emoji-tab" role="tab" aria-selected="false">收藏</button>
+              </div>
+              <button id="emoji-panel-close" type="button" class="modal-close" title="关闭表情面板">×</button>
+            </div>
+            <div id="emoji-panel-content" class="emoji-panel-content"></div>
+          </div>
+
           <form id="composer" class="composer" hidden>
             <input id="message-input" type="text" placeholder="在 闲聊茶馆 说点什么..." autocomplete="off">
             <div class="composer-toolbar">
@@ -206,6 +217,15 @@
                 </svg>
                 <span>文件</span>
               </button>
+              <button id="emoji-button" type="button" class="tool-button" title="表情">
+                <svg class="tool-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/>
+                  <circle cx="8.8" cy="10" r="1.2" fill="currentColor"/>
+                  <circle cx="15.2" cy="10" r="1.2" fill="currentColor"/>
+                  <path d="M8 14c1.2 2 2.7 3 4 3s2.8-1 4-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+                <span>表情</span>
+              </button>
               <span class="composer-hint">Enter 发送</span>
               <button type="submit" class="primary-button send-button">发送</button>
             </div>
@@ -214,7 +234,7 @@
 
         <aside class="member-sidebar">
           <div class="member-header">
-            <span>活跃成员</span>
+            <span>在线成员</span>
             <span id="member-count" class="count-pill">0 人</span>
           </div>
           <ul id="online-member-list" class="member-list"></ul>

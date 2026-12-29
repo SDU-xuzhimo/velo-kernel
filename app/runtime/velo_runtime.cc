@@ -124,6 +124,7 @@ VeloRuntime::VeloRuntime(VeloRuntimeConfig config,
   signaling_router_ = std::make_unique<SignalingMessageRouter>();
   signaling_router_->RegisterHandler("room.joined", room_manager_.get());
   signaling_router_->RegisterHandler("room.left", room_manager_.get());
+  signaling_router_->RegisterHandler("presence.updated", room_manager_.get());
   signaling_router_->RegisterHandler("channels.list", room_manager_.get());
   signaling_router_->RegisterHandler("channel.created", room_manager_.get());
   signaling_router_->RegisterHandler("channel.updated", room_manager_.get());
@@ -465,6 +466,11 @@ Room VeloRuntime::current_room() const {
 
 std::vector<Channel> VeloRuntime::channels() const {
   return room_manager_ ? room_manager_->channels() : std::vector<Channel>();
+}
+
+std::vector<OnlineUser> VeloRuntime::online_users() const {
+  return room_manager_ ? room_manager_->online_users()
+                       : std::vector<OnlineUser>();
 }
 
 void VeloRuntime::SubmitSupportLog(const std::string& file_id,

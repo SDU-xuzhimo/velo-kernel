@@ -11,7 +11,14 @@ build_webui("build") {
     "app.css",
     "index.html",
   ]
-  ts_files = [ "app.ts" ]
+  ts_files = [
+    "app.ts",
+    "emoji_picker.ts",
+    "image_store.ts",
+    "transfer_view.ts",
+    "types.ts",
+    "ui_utils.ts",
+  ]
 
   mojo_files_deps =
       [ "//velo/platform/windows/mojom:velo_ui_ts__generator" ]

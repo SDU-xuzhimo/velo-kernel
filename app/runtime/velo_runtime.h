@@ -78,6 +78,7 @@ class VeloRuntime : public SessionManager::Observer {
   bool room_joined() const;
   Room current_room() const;
   std::vector<Channel> channels() const;
+  std::vector<OnlineUser> online_users() const;
   // 内置表情目录与 token 解析；由 Android/Windows 平台 UI 调用。
   std::string GetEmojiCatalogJson() const;
   std::string GetEmojiDisplayText(const std::string& body) const;

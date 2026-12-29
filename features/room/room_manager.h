@@ -65,6 +65,7 @@ class RoomManager : public SignalingClient::Handler,
 
   const Room& current_room() const { return room_; }
   const std::vector<Channel>& channels() const { return channels_; }
+  const std::vector<OnlineUser>& online_users() const { return online_users_; }
   const Channel* FindChannel(const std::string& channel_id) const;
   bool joined() const { return joined_; }
 
@@ -81,11 +82,14 @@ class RoomManager : public SignalingClient::Handler,
   void HandleChannelsList(const base::Value::Dict& data);
   void HandleChannelEvent(const base::Value::Dict& data, bool joined,
                           bool left, bool created);
+  void HandlePresenceUpdated(const base::Value::Dict& data);
   void UpsertChannel(const Channel& channel);
   void ClearChannels();
+  void ClearPresence();
   void NotifyJoined();
   void NotifyLeft();
   void NotifyChannels();
+  void NotifyPresence();
   void NotifyChannelJoined(const Channel& channel);
   void NotifyChannelLeft(const Channel& channel);
 
@@ -94,6 +98,7 @@ class RoomManager : public SignalingClient::Handler,
   std::vector<raw_ptr<Observer>> observers_;
   Room room_;
   std::vector<Channel> channels_;
+  std::vector<OnlineUser> online_users_;
   bool joined_ = false;
 };
 
