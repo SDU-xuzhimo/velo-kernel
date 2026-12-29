@@ -102,6 +102,8 @@ const attachButton = byId<HTMLButtonElement>('attach-button');
 const memberCount = byId<HTMLElement>('member-count');
 const onlineMemberList = byId<HTMLUListElement>('online-member-list');
 const taskList = byId<HTMLElement>('task-list');
+const transferDivider = byId<HTMLElement>('transfer-divider');
+const transferHeader = byId<HTMLElement>('transfer-header');
 const chatPanel = byId<HTMLElement>('chat-panel');
 const voicePanel = byId<HTMLElement>('voice-panel');
 const voiceTitle = byId<HTMLElement>('voice-title');
@@ -522,6 +524,9 @@ function updateMainPanelVisibility(): void {
   const showVoice = viewingVoice && Boolean(activeVoiceChannelId);
   chatPanel.hidden = showVoice;
   voicePanel.hidden = !showVoice;
+  transferDivider.hidden = showVoice;
+  transferHeader.hidden = showVoice;
+  taskList.hidden = showVoice;
   if (showVoice) {
     renderVoicePanel();
   }
