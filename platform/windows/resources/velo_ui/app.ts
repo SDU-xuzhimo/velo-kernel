@@ -523,9 +523,9 @@ function renderRoomHeader(): void {
   roomNameElement.textContent = name;
   const textCount = channels.filter((c) => c.kind === 'text').length;
   const voiceCount = channels.filter((c) => c.kind !== 'text').length;
-  const online = collectOnlineMembers().length;
+  const activeMembers = collectActiveMembers().length;
   roomSubtitleElement.textContent =
-      `${channels.length} 个频道 · ${online} 人在线` +
+      `${channels.length} 个频道 · ${activeMembers} 位活跃成员` +
       (textCount + voiceCount > 0 ? '' : ' · 正在加载');
 }
 
@@ -640,9 +640,9 @@ function updateChatHeader(channel?: ChannelInfo): void {
     return;
   }
   channelTitle.textContent = active.name || active.id;
-  const memberCountValue = active.member_count || collectOnlineMembers().length;
+  const memberCountValue = active.member_count || collectActiveMembers().length;
   channelSubtitle.textContent =
-      `文字频道 · ${memberCountValue > 0 ? memberCountValue + ' 人在线' : '默认打开'}`;
+      `文字频道 · ${memberCountValue > 0 ? memberCountValue + ' 位活跃成员' : '默认打开'}`;
   messageInput.placeholder = `在 ${active.name || active.id} 说点什么...`;
 }
 
@@ -689,7 +689,7 @@ function getActiveMessages(): MessageInfo[] {
   });
 }
 
-function collectOnlineMembers(): KnownUser[] {
+function collectActiveMembers(): KnownUser[] {
   const result = new Map<string, KnownUser>();
   if (currentUser) {
     const name =
@@ -725,11 +725,12 @@ function collectOnlineMembers(): KnownUser[] {
 
 function renderMembers(): void {
   onlineMemberList.replaceChildren();
-  const members = collectOnlineMembers();
+  const members = collectActiveMembers();
   memberCount.textContent = `${members.length} 人`;
   for (const member of members) {
+    const isSelf = Boolean(currentUser && member.id === currentUser.id);
     const item = document.createElement('li');
-    item.className = 'member-item';
+    item.className = `member-item ${isSelf ? '' : 'derived'}`;
     item.append(createAvatar(member.id, member.name));
     const info = document.createElement('div');
     info.className = 'member-info';
@@ -738,7 +739,7 @@ function renderMembers(): void {
     name.textContent = member.name;
     const status = document.createElement('div');
     status.className = 'member-status';
-    status.textContent = currentUser && member.id === currentUser.id ? '你 · 在线' : '在线';
+    status.textContent = isSelf ? '你 · 在线' : '近期发言';
     info.append(name, status);
     item.append(info);
     onlineMemberList.append(item);

@@ -1138,6 +1138,14 @@ select:focus {
   content: "";
 }
 
+.member-item.derived .avatar::after {
+  display: none;
+}
+
+.member-item.derived .member-status {
+  color: var(--muted-2);
+}
+
 .member-info {
   min-width: 0;
 }
