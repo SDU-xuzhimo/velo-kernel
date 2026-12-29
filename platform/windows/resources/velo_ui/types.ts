@@ -192,6 +192,14 @@ export interface ChannelActivityPayload {
   unread_count?: number;
 }
 
+export interface HistoryLoadedPayload {
+  channel_id?: string;
+  room_id?: string;
+  count?: number;
+  has_more?: boolean;
+  has_older?: boolean;
+}
+
 export interface PickedFilePayload {
   path?: string;
   name?: string;

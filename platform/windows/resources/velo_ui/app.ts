@@ -17,6 +17,7 @@ import type {
   DeviceInfo,
   DownloadEventPayload,
   ErrorPayload,
+  HistoryLoadedPayload,
   KnownUser,
   MessageDeletedPayload,
   MessageInfo,
@@ -88,13 +89,11 @@ const roomSubtitleElement = byId<HTMLElement>('room-subtitle');
 const channelSearchInput = byId<HTMLInputElement>('channel-search');
 const textChannelList = byId<HTMLUListElement>('text-channel-list');
 const voiceChannelList = byId<HTMLUListElement>('voice-channel-list');
-const userAvatar = byId<HTMLElement>('user-avatar');
-const userName = byId<HTMLElement>('user-name');
-const userHandle = byId<HTMLElement>('user-handle');
 
 const channelTitle = byId<HTMLElement>('channel-title');
 const channelSubtitle = byId<HTMLElement>('channel-subtitle');
 const chatStatus = byId<HTMLElement>('chat-status');
+const loadOlderButton = byId<HTMLButtonElement>('load-older');
 const messagesElement = byId<HTMLElement>('messages');
 const composer = byId<HTMLFormElement>('composer');
 const messageInput = byId<HTMLInputElement>('message-input');
@@ -147,6 +146,7 @@ let onlineUsers: OnlineUserInfo[] = [];
 let presenceReceived = false;
 let connectionReady = false;
 let signalingState = 'disconnected';
+let hasOlderMessages = false;
 
 const messagesByChannel = new Map<string, Map<string, MessageInfo>>();
 const uploadTasks = new Map<string, TransferTask>();
@@ -312,9 +312,6 @@ function updateMessageSenderProfile(
 
 function renderUser(): void {
   if (!currentUser) {
-    userName.textContent = 'Velo user';
-    userHandle.textContent = '未登录';
-    setAvatarElement(userAvatar, 'V');
     profileName.textContent = 'Velo user';
     profileUsername.textContent = '@username';
     accountIdUsername.textContent = '@username';
@@ -327,9 +324,6 @@ function renderUser(): void {
   const displayName =
       currentUser.display_name || currentUser.username || 'Velo user';
   const username = currentUser.username || '';
-  userName.textContent = displayName;
-  userHandle.textContent = '在线';
-  setAvatarElement(userAvatar, displayName, currentUser.avatar_file_id);
   profileName.textContent = displayName;
   profileUsername.textContent = `@${username} · 在线`;
   accountIdUsername.textContent = `@${username}`;
@@ -783,6 +777,8 @@ function renderMessages(): void {
 function openChannelView(channel: ChannelInfo): void {
   activeChannelId = channel.id;
   pendingOpenChannelId = '';
+  hasOlderMessages = false;
+  loadOlderButton.hidden = true;
   const existingIndex = channels.findIndex((item) => item.id === channel.id);
   if (existingIndex >= 0) {
     channels[existingIndex] = {...channels[existingIndex], ...channel};
@@ -803,6 +799,8 @@ function closeChannelView(channelId: string): void {
   }
   activeChannelId = '';
   pendingOpenChannelId = '';
+  hasOlderMessages = false;
+  loadOlderButton.hidden = true;
   setChatStatus('');
   renderChannelList();
   ensureDefaultTextChannelOpen();
@@ -1115,6 +1113,8 @@ function handleAuthState(state: string): void {
     presenceReceived = false;
     connectionReady = false;
     signalingState = 'disconnected';
+    hasOlderMessages = false;
+    loadOlderButton.hidden = true;
     messagesByChannel.clear();
     sessions = [];
     sessionsLoaded = false;
@@ -1576,6 +1576,11 @@ function handleEvent(type: string, payload: string): void {
       break;
     }
     case 'chat.history.loaded': {
+      const data = parseJson<HistoryLoadedPayload>(payload, {});
+      if (!data.channel_id || data.channel_id === activeChannelId) {
+        hasOlderMessages = Boolean(data.has_older);
+        loadOlderButton.hidden = !hasOlderMessages;
+      }
       setChatStatus('');
       renderMessages();
       break;
@@ -1758,18 +1763,11 @@ function setupEvents(): void {
   navProfile.addEventListener('click', () => {
     selectTab('profile');
   });
-  byId<HTMLButtonElement>('channel-user-card').addEventListener('click', () => {
-    selectTab('profile');
-  });
-
   channelSearchInput.addEventListener('input', () => {
     channelSearch = channelSearchInput.value;
     renderChannelList();
   });
 
-  byId<HTMLButtonElement>('open-create-channel').addEventListener('click', () => {
-    openCreateChannelModal('text');
-  });
   byId<HTMLButtonElement>('add-text-channel').addEventListener('click', () => {
     openCreateChannelModal('text');
   });
@@ -1791,7 +1789,7 @@ function setupEvents(): void {
     void pickAndUploadAttachment();
   });
 
-  byId<HTMLButtonElement>('load-older').addEventListener('click', () => {
+  loadOlderButton.addEventListener('click', () => {
     if (activeChannelId) {
       handler.loadOlderMessages(activeChannelId);
     }

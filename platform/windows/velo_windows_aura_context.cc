@@ -10,7 +10,9 @@
 #include "base/containers/flat_set.h"
 #include "base/notimplemented.h"
 #include "ui/aura/client/cursor_client.h"
+#include "ui/aura/client/default_capture_client.h"
 #include "ui/aura/client/focus_client.h"
+#include "ui/aura/client/window_parenting_client.h"
 #include "ui/aura/layout_manager.h"
 #include "ui/aura/window.h"
 #include "ui/aura/window_event_dispatcher.h"
@@ -42,6 +44,34 @@ class FocusRules : public wm::BaseFocusRules {
   bool SupportsChildActivation(const aura::Window* window) const override {
     return true;
   }
+};
+
+class RootWindowParentingClient : public aura::client::WindowParentingClient {
+ public:
+  explicit RootWindowParentingClient(aura::Window* root_window)
+      : root_window_(root_window) {
+    aura::client::SetWindowParentingClient(root_window_, this);
+  }
+  RootWindowParentingClient(const RootWindowParentingClient&) = delete;
+  RootWindowParentingClient& operator=(const RootWindowParentingClient&) =
+      delete;
+  ~RootWindowParentingClient() override {
+    aura::client::SetWindowParentingClient(root_window_, nullptr);
+  }
+
+  aura::Window* GetDefaultParent(aura::Window* window,
+                                 const gfx::Rect& bounds,
+                                 const int64_t display_id) override {
+    if (!capture_client_) {
+      capture_client_ =
+          std::make_unique<aura::client::DefaultCaptureClient>(root_window_);
+    }
+    return root_window_;
+  }
+
+ private:
+  raw_ptr<aura::Window> root_window_;
+  std::unique_ptr<aura::client::DefaultCaptureClient> capture_client_;
 };
 
 class FillLayout : public aura::LayoutManager {
@@ -201,10 +231,13 @@ VeloWindowsAuraContext::ContextualizedWindowTreeHost::
         std::unique_ptr<aura::WindowTreeHost> window_tree_host)
     : context_(context), window_tree_host_(std::move(window_tree_host)) {
   context_->InitializeWindowTreeHost(window_tree_host_.get());
+  window_parenting_client_ =
+      std::make_unique<RootWindowParentingClient>(window_tree_host_->window());
 }
 
 VeloWindowsAuraContext::ContextualizedWindowTreeHost::
     ~ContextualizedWindowTreeHost() {
+  window_parenting_client_.reset();
   context_->UninitializeWindowTreeHost(window_tree_host_.get());
 }
 

@@ -12,6 +12,9 @@
 
 namespace aura {
 class WindowTreeHost;
+namespace client {
+class WindowParentingClient;
+}
 }
 
 namespace display {
@@ -45,6 +48,8 @@ class VeloWindowsAuraContext {
    private:
     raw_ptr<VeloWindowsAuraContext> context_;
     std::unique_ptr<aura::WindowTreeHost> window_tree_host_;
+    std::unique_ptr<aura::client::WindowParentingClient>
+        window_parenting_client_;
   };
 
   VeloWindowsAuraContext();

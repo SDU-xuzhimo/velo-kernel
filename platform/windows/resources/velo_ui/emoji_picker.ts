@@ -48,6 +48,7 @@ export class EmojiPicker {
       requireElement<HTMLButtonElement>('emoji-tab-builtin');
   private readonly tabStickers =
       requireElement<HTMLButtonElement>('emoji-tab-stickers');
+  private readonly button = requireElement<HTMLButtonElement>('emoji-button');
 
   private emojiPacks: EmojiPackInfo[] = [];
   private favoriteStickers: StickerInfo[] = [];
@@ -57,10 +58,9 @@ export class EmojiPicker {
   private tab: 'builtin'|'stickers' = 'builtin';
 
   constructor(private readonly options: EmojiPickerOptions) {
-    requireElement<HTMLButtonElement>('emoji-button').addEventListener(
-        'click', () => {
-          this.setVisible(!this.visible);
-        });
+    this.button.addEventListener('click', () => {
+      this.setVisible(!this.visible);
+    });
     requireElement<HTMLButtonElement>('emoji-panel-close').addEventListener(
         'click', () => {
           this.setVisible(false);
@@ -72,6 +72,17 @@ export class EmojiPicker {
     this.tabStickers.addEventListener('click', () => {
       this.tab = 'stickers';
       this.render();
+    });
+    document.addEventListener('click', (event) => {
+      if (!this.visible) {
+        return;
+      }
+      const target = event.target as Node | null;
+      if (target &&
+          (this.panel.contains(target) || this.button.contains(target))) {
+        return;
+      }
+      this.setVisible(false);
     });
   }
 
@@ -140,6 +151,7 @@ export class EmojiPicker {
     const cursor = start + text.length;
     input.focus();
     input.setSelectionRange(cursor, cursor);
+    this.setVisible(false);
   }
 
   private sendSticker(sticker: StickerInfo): void {

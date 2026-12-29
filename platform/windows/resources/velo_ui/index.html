@@ -136,9 +136,6 @@
           <span class="rail-label">我的</span>
         </button>
         <div class="rail-spacer"></div>
-        <div class="rail-status" title="连接状态">
-          <span id="connection-status" class="connection-dot">offline</span>
-        </div>
       </nav>
 
       <div id="channels-layout" class="channels-layout">
@@ -148,7 +145,6 @@
               <div id="room-name" class="room-name">SKTalk</div>
               <div id="room-subtitle" class="room-subtitle">正在连接…</div>
             </div>
-            <button id="open-create-channel" type="button" class="round-button" title="创建频道">+</button>
           </header>
 
           <div class="search-box">
@@ -166,18 +162,9 @@
             <ul id="voice-channel-list" class="channel-list voice-list"></ul>
           </div>
 
-          <button id="channel-user-card" type="button" class="user-card" title="打开我的资料">
-            <div class="avatar" id="user-avatar">V</div>
-            <div class="user-card-text">
-              <div id="user-name" class="user-card-name">Velo user</div>
-              <div id="user-handle" class="user-card-status">在线</div>
-            </div>
-            <svg class="user-card-gear" viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="5" cy="12" r="1.7" fill="currentColor"/>
-              <circle cx="12" cy="12" r="1.7" fill="currentColor"/>
-              <circle cx="19" cy="12" r="1.7" fill="currentColor"/>
-            </svg>
-          </button>
+          <div class="sidebar-status" title="连接状态">
+            <span id="connection-status" class="connection-dot">offline</span>
+          </div>
         </aside>
 
         <section class="chat-panel">
@@ -191,7 +178,7 @@
               <div id="channel-subtitle" class="chat-subtitle">文字频道</div>
             </div>
             <div class="chat-header-actions">
-              <button id="load-older" type="button" class="header-button" title="加载更早的消息">更早消息</button>
+              <button id="load-older" type="button" class="header-button" title="加载更早的消息" hidden>更早消息</button>
             </div>
           </header>
 
@@ -241,7 +228,7 @@
 
           <div class="member-divider"></div>
           <div class="member-header transfers-header">
-            <span>传输</span>
+            <span>文件</span>
             <button id="clear-cache" type="button" class="text-button">清理缓存</button>
           </div>
           <div id="task-list" class="task-list"></div>

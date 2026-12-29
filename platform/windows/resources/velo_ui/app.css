@@ -449,9 +449,9 @@ select:focus {
   flex: 1 1 auto;
 }
 
-.rail-status {
-  display: grid;
-  place-items: center;
+.sidebar-status {
+  flex: 0 0 auto;
+  padding: 8px 4px 12px;
 }
 
 .connection-dot {
@@ -477,6 +477,17 @@ select:focus {
 
 .connection-dot.online {
   color: #39e3c6;
+}
+
+.sidebar-status .connection-dot {
+  gap: 6px;
+  max-width: none;
+  font-size: 11px;
+}
+
+.sidebar-status .connection-dot::before {
+  width: 7px;
+  height: 7px;
 }
 
 .channels-layout {
@@ -1059,26 +1070,32 @@ select:focus {
 .composer-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 10px;
 }
 
 .tool-button {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
   border: 0;
-  padding: 2px 0;
+  padding: 0 6px;
+  border-radius: 8px;
   background: transparent;
   color: var(--muted);
   font-size: 12px;
+  line-height: 1;
 }
 
 .tool-button:hover {
+  background: var(--surface-muted);
   color: var(--primary);
 }
 
 .tool-icon {
   display: block;
+  flex: 0 0 auto;
   width: 16px;
   height: 16px;
 }
