@@ -1,0 +1,1992 @@
+// Copyright 2026 The Velo Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+import {EmojiPicker} from './emoji_picker.js';
+import {ImageStore, preferredImageVariant} from './image_store.js';
+import {renderTaskList} from './transfer_view.js';
+import type {
+  AttachmentInfo,
+  AuthStatePayload,
+  BootstrapInfo,
+  ChannelActivityPayload,
+  ChannelClosedPayload,
+  ChannelInfo,
+  ChannelPayload,
+  ChannelsPayload,
+  DeviceInfo,
+  DownloadEventPayload,
+  ErrorPayload,
+  HistoryLoadedPayload,
+  KnownUser,
+  MessageDeletedPayload,
+  MessageInfo,
+  MessagePayload,
+  OnlineUserInfo,
+  PickedFilePayload,
+  PresencePayload,
+  RoomInfo,
+  RoomStatePayload,
+  SenderUpdatedPayload,
+  SessionInfo,
+  SessionRevokedPayload,
+  SessionsPayload,
+  SignalingStatePayload,
+  StickersPayload,
+  TabName,
+  TransferTask,
+  UploadEventPayload,
+  UserInfo,
+} from './types.js';
+import {
+  avatarInitial,
+  avatarVariantClass,
+  formatBytes,
+  formatDateTime,
+  formatErrorMessage,
+  formatTime,
+  normalizeId,
+  parseJson,
+} from './ui_utils.js';
+import type {VeloUiObserverInterface} from './velo_ui.mojom-webui.js';
+import {VeloUi, VeloUiObserverReceiver} from './velo_ui.mojom-webui.js';
+
+const handler = VeloUi.getRemote();
+
+function byId<T extends HTMLElement>(id: string): T {
+  const element = document.getElementById(id);
+  if (!element) {
+    throw new Error(`Missing UI element: ${id}`);
+  }
+  return element as T;
+}
+
+const views = {
+  restoring: byId<HTMLElement>('restoring-view'),
+  login: byId<HTMLElement>('login-view'),
+  password: byId<HTMLElement>('password-view'),
+  home: byId<HTMLElement>('home-view'),
+};
+
+const eventLog = byId<HTMLElement>('event-log');
+const connectionStatus = byId<HTMLElement>('connection-status');
+const authError = byId<HTMLElement>('auth-error');
+const passwordError = byId<HTMLElement>('password-error');
+const loginButton = byId<HTMLButtonElement>('login-button');
+const registerButton = byId<HTMLButtonElement>('register-button');
+const usernameInput = byId<HTMLInputElement>('username');
+const passwordInput = byId<HTMLInputElement>('password');
+const rememberAccount = byId<HTMLInputElement>('remember-account');
+const oldPasswordInput = byId<HTMLInputElement>('old-password');
+const newPasswordInput = byId<HTMLInputElement>('new-password');
+
+const navChannels = byId<HTMLButtonElement>('nav-channels');
+const navProfile = byId<HTMLButtonElement>('nav-profile');
+const channelsLayout = byId<HTMLElement>('channels-layout');
+const profileView = byId<HTMLElement>('profile-view');
+const roomNameElement = byId<HTMLElement>('room-name');
+const roomSubtitleElement = byId<HTMLElement>('room-subtitle');
+const channelSearchInput = byId<HTMLInputElement>('channel-search');
+const textChannelList = byId<HTMLUListElement>('text-channel-list');
+const voiceChannelList = byId<HTMLUListElement>('voice-channel-list');
+
+const channelTitle = byId<HTMLElement>('channel-title');
+const channelSubtitle = byId<HTMLElement>('channel-subtitle');
+const chatStatus = byId<HTMLElement>('chat-status');
+const messagesElement = byId<HTMLElement>('messages');
+const composer = byId<HTMLFormElement>('composer');
+const messageInput = byId<HTMLInputElement>('message-input');
+const attachButton = byId<HTMLButtonElement>('attach-button');
+const memberCount = byId<HTMLElement>('member-count');
+const onlineMemberList = byId<HTMLUListElement>('online-member-list');
+const taskList = byId<HTMLElement>('task-list');
+
+const profileAvatar = byId<HTMLElement>('profile-avatar');
+const profileName = byId<HTMLElement>('profile-name');
+const profileUsername = byId<HTMLElement>('profile-username');
+const profileChannelCount = byId<HTMLElement>('profile-channel-count');
+const profileDeviceCount = byId<HTMLElement>('profile-device-count');
+const accountIdUsername = byId<HTMLElement>('account-id-username');
+const deviceList = byId<HTMLElement>('device-list');
+const profileStorageStatus = byId<HTMLElement>('profile-storage-status');
+
+const editProfileModal = byId<HTMLElement>('edit-profile-modal');
+const editProfileForm = byId<HTMLFormElement>('edit-profile-form');
+const editDisplayName = byId<HTMLInputElement>('edit-display-name');
+const editProfileError = byId<HTMLElement>('edit-profile-error');
+const avatarUploadStatus = byId<HTMLElement>('avatar-upload-status');
+const changePasswordModal = byId<HTMLElement>('change-password-modal');
+const profilePasswordForm = byId<HTMLFormElement>('profile-password-form');
+const profileOldPassword = byId<HTMLInputElement>('profile-old-password');
+const profileNewPassword = byId<HTMLInputElement>('profile-new-password');
+const profilePasswordError = byId<HTMLElement>('profile-password-error');
+const createChannelModal = byId<HTMLElement>('create-channel-modal');
+const createChannelForm = byId<HTMLFormElement>('create-channel-modal-form');
+const createChannelName = byId<HTMLInputElement>('create-channel-name');
+const createChannelKind = byId<HTMLSelectElement>('create-channel-kind');
+const createChannelError = byId<HTMLElement>('create-channel-error');
+const createChannelSubmit =
+    byId<HTMLButtonElement>('create-channel-submit');
+
+let device: DeviceInfo = {id: '', name: '', platform: 'windows'};
+let currentUser: UserInfo|null = null;
+let authState = 'logged_out';
+let room: RoomInfo = {};
+let channels: ChannelInfo[] = [];
+let activeChannelId = '';
+let pendingOpenChannelId = '';
+let channelSearch = '';
+let currentTab: TabName = 'channels';
+let sessions: SessionInfo[] = [];
+let sessionsLoaded = false;
+let sessionsLoading = false;
+let creatingChannel = false;
+let onlineUsers: OnlineUserInfo[] = [];
+let presenceReceived = false;
+let connectionReady = false;
+let signalingState = 'disconnected';
+let hasOlderMessages = false;
+let loadingOlderMessages = false;
+let olderLoadTimer: number | undefined;
+
+const messagesByChannel = new Map<string, Map<string, MessageInfo>>();
+const uploadTasks = new Map<string, TransferTask>();
+const downloadTasks = new Map<string, TransferTask>();
+const knownUsers = new Map<string, KnownUser>();
+const emojiDisplayCache = new Map<string, string>();
+const emojiRequests = new Set<string>();
+
+let emojiPicker!: EmojiPicker;
+const imageStore = new ImageStore(handler, () => {
+  if (emojiPicker.isVisible()) {
+    emojiPicker.render();
+  }
+});
+emojiPicker = new EmojiPicker({
+  backend: handler,
+  imageStore,
+  input: messageInput,
+  canSendSticker: () => Boolean(activeChannelId && currentTextChannel()),
+  setStatus: setChatStatus,
+});
+
+function setAvatarElement(element: HTMLElement, name: string,
+                          avatarFileId?: string): void {
+  element.textContent = avatarInitial(name);
+  element.style.backgroundImage = '';
+  element.classList.remove('has-image');
+  delete element.dataset['imageKey'];
+  if (avatarFileId) {
+    imageStore.bind(
+        element, avatarFileId, 'avatar', 'avatar', avatarInitial(name));
+  }
+}
+
+function createAvatar(id: string, name: string, extraClass = '',
+                      avatarFileId = ''): HTMLElement {
+  const avatar = document.createElement('div');
+  avatar.className =
+      `avatar ${avatarVariantClass(id, currentUser?.id || '')} ${extraClass}`
+          .trim();
+  setAvatarElement(avatar, name || id, avatarFileId);
+  return avatar;
+}
+
+function createStickerElement(fileId: string, mime?: string,
+                              name?: string): HTMLElement {
+  const sticker = document.createElement('div');
+  sticker.className = 'message-sticker';
+  if (!fileId) {
+    sticker.textContent = '表情';
+    return sticker;
+  }
+  const variant = preferredImageVariant(mime, name);
+  imageStore.bind(sticker, fileId, variant, 'sticker', '表情加载中…');
+  return sticker;
+}
+
+function createAttachmentImage(attachment: AttachmentInfo): HTMLElement {
+  const preview = document.createElement('div');
+  preview.className = 'attachment-image';
+  preview.title = attachment.name || '图片';
+  if (attachment.file_id) {
+    const variant = preferredImageVariant(attachment.mime, attachment.name);
+    imageStore.bind(preview, attachment.file_id, variant, 'attachment',
+        '图片加载中…');
+  } else {
+    preview.textContent = '图片';
+  }
+  preview.addEventListener('click', () => {
+    void openAttachment(attachment);
+  });
+  return preview;
+}
+
+function logEvent(line: string): void {
+  const now = new Date().toLocaleTimeString();
+  eventLog.textContent = `${now} ${line}\n${eventLog.textContent ?? ''}`;
+  if (eventLog.textContent.length > 12000) {
+    eventLog.textContent = eventLog.textContent.slice(0, 12000);
+  }
+}
+
+function showView(name: keyof typeof views): void {
+  for (const key of Object.keys(views) as Array<keyof typeof views>) {
+    views[key].hidden = key !== name;
+  }
+  document.body.dataset['view'] = name;
+}
+
+function setAuthError(message: string): void {
+  authError.textContent = message;
+  authError.hidden = message.length === 0;
+}
+
+function setPasswordError(message: string): void {
+  passwordError.textContent = message;
+  passwordError.hidden = message.length === 0;
+}
+
+function setModalError(element: HTMLElement, message: string): void {
+  element.textContent = message;
+  element.hidden = message.length === 0;
+}
+
+function setChatStatus(message: string): void {
+  chatStatus.textContent = message;
+}
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  return target instanceof Element &&
+      Boolean(target.closest('input, textarea, [contenteditable="true"]'));
+}
+
+function setProfileStorageStatus(message: string): void {
+  profileStorageStatus.textContent = message;
+}
+
+function setConnectionStatus(state: string): void {
+  const labels: Record<string, string> = {
+    ready: '在线',
+    connected: '在线',
+    connecting: '连接中',
+    authenticating: '认证中',
+    reconnecting: '重连中',
+    disconnected: '离线',
+    offline: '离线',
+  };
+  signalingState = state;
+  connectionStatus.textContent = labels[state] || state;
+  const online = state === 'ready' || state === 'connected';
+  connectionReady = online;
+  connectionStatus.classList.toggle('online', online);
+  connectionStatus.title = `连接状态：${state}`;
+}
+
+function updateKnownUser(id: string, name: string, avatarFileId?: string): void {
+  if (!id) {
+    return;
+  }
+  const existing = knownUsers.get(id);
+  knownUsers.set(id, {
+    id,
+    name: name || existing?.name || id,
+    avatarFileId: avatarFileId === undefined ?
+        (existing?.avatarFileId || '') : avatarFileId,
+  });
+}
+
+function updateMessageSenderProfile(
+    userId: string,
+    displayName: string,
+    avatarFileId?: string,
+): void {
+  for (const channelMessages of messagesByChannel.values()) {
+    for (const message of channelMessages.values()) {
+      if (message.sender_id !== userId) {
+        continue;
+      }
+      if (displayName) {
+        message.sender_name = displayName;
+      }
+      if (avatarFileId !== undefined) {
+        message.sender_avatar_file_id = avatarFileId;
+      }
+    }
+  }
+}
+
+function renderUser(): void {
+  if (!currentUser) {
+    profileName.textContent = 'Velo user';
+    profileUsername.textContent = '@username';
+    accountIdUsername.textContent = '@username';
+    setAvatarElement(profileAvatar, 'V');
+    return;
+  }
+  updateKnownUser(currentUser.id,
+      currentUser.display_name || currentUser.username,
+      currentUser.avatar_file_id);
+  const displayName =
+      currentUser.display_name || currentUser.username || 'Velo user';
+  const username = currentUser.username || '';
+  profileName.textContent = displayName;
+  profileUsername.textContent = `@${username} · 在线`;
+  accountIdUsername.textContent = `@${username}`;
+  setAvatarElement(profileAvatar, displayName, currentUser.avatar_file_id);
+}
+
+function compareChannels(a: ChannelInfo, b: ChannelInfo): number {
+  if (a.kind !== b.kind) {
+    return a.kind === 'text' ? -1 : 1;
+  }
+  return (a.name || a.id).localeCompare(b.name || b.id, 'zh-CN');
+}
+
+function renderRoomHeader(): void {
+  const name = room.name || room.id || 'SKTalk';
+  roomNameElement.textContent = name;
+  const textCount = channels.filter((c) => c.kind === 'text').length;
+  const voiceCount = channels.filter((c) => c.kind !== 'text').length;
+  const onlineMembers = collectActiveMembers().length;
+  roomSubtitleElement.textContent =
+      `${channels.length} 个频道 · ${onlineMembers} 人在线` +
+      (textCount + voiceCount > 0 ? '' : ' · 正在加载');
+}
+
+function renderChannelList(): void {
+  textChannelList.replaceChildren();
+  voiceChannelList.replaceChildren();
+  const query = channelSearch.trim().toLowerCase();
+  const sorted = [...channels].sort(compareChannels);
+  let textShown = 0;
+  let voiceShown = 0;
+
+  for (const channel of sorted) {
+    const preview = channel.last_message?.preview || '';
+    const sender = channel.last_message?.sender_name || '';
+    const haystack = `${channel.name || ''} ${preview} ${channel.id}`.toLowerCase();
+    if (query && !haystack.includes(query)) {
+      continue;
+    }
+    const isVoice = channel.kind === 'voice';
+
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `channel-item ${isVoice ? 'voice-item' : ''} ` +
+        (channel.id === activeChannelId ? 'active' : '');
+    button.title = channel.name || channel.id;
+
+    const top = document.createElement('div');
+    top.className = 'channel-top';
+    const kind = document.createElement('span');
+    kind.className = 'channel-kind';
+    kind.textContent = isVoice ? '◉' : '#';
+    const name = document.createElement('span');
+    name.className = 'channel-name';
+    name.textContent = channel.name || channel.id;
+    top.append(kind, name);
+
+    if (channel.unread_count && channel.unread_count > 0) {
+      const unread = document.createElement('span');
+      unread.className = 'unread';
+      unread.textContent = String(channel.unread_count);
+      top.append(unread);
+    }
+    button.append(top);
+
+    if (isVoice) {
+      const meta = document.createElement('div');
+      meta.className = 'voice-meta';
+      const voiceCount = channel.voice?.count ?? channel.member_count ?? 0;
+      meta.textContent =
+          voiceCount > 0 ? `${voiceCount} 人在麦 · 点击进入` : '空闲 · 点击开始语音';
+      button.append(meta);
+      voiceShown++;
+    } else {
+      const previewLine = document.createElement('div');
+      previewLine.className = 'channel-preview';
+      previewLine.textContent =
+          preview ? (sender ? `${sender}：${preview}` : preview) : '暂无消息';
+      button.append(previewLine);
+      textShown++;
+    }
+
+    button.addEventListener('click', () => {
+      if (isVoice) {
+        setChatStatus('Windows 语音将在下一阶段支持');
+        return;
+      }
+      activeChannelId = channel.id;
+      pendingOpenChannelId = channel.id;
+      updateChatHeader(channel);
+      renderChannelList();
+      handler.openChannel(channel.id);
+    });
+    item.append(button);
+    (isVoice ? voiceChannelList : textChannelList).append(item);
+  }
+
+  if (textShown === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'channel-empty';
+    empty.textContent = query ? '没有匹配的文字频道' : '暂无文字频道';
+    textChannelList.append(empty);
+  }
+  if (voiceShown === 0) {
+    const empty = document.createElement('li');
+    empty.className = 'channel-empty';
+    empty.textContent = query ? '没有匹配的语音频道' : '暂无语音频道';
+    voiceChannelList.append(empty);
+  }
+  renderRoomHeader();
+}
+
+function currentTextChannel(): ChannelInfo|undefined {
+  return channels.find((channel) => channel.id === activeChannelId &&
+      channel.kind === 'text');
+}
+
+function defaultTextChannel(): ChannelInfo|undefined {
+  const textChannels = channels.filter((channel) => channel.kind === 'text');
+  if (textChannels.length === 0) {
+    return undefined;
+  }
+  return textChannels.find((channel) => channel.id === 'channel-general') ||
+      textChannels[0];
+}
+
+function updateChatHeader(channel?: ChannelInfo): void {
+  const active = channel || currentTextChannel();
+  if (!active) {
+    channelTitle.textContent = '闲聊茶馆';
+    channelSubtitle.textContent = '选择文字频道';
+    return;
+  }
+  channelTitle.textContent = active.name || active.id;
+  const memberCountValue = collectActiveMembers().length ||
+      active.member_count || 0;
+  channelSubtitle.textContent =
+      `文字频道 · ${memberCountValue > 0 ? memberCountValue + ' 人在线' : '默认打开'}`;
+  messageInput.placeholder = `在 ${active.name || active.id} 说点什么...`;
+}
+
+function ensureDefaultTextChannelOpen(): void {
+  if (authState !== 'logged_in') {
+    return;
+  }
+  const clicked = channels.find((channel) => channel.id === activeChannelId &&
+      channel.kind === 'text');
+  const target = clicked || defaultTextChannel();
+  if (!target) {
+    activeChannelId = '';
+    pendingOpenChannelId = '';
+    composer.hidden = true;
+    renderChannelList();
+    renderMessages();
+    renderMembers();
+    return;
+  }
+  if (target.id !== activeChannelId) {
+    activeChannelId = target.id;
+    updateChatHeader(target);
+    renderChannelList();
+    renderMessages();
+  }
+  if (pendingOpenChannelId !== target.id && !clicked) {
+    pendingOpenChannelId = target.id;
+    handler.openChannel(target.id);
+  }
+}
+
+function getActiveMessages(): MessageInfo[] {
+  const map = messagesByChannel.get(activeChannelId);
+  if (!map) {
+    return [];
+  }
+  return [...map.values()].sort((a, b) => {
+    const aSeq = a.server_seq ?? 0;
+    const bSeq = b.server_seq ?? 0;
+    if (aSeq !== bSeq && aSeq > 0 && bSeq > 0) {
+      return aSeq - bSeq;
+    }
+    return (a.created_at_ms ?? 0) - (b.created_at_ms ?? 0);
+  });
+}
+
+function collectActiveMembers(): KnownUser[] {
+  const result = new Map<string, KnownUser>();
+  if (presenceReceived) {
+    for (const user of onlineUsers) {
+      const known = knownUsers.get(user.id);
+      result.set(user.id, {
+        id: user.id,
+        name: user.display_name || user.username || known?.name || user.id,
+        avatarFileId: user.avatar_file_id || known?.avatarFileId || '',
+        derived: false,
+      });
+    }
+    return [...result.values()].sort((a, b) => {
+      if (currentUser && a.id === currentUser.id) {
+        return -1;
+      }
+      if (currentUser && b.id === currentUser.id) {
+        return 1;
+      }
+      return a.name.localeCompare(b.name, 'zh-CN');
+    });
+  }
+  // Fallback for servers without presence support: current user + chatter list.
+  if (currentUser) {
+    const name =
+        currentUser.display_name || currentUser.username || 'Velo user';
+    result.set(currentUser.id, {
+      id: currentUser.id,
+      name,
+      avatarFileId: currentUser.avatar_file_id,
+      derived: false,
+    });
+  }
+  const messages = getActiveMessages();
+  for (const message of messages) {
+    if (!message.sender_id) {
+      continue;
+    }
+    const isSelf = Boolean(currentUser && message.sender_id === currentUser.id);
+    if (isSelf) {
+      continue;
+    }
+    const known = knownUsers.get(message.sender_id);
+    result.set(message.sender_id, {
+      id: message.sender_id,
+      name: message.sender_name || known?.name || message.sender_id,
+      avatarFileId: message.sender_avatar_file_id || known?.avatarFileId || '',
+      derived: true,
+    });
+  }
+  return [...result.values()].sort((a, b) => {
+    if (currentUser && a.id === currentUser.id) {
+      return -1;
+    }
+    if (currentUser && b.id === currentUser.id) {
+      return 1;
+    }
+    return a.name.localeCompare(b.name, 'zh-CN');
+  });
+}
+
+function renderMembers(): void {
+  onlineMemberList.replaceChildren();
+  const members = collectActiveMembers();
+  memberCount.textContent = `${members.length} 人`;
+  for (const member of members) {
+    const isSelf = Boolean(currentUser && member.id === currentUser.id);
+    const item = document.createElement('li');
+    item.className = `member-item ${member.derived ? 'derived' : ''}`;
+    item.append(createAvatar(member.id, member.name, '', member.avatarFileId));
+    const info = document.createElement('div');
+    info.className = 'member-info';
+    const name = document.createElement('div');
+    name.className = 'member-name';
+    name.textContent = member.name;
+    const status = document.createElement('div');
+    status.className = 'member-status';
+    status.textContent = isSelf ? '你 · 在线' :
+        (member.derived ? '近期发言' : '在线');
+    info.append(name, status);
+    item.append(info);
+    onlineMemberList.append(item);
+  }
+  updateChatHeader();
+}
+
+function displayMessageBody(element: HTMLElement, body: string): void {
+  const cached = emojiDisplayCache.get(body);
+  if (cached !== undefined) {
+    element.textContent = cached;
+    return;
+  }
+  element.textContent = body;
+  element.dataset['emojiBody'] = body;
+  if (!body || emojiRequests.has(body) || !body.includes('[')) {
+    return;
+  }
+  emojiRequests.add(body);
+  void handler.getEmojiDisplayText(body).then(({text}) => {
+    emojiDisplayCache.set(body, text);
+    emojiRequests.delete(body);
+    document.querySelectorAll<HTMLElement>('[data-emoji-body]')
+        .forEach((candidate) => {
+          if (candidate.dataset['emojiBody'] === body) {
+            candidate.textContent = text;
+          }
+        });
+  }).catch(() => {
+    emojiRequests.delete(body);
+    // Keep the raw body when emoji expansion is unavailable.
+  });
+}
+
+function renderMessages(preserveScroll = false): void {
+  const previousScrollHeight = messagesElement.scrollHeight;
+  const previousScrollTop = messagesElement.scrollTop;
+  messagesElement.replaceChildren();
+  if (!activeChannelId || !currentTextChannel()) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = '选择一个文字频道开始聊天';
+    messagesElement.append(empty);
+    return;
+  }
+  const messages = getActiveMessages();
+  if (messages.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-state';
+    empty.textContent = '还没有消息，发一句打个招呼吧';
+    messagesElement.append(empty);
+    return;
+  }
+  const dividerRow = document.createElement('div');
+  dividerRow.className = 'day-divider-row';
+  const divider = document.createElement('span');
+  divider.className = 'day-divider';
+  divider.textContent = '今天';
+  dividerRow.append(divider);
+  messagesElement.append(dividerRow);
+
+  for (const message of messages) {
+    const mine = Boolean(currentUser && message.sender_id === currentUser.id);
+    const senderName =
+        mine ? (currentUser?.display_name || message.sender_name || '我') :
+               (message.sender_name || message.sender_id || '未知用户');
+    const senderAvatarFileId =
+        message.sender_avatar_file_id ||
+        knownUsers.get(message.sender_id)?.avatarFileId || '';
+    updateKnownUser(message.sender_id, senderName, senderAvatarFileId);
+
+    const row = document.createElement('div');
+    row.className = `message-row ${mine ? 'mine' : ''}`;
+    row.append(createAvatar(
+        message.sender_id, senderName, '', senderAvatarFileId));
+
+    const stack = document.createElement('div');
+    stack.className = 'message-stack';
+    const meta = document.createElement('div');
+    meta.className = 'message-meta';
+    const sender = document.createElement('span');
+    sender.className = 'message-sender';
+    sender.textContent = senderName;
+    const time = document.createElement('span');
+    time.textContent = formatTime(message.created_at_ms);
+    meta.append(sender, time);
+    stack.append(meta);
+
+    if (message.body) {
+      const bubble = document.createElement('div');
+      bubble.className = 'message-bubble';
+      displayMessageBody(bubble, message.body);
+      stack.append(bubble);
+    } else if (!message.attachments || message.attachments.length === 0) {
+      const bubble = document.createElement('div');
+      bubble.className = 'message-bubble';
+      bubble.textContent = `[${message.kind || '消息'}]`;
+      stack.append(bubble);
+    }
+
+    if (message.attachments && message.attachments.length > 0) {
+      let attachmentList: HTMLElement|null = null;
+      for (const attachment of message.attachments) {
+        if (attachment.sticker) {
+          stack.append(createStickerElement(
+              attachment.file_id, attachment.mime, attachment.name));
+          continue;
+        }
+        if (!attachmentList) {
+          attachmentList = document.createElement('div');
+          attachmentList.className = 'attachment-list';
+        }
+        const item = document.createElement('div');
+        item.className = 'attachment';
+        const rawName = attachment.name || attachment.file_id;
+        const extension = rawName.includes('.') ?
+            rawName.split('.').pop()?.toUpperCase().slice(0, 4) || '' : '';
+        const isImage = attachment.kind === 'image' ||
+            (attachment.mime || '').startsWith('image/');
+        if (isImage) {
+          item.classList.add('image-attachment');
+          item.append(createAttachmentImage(attachment));
+        } else {
+          const icon = document.createElement('div');
+          icon.className = 'attachment-icon';
+          icon.textContent = extension || 'FILE';
+          item.append(icon);
+        }
+
+        const info = document.createElement('div');
+        info.className = 'attachment-info';
+        const name = document.createElement('div');
+        name.className = 'attachment-name';
+        name.textContent = rawName;
+        const size = document.createElement('div');
+        size.className = 'attachment-size';
+        const sizeText = formatBytes(attachment.size || 0);
+        size.textContent = sizeText || '文件';
+        info.append(name, size);
+        item.append(info);
+
+        const actions = document.createElement('div');
+        actions.className = 'attachment-actions';
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.textContent = '打开';
+        open.addEventListener('click', () => {
+          void openAttachment(attachment);
+        });
+        const save = document.createElement('button');
+        save.type = 'button';
+        save.textContent = '另存为';
+        save.addEventListener('click', () => {
+          void saveAttachment(attachment);
+        });
+        actions.append(open, save);
+        if (isImage && attachment.file_id) {
+          const favorite = document.createElement('button');
+          favorite.type = 'button';
+          favorite.textContent = '收藏';
+          favorite.title = '收藏为表情';
+          favorite.addEventListener('click', () => {
+            handler.addSticker(attachment.file_id);
+            setChatStatus('已添加到收藏表情');
+          });
+          actions.append(favorite);
+        }
+        item.append(actions);
+        attachmentList.append(item);
+      }
+      if (attachmentList) {
+        stack.append(attachmentList);
+      }
+    }
+
+    if (message.status === 'pending') {
+      const state = document.createElement('div');
+      state.className = 'message-state';
+      state.textContent = '发送中…';
+      stack.append(state);
+    }
+
+    row.append(stack);
+    messagesElement.append(row);
+  }
+  if (preserveScroll) {
+    messagesElement.scrollTop =
+        messagesElement.scrollHeight - previousScrollHeight +
+        previousScrollTop;
+  } else {
+    messagesElement.scrollTop = messagesElement.scrollHeight;
+  }
+}
+
+function openChannelView(channel: ChannelInfo): void {
+  activeChannelId = channel.id;
+  pendingOpenChannelId = '';
+  hasOlderMessages = false;
+  loadingOlderMessages = false;
+  const existingIndex = channels.findIndex((item) => item.id === channel.id);
+  if (existingIndex >= 0) {
+    channels[existingIndex] = {...channels[existingIndex], ...channel};
+  } else {
+    channels = [...channels, channel];
+  }
+  setChatStatus('');
+  composer.hidden = channel.kind !== 'text';
+  updateChatHeader(channel);
+  renderChannelList();
+  renderMessages();
+  renderMembers();
+}
+
+function closeChannelView(channelId: string): void {
+  if (channelId !== activeChannelId) {
+    return;
+  }
+  activeChannelId = '';
+  pendingOpenChannelId = '';
+  hasOlderMessages = false;
+  loadingOlderMessages = false;
+  setChatStatus('');
+  renderChannelList();
+  ensureDefaultTextChannelOpen();
+  renderMessages();
+  renderMembers();
+}
+
+function renderTasks(): void {
+  renderTaskList(taskList, uploadTasks, downloadTasks, {
+    onOpen: (localPath) => {
+      handler.openLocalPath(localPath);
+    },
+    onDismiss: (task) => {
+      if (task.type === 'upload') {
+        uploadTasks.delete(task.id);
+      } else {
+        downloadTasks.delete(task.id);
+      }
+      renderTasks();
+    },
+    onCancel: (task) => {
+      if (task.type === 'upload') {
+        handler.cancelUpload(BigInt(task.id));
+      } else {
+        handler.cancelDownload(BigInt(task.id));
+      }
+    },
+  });
+}
+
+async function openAttachment(attachment: AttachmentInfo): Promise<void> {
+  if (!attachment.file_id) {
+    return;
+  }
+  const variant = 'original';
+  const {id} = await handler.startCachedDownload(attachment.file_id, variant);
+  const key = id.toString();
+  downloadTasks.set(key, {
+    id: key,
+    type: 'download',
+    purpose: 'open',
+    name: attachment.name || attachment.file_id,
+    status: 'queued',
+    progress: 0,
+    fileId: attachment.file_id,
+    variant,
+  });
+  renderTasks();
+}
+
+async function saveAttachment(attachment: AttachmentInfo): Promise<void> {
+  if (!attachment.file_id) {
+    return;
+  }
+  const defaultName = attachment.name || attachment.file_id;
+  const {path} = await handler.pickSaveFile(defaultName);
+  if (!path) {
+    return;
+  }
+  const variant = 'original';
+  const contentUrl = `/files/${attachment.file_id}/content?variant=${variant}`;
+  const {id} = await handler.startFileDownload(
+      attachment.file_id, contentUrl, defaultName,
+      attachment.mime || 'application/octet-stream',
+      attachment.kind || 'file', attachment.sha256 || '',
+      BigInt(Math.max(0, Math.trunc(attachment.size || 0))), path);
+  const key = id.toString();
+  downloadTasks.set(key, {
+    id: key,
+    type: 'download',
+    purpose: 'save',
+    name: defaultName,
+    status: 'queued',
+    progress: 0,
+    fileId: attachment.file_id,
+    variant,
+    destinationPath: path,
+  });
+  renderTasks();
+}
+
+async function pickAndUploadAttachment(): Promise<void> {
+  if (!activeChannelId || !currentTextChannel()) {
+    setChatStatus('请先打开一个文字频道');
+    return;
+  }
+  const channelId = activeChannelId;
+  const {json} = await handler.pickUploadFile();
+  const file = parseJson<PickedFilePayload>(json, {});
+  if (!file.path) {
+    return;
+  }
+  const name = file.name || file.path.split(/[\\/]/).pop() || 'attachment';
+  const mime = file.mime || 'application/octet-stream';
+  const {id} = await handler.startUpload(file.path, name, mime);
+  const key = id.toString();
+  uploadTasks.set(key, {
+    id: key,
+    type: 'upload',
+    purpose: 'chat',
+    name,
+    status: 'starting',
+    progress: 0,
+    channelId,
+  });
+  renderTasks();
+}
+
+async function pickAvatarUpload(): Promise<void> {
+  setModalError(editProfileError, '');
+  const {json} = await handler.pickUploadFile();
+  const file = parseJson<PickedFilePayload>(json, {});
+  if (!file.path) {
+    return;
+  }
+  const name = file.name || file.path.split(/[\\/]/).pop() || 'avatar';
+  const mime = file.mime || 'application/octet-stream';
+  const {id} = await handler.startUpload(file.path, name, mime);
+  const key = id.toString();
+  uploadTasks.set(key, {
+    id: key,
+    type: 'upload',
+    purpose: 'avatar',
+    name,
+    status: 'starting',
+    progress: 0,
+  });
+  avatarUploadStatus.textContent = `正在上传 ${name}…`;
+  renderTasks();
+}
+
+function renderDevices(): void {
+  deviceList.replaceChildren();
+  if (!sessionsLoaded) {
+    const loading = document.createElement('div');
+    loading.className = 'empty-note';
+    loading.textContent = sessionsLoading ? '正在加载登录设备…' : '打开此页面即可加载登录设备';
+    deviceList.append(loading);
+    return;
+  }
+  if (sessions.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'empty-note';
+    empty.textContent = '暂无登录设备记录';
+    deviceList.append(empty);
+    return;
+  }
+  const sorted = [...sessions].sort((a, b) => Number(b.current) - Number(a.current));
+  for (const session of sorted) {
+    const row = document.createElement('div');
+    row.className = 'device-row';
+    const icon = document.createElement('div');
+    icon.className = 'device-icon';
+    icon.textContent = session.platform.toLowerCase().includes('win') ? 'PC' : 'APP';
+    const info = document.createElement('div');
+    info.className = 'device-info';
+    const name = document.createElement('div');
+    name.className = 'device-name';
+    name.textContent = session.device_name || session.device_id || '未知设备';
+    const meta = document.createElement('div');
+    meta.className = 'device-meta';
+    const platform = session.platform === 'windows' ? 'Windows' :
+        (session.platform || '未知平台');
+    const timeText = session.last_used_at ?
+        `最后活跃 ${formatDateTime(session.last_used_at)}` :
+        `创建于 ${formatDateTime(session.created_at)}`;
+    meta.textContent = `${platform} · ${timeText}`;
+    info.append(name, meta);
+    row.append(icon, info);
+    if (session.current) {
+      const badge = document.createElement('span');
+      badge.className = 'current-badge';
+      badge.textContent = '当前';
+      row.append(badge);
+    } else {
+      const revoke = document.createElement('button');
+      revoke.type = 'button';
+      revoke.className = 'text-button';
+      revoke.textContent = '下线';
+      revoke.addEventListener('click', () => {
+        handler.revokeSession(session.id);
+      });
+      row.append(revoke);
+    }
+    deviceList.append(row);
+  }
+}
+
+function renderProfile(): void {
+  renderUser();
+  profileChannelCount.textContent = `${channels.length} 个频道`;
+  profileDeviceCount.textContent =
+      sessionsLoaded ? `${sessions.length} 台` : '...';
+  renderDevices();
+}
+
+function selectTab(tab: TabName): void {
+  currentTab = tab;
+  navChannels.classList.toggle('active', tab === 'channels');
+  navProfile.classList.toggle('active', tab === 'profile');
+  channelsLayout.hidden = tab !== 'channels';
+  profileView.hidden = tab !== 'profile';
+  if (tab === 'profile') {
+    renderProfile();
+    if (authState === 'logged_in' && !sessionsLoading) {
+      sessionsLoading = true;
+      handler.loadSessions();
+      renderDevices();
+    }
+  } else {
+    renderChannelList();
+    renderMembers();
+  }
+}
+
+function openModal(element: HTMLElement): void {
+  element.hidden = false;
+}
+
+function closeModal(element: HTMLElement): void {
+  element.hidden = true;
+}
+
+function closeAllModals(): void {
+  closeModal(editProfileModal);
+  closeModal(changePasswordModal);
+  closeModal(createChannelModal);
+}
+
+function openEditProfileModal(): void {
+  if (!currentUser) {
+    return;
+  }
+  editDisplayName.value =
+      currentUser.display_name || currentUser.username || '';
+  avatarUploadStatus.textContent = currentUser.avatar_file_id ?
+      `已绑定头像 ${currentUser.avatar_file_id.slice(0, 8)}` :
+      '尚未设置头像，上传图片即可更新';
+  setModalError(editProfileError, '');
+  openModal(editProfileModal);
+  editDisplayName.focus();
+}
+
+function openChangePasswordModal(): void {
+  profileOldPassword.value = '';
+  profileNewPassword.value = '';
+  setModalError(profilePasswordError, '');
+  openModal(changePasswordModal);
+  profileOldPassword.focus();
+}
+
+function openCreateChannelModal(kind: 'text'|'voice'): void {
+  createChannelName.value = '';
+  createChannelKind.value = kind;
+  creatingChannel = false;
+  createChannelSubmit.disabled = false;
+  createChannelSubmit.textContent = '创建';
+  setModalError(createChannelError, '');
+  openModal(createChannelModal);
+  createChannelName.focus();
+}
+
+function finishCreateChannelRequest(): void {
+  creatingChannel = false;
+  createChannelSubmit.disabled = false;
+  createChannelSubmit.textContent = '创建';
+}
+
+function handleAuthState(state: string): void {
+  authState = state;
+  logEvent(`auth.state=${state}`);
+  if (state === 'restoring' || state === 'authenticating') {
+    showView('restoring');
+    byId<HTMLElement>('restoring-text').textContent =
+        state === 'restoring' ? '正在恢复会话…' : '正在登录…';
+    return;
+  }
+  if (state === 'password_change_required') {
+    setPasswordError('');
+    showView('password');
+    return;
+  }
+  if (state === 'logged_in') {
+    setAuthError('');
+    closeAllModals();
+    showView('home');
+    renderUser();
+    renderChannelList();
+    renderMessages();
+    renderMembers();
+    renderTasks();
+    selectTab(currentTab);
+    ensureDefaultTextChannelOpen();
+    return;
+  }
+  if (state === 'network_unavailable') {
+    setAuthError('网络不可用，请检查网络后重试');
+    loginButton.disabled = false;
+    registerButton.disabled = false;
+    showView('login');
+    return;
+  }
+  if (state === 'logged_out' || state === 'logging_out') {
+    currentUser = null;
+    channels = [];
+    room = {};
+    activeChannelId = '';
+    pendingOpenChannelId = '';
+    onlineUsers = [];
+    presenceReceived = false;
+    connectionReady = false;
+    signalingState = 'disconnected';
+    hasOlderMessages = false;
+    loadingOlderMessages = false;
+    messagesByChannel.clear();
+    sessions = [];
+    sessionsLoaded = false;
+    sessionsLoading = false;
+    knownUsers.clear();
+    imageStore.clear();
+    emojiPicker.reset();
+    currentTab = 'channels';
+    loginButton.disabled = false;
+    registerButton.disabled = false;
+    closeAllModals();
+    renderUser();
+    renderProfile();
+    renderMessages();
+    selectTab('channels');
+    showView('login');
+  }
+}
+
+function handleUploadEvent(type: string, payload: string): void {
+  const data = parseJson<UploadEventPayload>(payload, {});
+  const key = normalizeId(data.upload_id);
+  const task = uploadTasks.get(key);
+
+  switch (type) {
+    case 'upload.progress': {
+      if (!task) {
+        break;
+      }
+      const phase = data.phase || 'uploading';
+      task.status = phase;
+      task.progress = Math.max(
+          0, Math.min(100, (data.overall_progress || 0) * 100));
+      if (task.purpose === 'avatar' && !editProfileModal.hidden) {
+        avatarUploadStatus.textContent =
+            `正在上传 ${task.name}… ${Math.round(task.progress)}%`;
+      }
+      renderTasks();
+      break;
+    }
+    case 'upload.retrying':
+    case 'upload.recreating': {
+      if (!task) {
+        break;
+      }
+      task.status = type === 'upload.retrying' ? 'retrying' : 'recreating';
+      renderTasks();
+      break;
+    }
+    case 'upload.completed': {
+      if (!task) {
+        break;
+      }
+      const file = data.file || {};
+      const fileId = file.id || '';
+      const fileMime = file.mime || 'application/octet-stream';
+      const fileKind = file.kind || 'file';
+      const fileSize = Number(file.size_bytes || 0);
+      task.status = 'completed';
+      task.progress = 100;
+      renderTasks();
+      if (task.purpose === 'avatar') {
+        if (fileId) {
+          avatarUploadStatus.textContent = '头像上传完成，正在保存资料…';
+          handler.updateProfile(
+              editDisplayName.value.trim() ||
+                  currentUser?.display_name || '',
+              fileId);
+        } else {
+          avatarUploadStatus.textContent = '上传完成但未返回文件 ID';
+        }
+        uploadTasks.delete(key);
+        renderTasks();
+        break;
+      }
+      renderTasks();
+      if (fileId) {
+        if (task.channelId && task.channelId !== activeChannelId) {
+          activeChannelId = task.channelId;
+          pendingOpenChannelId = task.channelId;
+          handler.openChannel(task.channelId);
+        }
+        handler.sendChatAttachment(
+            fileId, fileKind, task.name, fileMime,
+            BigInt(Math.max(0, Math.trunc(fileSize))), false);
+        uploadTasks.delete(key);
+        renderTasks();
+      }
+      break;
+    }
+    case 'upload.failed': {
+      if (!task) {
+        break;
+      }
+      task.status = 'failed';
+      task.error = [data.code, data.message].filter(Boolean).join(': ') ||
+          '上传失败';
+      if (task.purpose === 'avatar') {
+        avatarUploadStatus.textContent = `头像上传失败：${task.error}`;
+        setModalError(editProfileError, avatarUploadStatus.textContent);
+      }
+      renderTasks();
+      break;
+    }
+    case 'upload.canceled': {
+      uploadTasks.delete(key);
+      if (task?.purpose === 'avatar') {
+        avatarUploadStatus.textContent = '头像上传已取消';
+      }
+      renderTasks();
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+function handleDownloadEvent(type: string, payload: string): void {
+  const data = parseJson<DownloadEventPayload>(payload, {});
+  if (imageStore.handleDownloadEvent(type, data)) {
+    return;
+  }
+  const key = normalizeId(data.download_id);
+  const task = downloadTasks.get(key);
+
+  switch (type) {
+    case 'download.progress': {
+      if (!task) {
+        break;
+      }
+      task.status = 'downloading';
+      const total = Number(data.total_bytes || 0);
+      const done = Number(data.downloaded_bytes || 0);
+      if (total > 0) {
+        task.progress = Math.max(0, Math.min(100, (done * 100) / total));
+      }
+      renderTasks();
+      break;
+    }
+    case 'download.retrying': {
+      if (!task) {
+        break;
+      }
+      task.status = 'retrying';
+      renderTasks();
+      break;
+    }
+    case 'download.completed': {
+      if (!task) {
+        break;
+      }
+      const localPath = data.file?.local_path || '';
+      task.status = 'completed';
+      task.progress = 100;
+      task.localPath = localPath;
+      renderTasks();
+      if (task.purpose === 'open' && localPath) {
+        handler.openLocalPath(localPath);
+      }
+      break;
+    }
+    case 'download.failed': {
+      if (!task) {
+        break;
+      }
+      task.status = 'failed';
+      task.error = [data.code, data.message].filter(Boolean).join(': ') ||
+          '下载失败';
+      renderTasks();
+      break;
+    }
+    case 'download.canceled': {
+      downloadTasks.delete(key);
+      renderTasks();
+      break;
+    }
+    case 'download.cache.cleared': {
+      setProfileStorageStatus('下载缓存已清理');
+      setChatStatus('下载缓存已清理');
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+function handleEvent(type: string, payload: string): void {
+  logEvent(`event ${type} ${payload}`);
+  if (type.startsWith('upload.')) {
+    handleUploadEvent(type, payload);
+    return;
+  }
+  if (type.startsWith('download.')) {
+    handleDownloadEvent(type, payload);
+    return;
+  }
+  switch (type) {
+    case 'auth.state': {
+      const data = parseJson<AuthStatePayload>(payload, {});
+      if (data.state) {
+        handleAuthState(data.state);
+      }
+      break;
+    }
+    case 'auth.user': {
+      const user = parseJson<UserInfo>(payload, {
+        id: '',
+        username: '',
+        display_name: '',
+        avatar_file_id: '',
+        password_change_required: false,
+      });
+      currentUser = user;
+      updateKnownUser(user.id,
+          user.display_name || user.username, user.avatar_file_id || '');
+      if (user.id && onlineUsers.length > 0) {
+        onlineUsers = onlineUsers.map((online) => {
+          if (online.id !== user.id) {
+            return online;
+          }
+          return {
+            ...online,
+            username: user.username || online.username,
+            display_name: user.display_name || online.display_name,
+            avatar_file_id: user.avatar_file_id || '',
+          };
+        });
+      }
+      renderUser();
+      renderMessages();
+      renderMembers();
+      renderProfile();
+      break;
+    }
+    case 'auth.error': {
+      const data = parseJson<ErrorPayload>(payload, {});
+      const message = formatErrorMessage(data, '认证失败');
+      setAuthError(message);
+      loginButton.disabled = false;
+      registerButton.disabled = false;
+      if (authState !== 'logged_in') {
+        showView('login');
+      }
+      break;
+    }
+    case 'auth.offline': {
+      setChatStatus('离线模式');
+      logEvent('auth offline: using cached session');
+      break;
+    }
+    case 'auth.sessions': {
+      const data = parseJson<SessionsPayload>(payload, {});
+      sessions = Array.isArray(data.sessions) ? data.sessions : [];
+      sessionsLoaded = true;
+      sessionsLoading = false;
+      renderProfile();
+      break;
+    }
+    case 'auth.sessions.error': {
+      const data = parseJson<ErrorPayload>(payload, {});
+      sessionsLoaded = true;
+      sessionsLoading = false;
+      deviceList.replaceChildren();
+      const error = document.createElement('div');
+      error.className = 'empty-note';
+      error.textContent = formatErrorMessage(data, '加载登录设备失败');
+      deviceList.append(error);
+      break;
+    }
+    case 'auth.session.revoked': {
+      const data = parseJson<SessionRevokedPayload>(payload, {});
+      if (data.id) {
+        sessions = sessions.filter((session) => session.id !== data.id);
+        renderProfile();
+      }
+      break;
+    }
+    case 'auth.profile.updated': {
+      closeModal(editProfileModal);
+      avatarUploadStatus.textContent = '';
+      setProfileStorageStatus('个人资料已更新');
+      renderProfile();
+      break;
+    }
+    case 'auth.profile.error': {
+      const data = parseJson<ErrorPayload>(payload, {});
+      setModalError(editProfileError, formatErrorMessage(data, '保存资料失败'));
+      break;
+    }
+    case 'auth.password.changed': {
+      closeModal(changePasswordModal);
+      setPasswordError('');
+      setProfileStorageStatus('密码已修改');
+      if (authState === 'password_change_required') {
+        showView('login');
+      }
+      break;
+    }
+    case 'auth.password.error': {
+      const data = parseJson<ErrorPayload>(payload, {});
+      const message = formatErrorMessage(data, '修改密码失败');
+      setPasswordError(message);
+      setModalError(profilePasswordError, message);
+      break;
+    }
+    case 'room.state': {
+      const data = parseJson<RoomStatePayload>(payload, {});
+      room = {
+        joined: data.joined,
+        id: data.room_id || room.id,
+        name: data.room_name || room.name,
+        domain_id: data.domain_id || room.domain_id,
+      };
+      renderRoomHeader();
+      break;
+    }
+    case 'room.presence': {
+      const data = parseJson<PresencePayload>(payload, {});
+      onlineUsers = Array.isArray(data.users) ?
+          data.users.filter((user) => Boolean(user.id)) : [];
+      presenceReceived = true;
+      for (const user of onlineUsers) {
+        updateKnownUser(user.id,
+            user.display_name || user.username || user.id,
+            user.avatar_file_id || '');
+      }
+      renderMembers();
+      renderRoomHeader();
+      renderMessages();
+      break;
+    }
+    case 'room.channels': {
+      const data = parseJson<ChannelsPayload>(payload, {});
+      if (Array.isArray(data.channels)) {
+        channels = data.channels;
+        renderChannelList();
+        ensureDefaultTextChannelOpen();
+        renderMembers();
+        if (currentTab === 'profile') {
+          renderProfile();
+        }
+      }
+      break;
+    }
+    case 'room.channel.created': {
+      const data = parseJson<ChannelPayload>(payload, {});
+      if (data.channel) {
+        if (!channels.some((channel) => channel.id === data.channel?.id)) {
+          channels = [...channels, data.channel];
+        }
+        renderChannelList();
+        if (currentTab === 'profile') {
+          renderProfile();
+        }
+        setChatStatus(`已创建频道：${data.channel.name || data.channel.id}`);
+      }
+      finishCreateChannelRequest();
+      closeModal(createChannelModal);
+      break;
+    }
+    case 'chat.channel.opened': {
+      const data = parseJson<ChannelPayload>(payload, {});
+      if (data.channel) {
+        openChannelView(data.channel);
+      }
+      break;
+    }
+    case 'chat.channel.closed': {
+      const data = parseJson<ChannelClosedPayload>(payload, {});
+      if (data.channel_id) {
+        closeChannelView(data.channel_id);
+      }
+      break;
+    }
+    case 'chat.message.added':
+    case 'chat.message.updated': {
+      const data = parseJson<MessagePayload>(payload, {});
+      const message = data.message;
+      if (!message || !message.id || !message.channel_id) {
+        break;
+      }
+      const senderAvatarFileId = message.sender_avatar_file_id ||
+          knownUsers.get(message.sender_id)?.avatarFileId || '';
+      updateKnownUser(message.sender_id,
+          message.sender_name || message.sender_id, senderAvatarFileId);
+      let channelMessages = messagesByChannel.get(message.channel_id);
+      if (!channelMessages) {
+        channelMessages = new Map<string, MessageInfo>();
+        messagesByChannel.set(message.channel_id, channelMessages);
+      }
+      channelMessages.set(message.id, message);
+      if (message.channel_id === activeChannelId) {
+        renderMessages();
+        renderMembers();
+      }
+      break;
+    }
+    case 'chat.message.deleted': {
+      const data = parseJson<MessageDeletedPayload>(payload, {});
+      if (data.channel_id && data.message_id) {
+        messagesByChannel.get(data.channel_id)?.delete(data.message_id);
+        if (data.channel_id === activeChannelId) {
+          renderMessages();
+          renderMembers();
+        }
+      }
+      break;
+    }
+    case 'chat.sender.updated': {
+      const data = parseJson<SenderUpdatedPayload>(payload, {});
+      if (data.user_id) {
+        const userId = data.user_id;
+        const displayName = data.display_name || userId;
+        const hasAvatar = typeof data.avatar_file_id === 'string';
+        const avatarFileId = hasAvatar ? (data.avatar_file_id || '') : undefined;
+        updateKnownUser(userId, displayName, avatarFileId);
+        updateMessageSenderProfile(userId, displayName, avatarFileId);
+        onlineUsers = onlineUsers.map((online) => {
+          if (online.id !== userId) {
+            return online;
+          }
+          return {
+            ...online,
+            display_name: data.display_name || online.display_name,
+            avatar_file_id: hasAvatar ?
+                (avatarFileId || '') : online.avatar_file_id,
+          };
+        });
+        if (currentUser && currentUser.id === userId) {
+          currentUser = {
+            ...currentUser,
+            display_name: data.display_name || currentUser.display_name,
+            avatar_file_id: hasAvatar ?
+                (avatarFileId || '') : currentUser.avatar_file_id,
+          };
+          renderUser();
+          renderProfile();
+        }
+        renderMessages();
+        renderMembers();
+      }
+      break;
+    }
+    case 'chat.channel.activity': {
+      const data = parseJson<ChannelActivityPayload>(payload, {});
+      if (data.channel_id) {
+        const channel = channels.find((c) => c.id === data.channel_id);
+        if (channel) {
+          channel.unread_count = data.unread_count ?? channel.unread_count;
+          if (data.preview) {
+            channel.last_message = {
+              ...(channel.last_message || {}),
+              preview: data.preview,
+            };
+          }
+          renderChannelList();
+        }
+      }
+      break;
+    }
+    case 'chat.history.loaded': {
+      const data = parseJson<HistoryLoadedPayload>(payload, {});
+      let preserveScroll = false;
+      if (!data.channel_id || data.channel_id === activeChannelId) {
+        hasOlderMessages = Boolean(data.has_older);
+        if (loadingOlderMessages) {
+          preserveScroll = true;
+          loadingOlderMessages = false;
+          if (olderLoadTimer !== undefined) {
+            window.clearTimeout(olderLoadTimer);
+            olderLoadTimer = undefined;
+          }
+        }
+      }
+      setChatStatus('');
+      renderMessages(preserveScroll);
+      break;
+    }
+    case 'chat.error': {
+      const data = parseJson<ErrorPayload>(payload, {});
+      const message = formatErrorMessage(data, '聊天发生错误');
+      if (data.request_type === 'channel.create' &&
+          !createChannelModal.hidden) {
+        finishCreateChannelRequest();
+        setModalError(createChannelError, message);
+      } else {
+        setChatStatus([data.code, data.message].filter(Boolean).join(': ') ||
+            '聊天发生错误');
+      }
+      break;
+    }
+    case 'signaling.state': {
+      const data = parseJson<SignalingStatePayload>(payload, {});
+      if (data.state) {
+        setConnectionStatus(data.state);
+        if (creatingChannel && !connectionReady) {
+          finishCreateChannelRequest();
+          if (!createChannelModal.hidden) {
+            setModalError(createChannelError,
+                '连接已断开，创建未完成，请重试');
+          }
+        }
+      }
+      break;
+    }
+    case 'stickers.updated': {
+      emojiPicker.handleStickersUpdated(parseJson<StickersPayload>(payload, {}));
+      break;
+    }
+    default:
+      break;
+  }
+}
+
+class Observer implements VeloUiObserverInterface {
+  onEvent(type: string, payload: string): void {
+    handleEvent(type, payload);
+  }
+}
+
+function loadRememberedAccount(): void {
+  try {
+    const stored = localStorage.getItem('velo.rememberedAccount');
+    if (stored) {
+      usernameInput.value = stored;
+      rememberAccount.checked = true;
+    }
+  } catch {
+    // localStorage may be unavailable in restricted WebUI contexts.
+  }
+}
+
+function saveRememberedAccount(username: string, remember: boolean): void {
+  try {
+    if (remember) {
+      localStorage.setItem('velo.rememberedAccount', username);
+    } else {
+      localStorage.removeItem('velo.rememberedAccount');
+    }
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
+async function bootstrap(): Promise<void> {
+  try {
+    const {json} = await handler.getBootstrap();
+    const info = parseJson<BootstrapInfo>(json, {});
+    if (info.device) {
+      device = info.device;
+    }
+    if (info.user) {
+      currentUser = info.user;
+      updateKnownUser(currentUser.id,
+          currentUser.display_name || currentUser.username,
+          currentUser.avatar_file_id || '');
+    }
+    if (info.room) {
+      room = info.room;
+    }
+    if (Array.isArray(info.channels)) {
+      channels = info.channels;
+    }
+    if (Array.isArray(info.online_users)) {
+      onlineUsers = info.online_users.filter((user) => Boolean(user.id));
+      presenceReceived = true;
+      for (const user of onlineUsers) {
+        updateKnownUser(user.id,
+            user.display_name || user.username || user.id,
+            user.avatar_file_id || '');
+      }
+    }
+    renderUser();
+    renderChannelList();
+    renderTasks();
+    renderProfile();
+    if (info.auth_state === 'logged_in' ||
+        info.auth_state === 'password_change_required') {
+      handleAuthState(info.auth_state);
+    } else {
+      showView('restoring');
+    }
+  } catch (error) {
+    logEvent(`bootstrap failed: ${String(error)}`);
+    showView('login');
+  }
+}
+
+function setupEvents(): void {
+  byId<HTMLFormElement>('login-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    setAuthError('');
+    const username = usernameInput.value.trim();
+    const password = passwordInput.value;
+    if (!username || !password) {
+      setAuthError('请输入账号和密码');
+      return;
+    }
+    saveRememberedAccount(username, rememberAccount.checked);
+    loginButton.disabled = true;
+    registerButton.disabled = true;
+    showView('restoring');
+    byId<HTMLElement>('restoring-text').textContent = '正在登录…';
+    handler.login(
+        username, password, device.id,
+        device.name || 'Windows PC', device.platform || 'windows');
+  });
+
+  registerButton.addEventListener('click', () => {
+    setAuthError('');
+    const username = usernameInput.value.trim();
+    const password = passwordInput.value;
+    if (!username || !password) {
+      setAuthError('请输入账号和密码');
+      return;
+    }
+    saveRememberedAccount(username, rememberAccount.checked);
+    loginButton.disabled = true;
+    registerButton.disabled = true;
+    handler.register(
+        username, password, device.id,
+        device.name || 'Windows PC', device.platform || 'windows');
+  });
+
+  byId<HTMLButtonElement>('toggle-password').addEventListener('click', () => {
+    const showing = passwordInput.type === 'text';
+    passwordInput.type = showing ? 'password' : 'text';
+    const toggle = byId<HTMLButtonElement>('toggle-password');
+    toggle.classList.toggle('visible', !showing);
+    const label = showing ? '显示密码' : '隐藏密码';
+    toggle.title = label;
+    toggle.setAttribute('aria-label', label);
+  });
+
+  byId<HTMLFormElement>('password-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    setPasswordError('');
+    if (!oldPasswordInput.value || !newPasswordInput.value) {
+      setPasswordError('请填写当前密码和新密码');
+      return;
+    }
+    handler.changePassword(oldPasswordInput.value, newPasswordInput.value);
+    oldPasswordInput.value = '';
+    newPasswordInput.value = '';
+  });
+
+  byId<HTMLButtonElement>('password-logout').addEventListener('click', () => {
+    handler.logout();
+  });
+
+  navChannels.addEventListener('click', () => {
+    selectTab('channels');
+  });
+  navProfile.addEventListener('click', () => {
+    selectTab('profile');
+  });
+  channelSearchInput.addEventListener('input', () => {
+    channelSearch = channelSearchInput.value;
+    renderChannelList();
+  });
+
+  byId<HTMLButtonElement>('add-text-channel').addEventListener('click', () => {
+    openCreateChannelModal('text');
+  });
+  byId<HTMLButtonElement>('add-voice-channel').addEventListener('click', () => {
+    openCreateChannelModal('voice');
+  });
+
+  composer.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const body = messageInput.value.trim();
+    if (!body || !activeChannelId || !currentTextChannel()) {
+      return;
+    }
+    handler.sendChatMessage(body);
+    messageInput.value = '';
+  });
+
+  attachButton.addEventListener('click', () => {
+    void pickAndUploadAttachment();
+  });
+
+  messagesElement.addEventListener('scroll', () => {
+    if (!activeChannelId || !hasOlderMessages || loadingOlderMessages ||
+        messagesElement.scrollTop > 24) {
+      return;
+    }
+    loadingOlderMessages = true;
+    setChatStatus('正在加载更早消息…');
+    handler.loadOlderMessages(activeChannelId);
+    if (olderLoadTimer !== undefined) {
+      window.clearTimeout(olderLoadTimer);
+    }
+    olderLoadTimer = window.setTimeout(() => {
+      if (!loadingOlderMessages) {
+        return;
+      }
+      loadingOlderMessages = false;
+      olderLoadTimer = undefined;
+      setChatStatus('');
+    }, 8000);
+  });
+
+  byId<HTMLButtonElement>('clear-cache').addEventListener('click', () => {
+    setProfileStorageStatus('正在清理下载缓存…');
+    handler.clearDownloadCache();
+  });
+  byId<HTMLButtonElement>('clear-cache-profile').addEventListener('click', () => {
+    setProfileStorageStatus('正在清理下载缓存…');
+    handler.clearDownloadCache();
+  });
+
+  byId<HTMLButtonElement>('edit-profile-button').addEventListener('click', () => {
+    openEditProfileModal();
+  });
+  byId<HTMLButtonElement>('edit-profile-button-2').addEventListener('click', () => {
+    openEditProfileModal();
+  });
+
+  editProfileForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const name = editDisplayName.value.trim();
+    if (!name) {
+      setModalError(editProfileError, '昵称不能为空');
+      return;
+    }
+    setModalError(editProfileError, '');
+    handler.updateProfile(name, currentUser?.avatar_file_id || '');
+  });
+
+  byId<HTMLButtonElement>('pick-avatar-button').addEventListener('click', () => {
+    void pickAvatarUpload();
+  });
+
+  byId<HTMLButtonElement>('open-change-password').addEventListener('click', () => {
+    openChangePasswordModal();
+  });
+
+  profilePasswordForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    setModalError(profilePasswordError, '');
+    if (!profileOldPassword.value || !profileNewPassword.value) {
+      setModalError(profilePasswordError, '请填写当前密码和新密码');
+      return;
+    }
+    handler.changePassword(
+        profileOldPassword.value, profileNewPassword.value);
+    profileOldPassword.value = '';
+    profileNewPassword.value = '';
+  });
+
+  byId<HTMLButtonElement>('profile-logout-button').addEventListener('click', () => {
+    handler.logout();
+  });
+  byId<HTMLButtonElement>('profile-logout-all-button').addEventListener('click', () => {
+    handler.logoutAll();
+  });
+
+  byId<HTMLButtonElement>('refresh-sessions').addEventListener('click', () => {
+    sessionsLoading = true;
+    renderDevices();
+    handler.loadSessions();
+  });
+
+  byId<HTMLButtonElement>('copy-account-id').addEventListener('click', () => {
+    const username = currentUser?.username || '';
+    if (!username) {
+      return;
+    }
+    const text = `@${username}`;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      void navigator.clipboard.writeText(text).then(() => {
+        setProfileStorageStatus('账号 ID 已复制');
+      }).catch(() => {
+        setProfileStorageStatus(`账号 ID：${text}`);
+      });
+    } else {
+      setProfileStorageStatus(`账号 ID：${text}`);
+    }
+  });
+
+  createChannelForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (creatingChannel) {
+      return;
+    }
+    const name = createChannelName.value.trim();
+    if (!name) {
+      setModalError(createChannelError, '请输入频道名称');
+      return;
+    }
+    if (!connectionReady) {
+      setModalError(createChannelError,
+          signalingState === 'connecting' || signalingState === 'authenticating' ?
+              '正在连接服务器，请稍后重试' :
+              '当前未连接服务器，请确认服务已启动后重试');
+      return;
+    }
+    setModalError(createChannelError, '');
+    creatingChannel = true;
+    createChannelSubmit.disabled = true;
+    createChannelSubmit.textContent = '创建中…';
+    handler.createChannel(name, createChannelKind.value);
+  });
+
+  document.querySelectorAll<HTMLElement>('[data-close-modal]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const id = button.dataset['closeModal'];
+      if (id) {
+        closeModal(byId<HTMLElement>(id));
+      }
+    });
+  });
+
+  for (const modal of [editProfileModal, changePasswordModal, createChannelModal]) {
+    modal.addEventListener('click', (event) => {
+      if (event.target === modal) {
+        closeModal(modal);
+      }
+    });
+  }
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') {
+      closeAllModals();
+      emojiPicker.setVisible(false);
+    }
+  });
+
+  document.addEventListener('selectstart', (event) => {
+    if (!isEditableTarget(event.target)) {
+      event.preventDefault();
+    }
+  });
+  document.addEventListener('dragstart', (event) => {
+    if (!isEditableTarget(event.target)) {
+      event.preventDefault();
+    }
+  });
+  document.addEventListener('contextmenu', (event) => {
+    if (!isEditableTarget(event.target)) {
+      event.preventDefault();
+    }
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  loadRememberedAccount();
+  setupEvents();
+  renderChannelList();
+  renderMessages();
+  renderMembers();
+  renderTasks();
+  renderProfile();
+  const receiver = new VeloUiObserverReceiver(new Observer());
+  handler.subscribe(receiver.$.bindNewPipeAndPassRemote());
+  void bootstrap().then(() => {
+    handler.restoreSession();
+  });
+  void emojiPicker.loadData();
+});

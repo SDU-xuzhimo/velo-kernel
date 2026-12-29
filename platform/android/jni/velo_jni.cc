@@ -8,7 +8,6 @@
 
 #include "base/android/jni_android.h"
 #include "base/android/jni_string.h"
-#include "base/files/file_path.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
 #include "base/logging.h"
@@ -24,18 +23,9 @@
 #include "velo/velo_jni/VeloRuntime_jni.h"
 
 #include "velo/app/runtime/velo_runtime.h"
-#include "velo/platform/android/voice/android_audio_device_factory.h"
-#include "velo/app/session/session_manager.h"
-#include "velo/core/chromium/network/chromium_download_transport.h"
-#include "velo/core/chromium/network/chromium_http_transport.h"
 #include "velo/core/chromium/network/network_service.h"
-#include "velo/core/chromium/network/chromium_upload_transport.h"
-#include "velo/core/chromium/network/chromium_websocket_transport.h"
-#include "velo/platform/android/secure_storage/android_secure_token_store.h"
-#include "velo/features/download/sqlite_download_store.h"
-#include "velo/features/messaging/sqlite_message_store.h"
-#include "velo/features/upload/sqlite_upload_store.h"
 #include "velo/core/services/identity/device.h"
+#include "velo/platform/android/runtime/velo_android_runtime_factory.h"
 
 using base::android::AttachCurrentThread;
 using base::android::ConvertJavaStringToUTF8;
@@ -55,55 +45,12 @@ class VeloBridge : public EventSink {
  public:
   VeloBridge(JNIEnv* env,
              const JavaRef<jobject>& java_runtime,
-             std::unique_ptr<VeloRuntime> runtime,
-             std::string auth_base_url,
-             std::string signaling_url,
-             std::string storage_dir)
+             VeloAndroidRuntime android_runtime)
       : java_runtime_(env, java_runtime),
-        runtime_(std::move(runtime)),
+        runtime_(std::move(android_runtime.runtime)),
         ui_task_runner_(content::GetUIThreadTaskRunner({})),
-        network_service_(
-            std::make_shared<VeloNetworkService>(&runtime_->event_dispatcher())),
-        auth_base_url_(std::move(auth_base_url)),
-        signaling_url_(std::move(signaling_url)),
-        storage_dir_(std::move(storage_dir)) {
+        network_service_(std::move(android_runtime.network_service)) {
     runtime_->event_dispatcher().SetSink(this);
-
-    // A2：注入 Chromium HTTP 与 Android Keystore 凭证存储。
-    auto factory = network_service_->GetURLLoaderFactory();
-    LOG(INFO) << "[velo.auth] URLLoaderFactory "
-              << (factory ? "ready" : "null");
-    auto transport = std::make_unique<ChromiumHttpTransport>(factory);
-    auto token_store = std::make_unique<AndroidSecureTokenStore>();
-    const std::string auth_base =
-        auth_base_url_.empty() ? "http://127.0.0.1:8787" : auth_base_url_;
-    const std::string signaling =
-        signaling_url_.empty() ? "ws://127.0.0.1:8787/ws" : signaling_url_;
-    runtime_->InitializeAuth(std::move(transport), std::move(token_store),
-                             auth_base);
-    runtime_->InitializeMessageStore(std::make_unique<SQLiteMessageStore>(
-        base::FilePath::FromUTF8Unsafe(storage_dir_)
-            .Append(FILE_PATH_LITERAL("velo_messages.sqlite"))));
-    runtime_->InitializeUpload(
-        std::make_unique<ChromiumUploadTransport>(factory),
-        std::make_unique<SQLiteUploadStore>(
-            base::FilePath::FromUTF8Unsafe(storage_dir_)
-                .Append(FILE_PATH_LITERAL("velo_uploads.sqlite"))),
-        auth_base);
-    runtime_->InitializeDownload(
-        std::make_unique<ChromiumDownloadTransport>(factory),
-        std::make_unique<SQLiteDownloadStore>(
-            base::FilePath::FromUTF8Unsafe(storage_dir_)
-                .Append(FILE_PATH_LITERAL("velo_downloads.sqlite"))),
-        auth_base,
-        base::FilePath::FromUTF8Unsafe(storage_dir_)
-            .Append(FILE_PATH_LITERAL("download_cache"))
-            .AsUTF8Unsafe());
-
-    runtime_->InitializeVoice(CreatePlatformAudioDeviceFactory());
-    auto ws_transport =
-        std::make_unique<ChromiumWebSocketTransport>(network_service_);
-    runtime_->InitializeSignaling(std::move(ws_transport), signaling);
   }
 
   VeloBridge(const VeloBridge&) = delete;
@@ -159,9 +106,6 @@ class VeloBridge : public EventSink {
   scoped_refptr<base::SequencedTaskRunner> ui_task_runner_;
   // 声明在 runtime_ 之后：析构时先于 runtime_ 销毁，保证 dispatcher_ 仍有效。
   std::shared_ptr<VeloNetworkService> network_service_;
-  std::string auth_base_url_;
-  std::string signaling_url_;
-  std::string storage_dir_;
   // 必须是最后一个成员：析构时先失效，保证没有悬空回调。
   base::WeakPtrFactory<VeloBridge> weak_factory_{this};
 };
@@ -177,11 +121,12 @@ static jlong JNI_VeloRuntime_Create(JNIEnv* env,
                                     const JavaRef<jstring>& auth_base_url,
                                     const JavaRef<jstring>& signaling_url,
                                     const JavaRef<jstring>& storage_dir) {
-  auto bridge = std::make_unique<VeloBridge>(
-      env, caller, std::make_unique<VeloRuntime>(),
+  VeloAndroidRuntime android_runtime = CreateAndroidVeloRuntime(
       ConvertJavaStringToUTF8(env, auth_base_url),
       ConvertJavaStringToUTF8(env, signaling_url),
       ConvertJavaStringToUTF8(env, storage_dir));
+  auto bridge = std::make_unique<VeloBridge>(env, caller,
+                                             std::move(android_runtime));
   return reinterpret_cast<jlong>(bridge.release());
 }
 
@@ -236,10 +181,7 @@ static void JNI_VeloRuntime_Fetch(JNIEnv* env,
 
 static void JNI_VeloRuntime_RestoreSession(JNIEnv* env, jlong handle) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_RestoreSession");
-  auto* manager = FromHandle(handle)->runtime()->session_manager();
-  if (manager) {
-    manager->Restore();
-  }
+  FromHandle(handle)->runtime()->RestoreSession();
 }
 
 static void JNI_VeloRuntime_Login(JNIEnv* env,
@@ -250,16 +192,13 @@ static void JNI_VeloRuntime_Login(JNIEnv* env,
                                   const JavaRef<jstring>& device_name,
                                   const JavaRef<jstring>& platform) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_Login");
-  auto* manager = FromHandle(handle)->runtime()->session_manager();
-  if (!manager) {
-    return;
-  }
   Device device;
   device.id = ConvertJavaStringToUTF8(env, device_id);
   device.name = ConvertJavaStringToUTF8(env, device_name);
   device.platform = ConvertJavaStringToUTF8(env, platform);
-  manager->Login(ConvertJavaStringToUTF8(env, username),
-                 ConvertJavaStringToUTF8(env, password), device);
+  FromHandle(handle)->runtime()->Login(ConvertJavaStringToUTF8(env, username),
+                                       ConvertJavaStringToUTF8(env, password),
+                                       device);
 }
 
 static void JNI_VeloRuntime_Register(JNIEnv* env,
@@ -270,50 +209,36 @@ static void JNI_VeloRuntime_Register(JNIEnv* env,
                                      const JavaRef<jstring>& device_name,
                                      const JavaRef<jstring>& platform) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_Register");
-  auto* manager = FromHandle(handle)->runtime()->session_manager();
-  if (!manager) {
-    return;
-  }
   Device device;
   device.id = ConvertJavaStringToUTF8(env, device_id);
   device.name = ConvertJavaStringToUTF8(env, device_name);
   device.platform = ConvertJavaStringToUTF8(env, platform);
-  manager->Register(ConvertJavaStringToUTF8(env, username),
-                    ConvertJavaStringToUTF8(env, password), device);
+  FromHandle(handle)->runtime()->Register(
+      ConvertJavaStringToUTF8(env, username),
+      ConvertJavaStringToUTF8(env, password), device);
 }
 
 static void JNI_VeloRuntime_Logout(JNIEnv* env, jlong handle) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_Logout");
-  auto* manager = FromHandle(handle)->runtime()->session_manager();
-  if (manager) {
-    manager->Logout();
-  }
+  FromHandle(handle)->runtime()->Logout();
 }
 
 static void JNI_VeloRuntime_LoadSessions(JNIEnv* env, jlong handle) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_LoadSessions");
-  auto* manager = FromHandle(handle)->runtime()->session_manager();
-  if (manager) {
-    manager->LoadSessions();
-  }
+  FromHandle(handle)->runtime()->LoadSessions();
 }
 
 static void JNI_VeloRuntime_RevokeSession(JNIEnv* env,
                                           jlong handle,
                                           const JavaRef<jstring>& session_id) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_RevokeSession");
-  auto* manager = FromHandle(handle)->runtime()->session_manager();
-  if (manager) {
-    manager->RevokeSession(ConvertJavaStringToUTF8(env, session_id));
-  }
+  FromHandle(handle)->runtime()->RevokeSession(
+      ConvertJavaStringToUTF8(env, session_id));
 }
 
 static void JNI_VeloRuntime_LogoutAll(JNIEnv* env, jlong handle) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_LogoutAll");
-  auto* manager = FromHandle(handle)->runtime()->session_manager();
-  if (manager) {
-    manager->LogoutAll();
-  }
+  FromHandle(handle)->runtime()->LogoutAll();
 }
 
 static void JNI_VeloRuntime_OpenChannel(JNIEnv* env,
@@ -529,11 +454,9 @@ static void JNI_VeloRuntime_ChangePassword(JNIEnv* env,
                                            const JavaRef<jstring>& old_password,
                                            const JavaRef<jstring>& new_password) {
   TRACE_EVENT0("toplevel", "JNI_VeloRuntime_ChangePassword");
-  auto* manager = FromHandle(handle)->runtime()->session_manager();
-  if (manager) {
-    manager->ChangePassword(ConvertJavaStringToUTF8(env, old_password),
-                            ConvertJavaStringToUTF8(env, new_password));
-  }
+  FromHandle(handle)->runtime()->ChangePassword(
+      ConvertJavaStringToUTF8(env, old_password),
+      ConvertJavaStringToUTF8(env, new_password));
 }
 
 static ScopedJavaLocalRef<jstring> JNI_VeloRuntime_GetAuthState(JNIEnv* env,

@@ -65,7 +65,25 @@ void RoomManager::RequestChannels() {
 }
 
 void RoomManager::CreateChannel(const std::string& name, ChannelKind kind) {
-  if (!joined_ || name.empty() || !signaling_) {
+  if (!signaling_ || name.empty()) {
+    return;
+  }
+  if (signaling_->state() != SignalingClient::State::kReady) {
+    base::Value::Dict payload;
+    payload.Set("code", "network_error");
+    payload.Set("message", "Not connected to server");
+    payload.Set("request_type", "channel.create");
+    payload.Set("channel_id", "");
+    dispatcher_->Dispatch("chat.error", WriteJson(payload));
+    return;
+  }
+  if (!joined_) {
+    base::Value::Dict payload;
+    payload.Set("code", "invalid_room");
+    payload.Set("message", "Room not joined");
+    payload.Set("request_type", "channel.create");
+    payload.Set("channel_id", "");
+    dispatcher_->Dispatch("chat.error", WriteJson(payload));
     return;
   }
   base::Value::Dict data;
@@ -196,7 +214,11 @@ void RoomManager::OnSignalingMessage(const std::string& type,
   } else if (type == "room.left") {
     joined_ = false;
     ClearChannels();
+    ClearPresence();
     NotifyLeft();
+    NotifyPresence();
+  } else if (type == "presence.updated") {
+    HandlePresenceUpdated(data);
   } else if (type == "channels.list") {
     HandleChannelsList(data);
   } else if (type == "channel.created") {
@@ -224,6 +246,10 @@ void RoomManager::OnSignalingStateChanged(SignalingClient::State state) {
     if (joined_) {
       joined_ = false;
       NotifyLeft();
+    }
+    if (!online_users_.empty()) {
+      ClearPresence();
+      NotifyPresence();
     }
   }
 }
@@ -303,6 +329,53 @@ void RoomManager::UpsertChannel(const Channel& channel) {
 
 void RoomManager::ClearChannels() {
   channels_.clear();
+}
+
+void RoomManager::ClearPresence() {
+  online_users_.clear();
+}
+
+void RoomManager::HandlePresenceUpdated(const base::Value::Dict& data) {
+  std::vector<OnlineUser> users;
+  if (const base::Value::List* list = data.FindList("users")) {
+    for (const base::Value& item : *list) {
+      const base::Value::Dict* dict = item.GetIfDict();
+      if (!dict) {
+        continue;
+      }
+      OnlineUser user;
+      if (const std::string* id = dict->FindString("id")) {
+        user.id = *id;
+      }
+      if (user.id.empty()) {
+        continue;
+      }
+      if (const std::string* username = dict->FindString("username")) {
+        user.username = *username;
+      }
+      if (const std::string* display_name = dict->FindString("display_name")) {
+        user.display_name = *display_name;
+      }
+      if (const std::string* avatar_file_id =
+              dict->FindString("avatar_file_id")) {
+        user.avatar_file_id = *avatar_file_id;
+      }
+      users.push_back(std::move(user));
+    }
+  }
+  online_users_ = std::move(users);
+  NotifyPresence();
+}
+
+void RoomManager::NotifyPresence() {
+  base::Value::List list;
+  for (const OnlineUser& user : online_users_) {
+    list.Append(OnlineUserToValue(user));
+  }
+  base::Value::Dict payload;
+  payload.Set("room_id", room_.id);
+  payload.Set("users", std::move(list));
+  dispatcher_->Dispatch("room.presence", WriteJson(payload));
 }
 
 void RoomManager::NotifyJoined() {

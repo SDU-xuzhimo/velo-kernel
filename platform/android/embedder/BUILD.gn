@@ -1,0 +1,47 @@
+# Copyright 2026 The Velo Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+# Android Chromium Content embedder：平台入口、BrowserContext 与移动端配置。
+source_set("embedder") {
+  sources = [
+    "browser_context.cc",
+    "browser_context.h",
+    "browser_main_parts.cc",
+    "browser_main_parts.h",
+    "content_browser_client.cc",
+    "content_browser_client.h",
+    "devtools_manager_delegate.cc",
+    "devtools_manager_delegate.h",
+    "main_delegate.cc",
+    "main_delegate.h",
+    "mobile_settings.cc",
+    "mobile_settings.h",
+  ]
+
+  deps = [
+    "//base",
+    "//components/embedder_support/android:view",
+    "//components/embedder_support:user_agent",
+    "//components/keyed_service/content",
+    "//components/keyed_service/core",
+    "//content/public/app",
+    "//content/public/browser",
+    "//content/public/child",
+    "//content/public/common",
+    "//content/public/gpu",
+    "//content/public/renderer",
+    "//content/public/utility",
+    "//mojo/public/cpp/bindings",
+    "//mojo/public/cpp/system",
+    "//net",
+    "//services/network:network_service",
+    "//services/network/public/cpp",
+    "//services/network/public/mojom",
+    "//ui/base",
+    "//url",
+    "//velo/core/chromium/content",
+    "//velo/observability/logging",
+    "//velo/platform/android/crash",
+  ]
+}

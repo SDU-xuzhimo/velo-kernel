@@ -8,7 +8,7 @@
 #include "content/public/app/content_main.h"
 #include "sdk/android/native_api/jni/class_loader.h"
 #include "sdk/android/src/jni/jvm.h"
-#include "velo/core/chromium/embedder/main_delegate.h"
+#include "velo/platform/android/embedder/main_delegate.h"
 
 namespace {
 

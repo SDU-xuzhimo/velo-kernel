@@ -20,9 +20,6 @@
 #include "services/network/public/mojom/network_context.mojom.h"
 #include "services/network/public/mojom/url_response_head.mojom.h"
 #include "url/gurl.h"
-#include "velo/core/chromium/embedder/browser_context.h"
-#include "velo/core/chromium/embedder/browser_main_parts.h"
-#include "velo/core/chromium/embedder/content_browser_client.h"
 #include "velo/core/chromium/network/web_socket_client.h"
 #include "velo/core/services/event/event_dispatcher.h"
 
@@ -47,8 +44,11 @@ constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotation =
 
 }  // namespace
 
-VeloNetworkService::VeloNetworkService(EventDispatcher* dispatcher)
-    : dispatcher_(dispatcher) {}
+VeloNetworkService::VeloNetworkService(
+    EventDispatcher* dispatcher,
+    BrowserContextGetter browser_context_getter)
+    : dispatcher_(dispatcher),
+      browser_context_getter_(std::move(browser_context_getter)) {}
 
 VeloNetworkService::~VeloNetworkService() = default;
 
@@ -57,11 +57,7 @@ VeloNetworkService::GetURLLoaderFactory() {
   if (url_loader_factory_) {
     return url_loader_factory_;
   }
-  VeloBrowserMainParts* parts = VeloContentBrowserClient::GetBrowserMainParts();
-  if (!parts) {
-    return nullptr;
-  }
-  content::BrowserContext* context = parts->GetBrowserContext();
+  content::BrowserContext* context = browser_context_getter_.Run();
   if (!context) {
     return nullptr;
   }
@@ -142,11 +138,7 @@ void VeloNetworkService::DispatchResponse(int request_id,
 }
 
 network::mojom::NetworkContext* VeloNetworkService::GetNetworkContext() {
-  VeloBrowserMainParts* parts = VeloContentBrowserClient::GetBrowserMainParts();
-  if (!parts) {
-    return nullptr;
-  }
-  content::BrowserContext* context = parts->GetBrowserContext();
+  content::BrowserContext* context = browser_context_getter_.Run();
   if (!context) {
     return nullptr;
   }

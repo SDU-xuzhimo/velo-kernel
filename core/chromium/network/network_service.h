@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 
+#include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
@@ -17,6 +18,10 @@
 #include "services/network/public/cpp/simple_url_loader.h"
 #include "velo/core/chromium/network/web_socket_client.h"
 #include "velo/core/services/event/event_dispatcher.h"
+
+namespace content {
+class BrowserContext;
+}  // namespace content
 
 namespace network::mojom {
 class NetworkContext;
@@ -28,7 +33,11 @@ namespace velo {
 // 结果通过 EventDispatcher 以 "net.http.response" 事件送回 UI。
 class VeloNetworkService {
  public:
-  explicit VeloNetworkService(EventDispatcher* dispatcher);
+  using BrowserContextGetter =
+      base::RepeatingCallback<content::BrowserContext*()>;
+
+  VeloNetworkService(EventDispatcher* dispatcher,
+                     BrowserContextGetter browser_context_getter);
   VeloNetworkService(const VeloNetworkService&) = delete;
   VeloNetworkService& operator=(const VeloNetworkService&) = delete;
   ~VeloNetworkService();
@@ -58,6 +67,7 @@ class VeloNetworkService {
                         const std::string* body);
 
   raw_ptr<EventDispatcher> dispatcher_;
+  BrowserContextGetter browser_context_getter_;
   scoped_refptr<network::SharedURLLoaderFactory> url_loader_factory_;
   std::map<int, std::unique_ptr<network::SimpleURLLoader>> pending_requests_;
   std::map<int, std::unique_ptr<VeloWebSocketClient>> websockets_;
