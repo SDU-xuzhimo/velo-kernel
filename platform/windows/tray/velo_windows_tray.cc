@@ -24,10 +24,17 @@ namespace velo::windows {
 
 namespace {
 
-constexpr wchar_t kTrayWindowClass[] = L"VeloTrayWindow";
+constexpr int kAppIconResourceId = 101;
 
 base::win::ScopedGDIObject<HICON> CreateTrayIcon() {
   const int size = std::max(16, GetSystemMetrics(SM_CXSMICON));
+  HICON resource_icon = static_cast<HICON>(LoadImageW(
+      GetModuleHandleW(nullptr), MAKEINTRESOURCEW(kAppIconResourceId),
+      IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
+  if (resource_icon) {
+    return base::win::ScopedGDIObject<HICON>(resource_icon);
+  }
+
   SkBitmap bitmap;
   bitmap.allocN32Pixels(size, size, true);
   SkCanvas canvas(bitmap);
@@ -103,15 +110,15 @@ bool VeloWindowsTray::Initialize(HWND owner_window,
   window_class.cbSize = sizeof(window_class);
   window_class.lpfnWndProc = &VeloWindowsTray::WindowProc;
   window_class.hInstance = instance;
-  window_class.lpszClassName = kTrayWindowClass;
+  window_class.lpszClassName = kTrayWindowClassName;
   if (!RegisterClassExW(&window_class) &&
       GetLastError() != ERROR_CLASS_ALREADY_EXISTS) {
     LOG(ERROR) << "[velo.windows] RegisterClassExW for tray failed";
     return false;
   }
 
-  hwnd_ = CreateWindowExW(0, kTrayWindowClass, L"", WS_OVERLAPPED, 0, 0, 0, 0,
-                          nullptr, nullptr, instance, this);
+  hwnd_ = CreateWindowExW(0, kTrayWindowClassName, L"", WS_OVERLAPPED, 0, 0,
+                          0, 0, nullptr, nullptr, instance, this);
   if (!hwnd_) {
     LOG(ERROR) << "[velo.windows] CreateWindowExW for tray failed";
     return false;
@@ -188,9 +195,9 @@ LRESULT VeloWindowsTray::HandleMessage(UINT message,
       HandleTrayMessage(l_param);
       return 0;
     case WM_COMMAND:
-      if (LOWORD(w_param) == kShowCommand && on_show_) {
+      if (LOWORD(w_param) == kTrayShowMainPanelCommand && on_show_) {
         on_show_.Run();
-      } else if (LOWORD(w_param) == kExitCommand && on_exit_) {
+      } else if (LOWORD(w_param) == kTrayExitCommand && on_exit_) {
         on_exit_.Run();
       }
       return 0;
@@ -221,8 +228,8 @@ void VeloWindowsTray::ShowContextMenu() {
   if (!menu) {
     return;
   }
-  AppendMenuW(menu, MF_STRING, kShowCommand, L"显示主面板");
-  AppendMenuW(menu, MF_STRING, kExitCommand, L"退出");
+  AppendMenuW(menu, MF_STRING, kTrayShowMainPanelCommand, L"显示主面板");
+  AppendMenuW(menu, MF_STRING, kTrayExitCommand, L"退出");
 
   POINT cursor = {};
   GetCursorPos(&cursor);
@@ -238,9 +245,9 @@ void VeloWindowsTray::ShowContextMenu() {
   if (hwnd_) {
     PostMessageW(hwnd_, WM_NULL, 0, 0);
   }
-  if (command == kShowCommand && on_show_) {
+  if (command == kTrayShowMainPanelCommand && on_show_) {
     on_show_.Run();
-  } else if (command == kExitCommand && on_exit_) {
+  } else if (command == kTrayExitCommand && on_exit_) {
     on_exit_.Run();
   }
 }

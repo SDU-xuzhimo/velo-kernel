@@ -13,6 +13,10 @@
 
 namespace velo::windows {
 
+inline constexpr wchar_t kTrayWindowClassName[] = L"VeloTrayWindow";
+inline constexpr UINT kTrayShowMainPanelCommand = 1;
+inline constexpr UINT kTrayExitCommand = 2;
+
 // Owns the Windows notification-area icon and its two-item context menu.
 class VeloWindowsTray {
  public:
@@ -28,8 +32,6 @@ class VeloWindowsTray {
 
  private:
   static constexpr UINT kTrayCallbackMessage = WM_APP + 101;
-  static constexpr UINT kShowCommand = 1;
-  static constexpr UINT kExitCommand = 2;
 
   static LRESULT CALLBACK WindowProc(HWND hwnd,
                                      UINT message,

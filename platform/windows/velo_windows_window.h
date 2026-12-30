@@ -11,6 +11,7 @@
 #include <string>
 
 #include "base/functional/callback.h"
+#include "base/win/scoped_gdi_object.h"
 #include "ui/aura/window_tree_host_observer.h"
 #include "ui/gfx/native_ui_types.h"
 #include "velo/platform/windows/velo_windows_aura_context.h"
@@ -74,6 +75,8 @@ class VeloWindowsWindow : public aura::WindowTreeHostObserver {
   std::unique_ptr<VeloWindowsAuraContext::ContextualizedWindowTreeHost> host_;
   std::unique_ptr<content::WebContents> web_contents_;
   std::unique_ptr<wm::CompoundEventFilter> event_filter_;
+  base::win::ScopedGDIObject<HICON> big_icon_;
+  base::win::ScopedGDIObject<HICON> small_icon_;
   base::OnceClosure close_callback_;
   base::RepeatingClosure close_request_callback_;
   bool force_close_ = false;
