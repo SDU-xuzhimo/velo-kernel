@@ -37,6 +37,8 @@ import type {
   TransferTask,
   UploadEventPayload,
   UserInfo,
+  VoiceParticipantInfo,
+  VoiceStateInfo,
 } from './types.js';
 import {
   avatarInitial,
@@ -100,6 +102,27 @@ const attachButton = byId<HTMLButtonElement>('attach-button');
 const memberCount = byId<HTMLElement>('member-count');
 const onlineMemberList = byId<HTMLUListElement>('online-member-list');
 const taskList = byId<HTMLElement>('task-list');
+const transferDivider = byId<HTMLElement>('transfer-divider');
+const transferHeader = byId<HTMLElement>('transfer-header');
+const chatPanel = byId<HTMLElement>('chat-panel');
+const voicePanel = byId<HTMLElement>('voice-panel');
+const voiceTitle = byId<HTMLElement>('voice-title');
+const voiceSubtitle = byId<HTMLElement>('voice-subtitle');
+const voiceStatePill = byId<HTMLElement>('voice-state-pill');
+const voiceLeaveButton = byId<HTMLButtonElement>('voice-leave-button');
+const voiceError = byId<HTMLElement>('voice-error');
+const voiceReconnect = byId<HTMLElement>('voice-reconnect');
+const voiceStageCount = byId<HTMLElement>('voice-stage-count');
+const voiceStage = byId<HTMLElement>('voice-stage');
+const voiceJoinButton = byId<HTMLButtonElement>('voice-join-button');
+const voiceLiveControls = byId<HTMLElement>('voice-live-controls');
+const voiceMuteButton = byId<HTMLButtonElement>('voice-mute-button');
+const voiceDeafenButton = byId<HTMLButtonElement>('voice-deafen-button');
+const voiceMicVolumeInput = byId<HTMLInputElement>('voice-mic-volume');
+const voiceMicVolumeValue = byId<HTMLElement>('voice-mic-volume-value');
+const voiceDeafenVolumeInput = byId<HTMLInputElement>('voice-deafen-volume');
+const voiceDeafenVolumeValue = byId<HTMLElement>('voice-deafen-volume-value');
+const voiceHint = byId<HTMLElement>('voice-hint');
 
 const profileAvatar = byId<HTMLElement>('profile-avatar');
 const profileName = byId<HTMLElement>('profile-name');
@@ -148,6 +171,13 @@ let signalingState = 'disconnected';
 let hasOlderMessages = false;
 let loadingOlderMessages = false;
 let olderLoadTimer: number | undefined;
+let viewingVoice = false;
+let activeVoiceChannelId = '';
+let voiceState: VoiceStateInfo = {state: 'idle', participants: []};
+let messageRenderScheduled = false;
+let preserveMessageScrollOnRender = false;
+let voiceInputVolume = loadStoredVolume('velo.voiceInputVolume', 1);
+let voiceOutputVolume = loadStoredVolume('velo.voiceOutputVolume', 1);
 
 const messagesByChannel = new Map<string, Map<string, MessageInfo>>();
 const uploadTasks = new Map<string, TransferTask>();
@@ -343,6 +373,345 @@ function compareChannels(a: ChannelInfo, b: ChannelInfo): number {
   return (a.name || a.id).localeCompare(b.name || b.id, 'zh-CN');
 }
 
+function activeVoiceChannel(): ChannelInfo|undefined {
+  return channels.find(
+      (channel) => channel.id === activeVoiceChannelId &&
+          channel.kind === 'voice');
+}
+
+function isVoiceSessionActive(): boolean {
+  const state = voiceState.state || 'idle';
+  return Boolean(voiceState.channel_id) &&
+      (state === 'joining' || state === 'connected' ||
+       state === 'reconnecting_signaling' || state === 'reconnecting_media');
+}
+
+function isVoiceSessionInChannel(channelId: string): boolean {
+  return isVoiceSessionActive() && voiceState.channel_id === channelId;
+}
+
+function voiceParticipantsForChannel(
+    channel: ChannelInfo|undefined): VoiceParticipantInfo[] {
+  const participants = channel?.voice?.participants;
+  if (!Array.isArray(participants)) {
+    return [];
+  }
+  return participants.filter((participant) => Boolean(participant?.user_id));
+}
+
+function selfVoiceParticipant(): VoiceParticipantInfo|undefined {
+  const participants = voiceState.participants || [];
+  return participants.find((participant) => {
+    if (voiceState.self_user_id &&
+        participant.user_id === voiceState.self_user_id) {
+      return true;
+    }
+    return Boolean(currentUser && participant.user_id === currentUser.id);
+  });
+}
+
+function voiceStateLabel(state: string): string {
+  const labels: Record<string, string> = {
+    idle: '空闲',
+    joining: '连接中',
+    connected: '已连接',
+    reconnecting_signaling: '重连中',
+    reconnecting_media: '媒体重连',
+    error: '连接失败',
+    left: '已离开',
+  };
+  return labels[state] || state;
+}
+
+function clampVolume(volume: number): number {
+  if (!Number.isFinite(volume)) {
+    return 1;
+  }
+  return Math.round(Math.max(0, Math.min(1, volume)) * 100) / 100;
+}
+
+function loadStoredVolume(key: string, fallback: number): number {
+  try {
+    const stored = localStorage.getItem(key);
+    if (stored !== null) {
+      return clampVolume(Number(stored));
+    }
+  } catch {
+    // Ignore storage failures.
+  }
+  return fallback;
+}
+
+function saveStoredVolume(key: string, volume: number): void {
+  try {
+    localStorage.setItem(key, String(volume));
+  } catch {
+    // Ignore storage failures.
+  }
+}
+
+function updateVoiceVolumeUi(): void {
+  const micPercent = Math.round(voiceInputVolume * 100);
+  const outputPercent = Math.round(voiceOutputVolume * 100);
+  voiceMicVolumeInput.value = String(micPercent);
+  voiceMicVolumeValue.textContent = `${micPercent}%`;
+  voiceDeafenVolumeInput.value = String(outputPercent);
+  voiceDeafenVolumeValue.textContent = `${outputPercent}%`;
+
+  const self = selfVoiceParticipant();
+  const muted = Boolean(self?.self_muted);
+  const deafened = Boolean(self?.deafened);
+  const serverMuted = Boolean(self?.server_muted);
+  voiceMuteButton.classList.toggle('muted', muted || serverMuted);
+  voiceMuteButton.disabled = serverMuted;
+  voiceMuteButton.setAttribute('aria-pressed', String(muted || serverMuted));
+  voiceMuteButton.title = serverMuted ?
+      '已被管理员禁音' :
+      `${muted ? '取消静音' : '静音'} · 麦克风音量 ${micPercent}%（滚轮调节）`;
+  voiceMuteButton.setAttribute(
+      'aria-label', serverMuted ? '已被管理员禁音' : '静音');
+  voiceDeafenButton.classList.toggle('muted', deafened);
+  voiceDeafenButton.setAttribute('aria-pressed', String(deafened));
+  voiceDeafenButton.title = deafened ?
+      `取消耳麦静音 · 耳机音量 ${outputPercent}%（滚轮调节）` :
+      `耳麦静音 · 耳机音量 ${outputPercent}%（滚轮调节）`;
+  voiceDeafenButton.setAttribute('aria-label', '耳麦静音');
+}
+
+function setVoiceInputVolume(volume: number): void {
+  voiceInputVolume = clampVolume(volume);
+  saveStoredVolume('velo.voiceInputVolume', voiceInputVolume);
+  handler.setVoiceInputVolume(voiceInputVolume);
+  updateVoiceVolumeUi();
+}
+
+function setVoiceOutputVolume(volume: number): void {
+  voiceOutputVolume = clampVolume(volume);
+  saveStoredVolume('velo.voiceOutputVolume', voiceOutputVolume);
+  handler.setVoiceOutputVolume(voiceOutputVolume);
+  updateVoiceVolumeUi();
+}
+
+function adjustVoiceInputVolume(delta: number): void {
+  setVoiceInputVolume(voiceInputVolume + delta);
+}
+
+function adjustVoiceOutputVolume(delta: number): void {
+  setVoiceOutputVolume(voiceOutputVolume + delta);
+}
+
+function voiceErrorMessage(data: VoiceStateInfo): string {
+  switch (data.error_code || '') {
+    case 'audio_unavailable':
+    case 'audio_init_failed':
+      return '无法初始化音频设备，请检查麦克风和扬声器';
+    case 'already_in_voice':
+      return '当前账号已在其他设备加入语音';
+    case 'channel_full':
+      return '语音频道人数已满';
+    case 'invalid_channel':
+      return '语音频道不存在或已失效';
+    case 'invalid_room':
+      return '尚未加入房间';
+    case 'forbidden':
+      return '没有权限加入该语音频道';
+    default:
+      return data.error_message || '语音连接失败，请稍后重试';
+  }
+}
+
+function updateMainPanelVisibility(): void {
+  const showVoice = viewingVoice && Boolean(activeVoiceChannelId);
+  chatPanel.hidden = showVoice;
+  voicePanel.hidden = !showVoice;
+  transferDivider.hidden = showVoice;
+  transferHeader.hidden = showVoice;
+  taskList.hidden = showVoice;
+  if (showVoice) {
+    renderVoicePanel();
+  }
+}
+
+function renderVoicePanel(): void {
+  if (!viewingVoice) {
+    return;
+  }
+  const channel = activeVoiceChannel();
+  if (!channel) {
+    viewingVoice = false;
+    activeVoiceChannelId = '';
+    chatPanel.hidden = false;
+    voicePanel.hidden = true;
+    return;
+  }
+  const state = voiceState.state || 'idle';
+  const activeSession = isVoiceSessionActive();
+  const inThisChannel = isVoiceSessionInChannel(channel.id);
+  const errorForThisChannel = state === 'error' &&
+      (!voiceState.channel_id || voiceState.channel_id === channel.id);
+  const participants = inThisChannel ?
+      (voiceState.participants || []) :
+      voiceParticipantsForChannel(channel);
+  const count = participants.length;
+
+  voiceTitle.textContent = channel.name || channel.id;
+  const otherChannel = activeSession && !inThisChannel ?
+      channels.find((item) => item.id === voiceState.channel_id) : undefined;
+  voiceSubtitle.textContent = inThisChannel ?
+      `${count} 人在麦` :
+      (activeSession && otherChannel ?
+           `当前正在 ${otherChannel.name || otherChannel.id} 语音` :
+           `${count} 人在麦`);
+  const pillState = errorForThisChannel ?
+      'error' :
+      (inThisChannel ? state : (activeSession ? 'joining' : 'idle'));
+  voiceStatePill.className = `voice-state-pill ${pillState}`;
+  voiceStatePill.textContent = errorForThisChannel ?
+      voiceStateLabel('error') :
+      (inThisChannel ? voiceStateLabel(state) :
+       (activeSession ? '其他频道中' : '空闲'));
+
+  if (errorForThisChannel) {
+    voiceError.textContent = voiceErrorMessage(voiceState);
+    voiceError.hidden = false;
+  } else {
+    voiceError.hidden = true;
+  }
+  voiceReconnect.hidden = !inThisChannel ||
+      (state !== 'reconnecting_signaling' &&
+       state !== 'reconnecting_media');
+
+  if (errorForThisChannel) {
+    voiceStageCount.textContent = '连接失败';
+  } else if (inThisChannel &&
+             (state === 'reconnecting_signaling' ||
+              state === 'reconnecting_media')) {
+    voiceStageCount.textContent = '连接恢复中';
+  } else {
+    voiceStageCount.textContent = `${count} 人`;
+  }
+
+  voiceStage.replaceChildren();
+  if (participants.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'voice-empty';
+    empty.textContent = inThisChannel && state === 'joining' ?
+        '正在连接语音…' :
+        '还没有人正在语音，点击下方按钮加入';
+    voiceStage.append(empty);
+  } else {
+    for (const participant of participants) {
+      const userId = participant.user_id;
+      const known = knownUsers.get(userId);
+      const name = participant.display_name || known?.name || userId;
+      const reconnecting = participant.connection_state === 'reconnecting';
+      const speaking = Boolean(participant.speaking) &&
+          !participant.self_muted && !participant.server_muted &&
+          !participant.deafened && !reconnecting;
+      const isSelf = Boolean(
+          (currentUser && userId === currentUser.id) ||
+          (voiceState.self_user_id && userId === voiceState.self_user_id));
+      const tile = document.createElement('div');
+      tile.className = `voice-tile${speaking ? ' speaking' : ''}` +
+          `${reconnecting ? ' reconnecting' : ''}`;
+      if (isSelf) {
+        const badge = document.createElement('span');
+        badge.className = 'voice-self-badge';
+        badge.textContent = '你';
+        tile.append(badge);
+      }
+      tile.append(createAvatar(
+          userId, name, 'voice-avatar', participant.avatar_file_id || ''));
+      const nameElement = document.createElement('div');
+      nameElement.className = 'voice-tile-name';
+      nameElement.textContent = name;
+      const meta = document.createElement('div');
+      meta.className = 'voice-tile-meta';
+      if (reconnecting) {
+        meta.textContent = '重连中…';
+        meta.classList.add('reconnecting');
+      } else if (participant.server_muted) {
+        meta.textContent = '已被管理员禁音';
+        meta.classList.add('muted');
+      } else if (participant.self_muted) {
+        meta.textContent = '已静音';
+        meta.classList.add('muted');
+      } else if (participant.deafened) {
+        meta.textContent = '已闭麦';
+        meta.classList.add('muted');
+      } else if (speaking) {
+        meta.textContent = '说话中';
+        meta.classList.add('speaking');
+      } else {
+        meta.textContent = inThisChannel ? '已连接' : '在麦';
+      }
+      tile.append(nameElement, meta);
+      if (!isSelf && inThisChannel && voiceState.self_can_manage) {
+        const manage = document.createElement('button');
+        manage.type = 'button';
+        manage.className = 'voice-manage-button';
+        manage.textContent = participant.server_muted ? '解除禁言' : '禁言';
+        manage.addEventListener('click', () => {
+          handler.serverMuteVoice(
+              participant.user_id, !participant.server_muted);
+        });
+        tile.append(manage);
+      }
+      voiceStage.append(tile);
+    }
+  }
+
+  const connectedThis = inThisChannel &&
+      (state === 'connected' || state === 'reconnecting_signaling' ||
+       state === 'reconnecting_media');
+  const joiningThis = inThisChannel && state === 'joining';
+  voiceLeaveButton.hidden = !activeSession;
+  if (joiningThis) {
+    voiceJoinButton.hidden = false;
+    voiceJoinButton.disabled = true;
+    voiceJoinButton.textContent = '正在连接语音…';
+    voiceLiveControls.hidden = true;
+  } else if (connectedThis) {
+    voiceJoinButton.hidden = true;
+    voiceJoinButton.disabled = false;
+    voiceJoinButton.textContent = '加入语音';
+    voiceLiveControls.hidden = false;
+  } else {
+    voiceJoinButton.hidden = false;
+    voiceJoinButton.disabled = false;
+    voiceJoinButton.textContent = activeSession ? '切换到此语音' : '加入语音';
+    voiceLiveControls.hidden = true;
+  }
+
+  const self = selfVoiceParticipant();
+  updateVoiceVolumeUi();
+
+  if (inThisChannel && state === 'connected') {
+    const flags: string[] = [];
+    if (self?.self_muted) {
+      flags.push('已静音');
+    }
+    if (self?.deafened) {
+      flags.push('耳麦静音');
+    }
+    if (self?.server_muted) {
+      flags.push('被管理员禁音');
+    }
+    voiceHint.textContent = flags.length > 0 ?
+        flags.join(' · ') : '已连接到语音频道';
+  } else if (inThisChannel && state === 'joining') {
+    voiceHint.textContent = '正在连接语音…';
+  } else if (activeSession && otherChannel) {
+    voiceHint.textContent = `当前正在 ${otherChannel.name || otherChannel.id}`;
+  } else if (inThisChannel && state === 'reconnecting_signaling') {
+    voiceHint.textContent = '信令重连中…';
+  } else if (inThisChannel && state === 'reconnecting_media') {
+    voiceHint.textContent = '媒体连接恢复中…';
+  } else {
+    voiceHint.textContent = '';
+  }
+}
+
 function renderRoomHeader(): void {
   const name = room.name || room.id || 'SKTalk';
   roomNameElement.textContent = name;
@@ -374,8 +743,11 @@ function renderChannelList(): void {
     const item = document.createElement('li');
     const button = document.createElement('button');
     button.type = 'button';
+    const active = isVoice ?
+        (viewingVoice && channel.id === activeVoiceChannelId) :
+        (!viewingVoice && channel.id === activeChannelId);
     button.className = `channel-item ${isVoice ? 'voice-item' : ''} ` +
-        (channel.id === activeChannelId ? 'active' : '');
+        (active ? 'active' : '');
     button.title = channel.name || channel.id;
 
     const top = document.createElement('div');
@@ -399,9 +771,13 @@ function renderChannelList(): void {
     if (isVoice) {
       const meta = document.createElement('div');
       meta.className = 'voice-meta';
-      const voiceCount = channel.voice?.count ?? channel.member_count ?? 0;
-      meta.textContent =
-          voiceCount > 0 ? `${voiceCount} 人在麦 · 点击进入` : '空闲 · 点击开始语音';
+      const voiceCount = channel.voice?.count ??
+          channel.voice?.participants?.length ?? channel.member_count ?? 0;
+      const inCall = isVoiceSessionInChannel(channel.id);
+      meta.textContent = inCall ?
+          `正在语音 · ${voiceCount} 人在麦` :
+          (voiceCount > 0 ? `${voiceCount} 人在麦 · 点击进入` :
+                            '空闲 · 点击开始语音');
       button.append(meta);
       voiceShown++;
     } else {
@@ -415,13 +791,24 @@ function renderChannelList(): void {
 
     button.addEventListener('click', () => {
       if (isVoice) {
-        setChatStatus('Windows 语音将在下一阶段支持');
+        viewingVoice = true;
+        activeVoiceChannelId = channel.id;
+        renderChannelList();
+        if (currentTab !== 'channels') {
+          selectTab('channels');
+        } else {
+          updateMainPanelVisibility();
+        }
+        renderVoicePanel();
         return;
       }
+      viewingVoice = false;
+      activeVoiceChannelId = '';
       activeChannelId = channel.id;
       pendingOpenChannelId = channel.id;
       updateChatHeader(channel);
       renderChannelList();
+      updateMainPanelVisibility();
       handler.openChannel(channel.id);
     });
     item.append(button);
@@ -628,6 +1015,21 @@ function displayMessageBody(element: HTMLElement, body: string): void {
   });
 }
 
+function scheduleMessagesRender(preserveScroll = false): void {
+  preserveMessageScrollOnRender =
+      preserveMessageScrollOnRender || preserveScroll;
+  if (messageRenderScheduled) {
+    return;
+  }
+  messageRenderScheduled = true;
+  requestAnimationFrame(() => {
+    messageRenderScheduled = false;
+    const preserve = preserveMessageScrollOnRender;
+    preserveMessageScrollOnRender = false;
+    renderMessages(preserve);
+  });
+}
+
 function renderMessages(preserveScroll = false): void {
   const previousScrollHeight = messagesElement.scrollHeight;
   const previousScrollTop = messagesElement.scrollTop;
@@ -803,7 +1205,7 @@ function openChannelView(channel: ChannelInfo): void {
   composer.hidden = channel.kind !== 'text';
   updateChatHeader(channel);
   renderChannelList();
-  renderMessages();
+  scheduleMessagesRender();
   renderMembers();
 }
 
@@ -818,7 +1220,7 @@ function closeChannelView(channelId: string): void {
   setChatStatus('');
   renderChannelList();
   ensureDefaultTextChannelOpen();
-  renderMessages();
+  scheduleMessagesRender();
   renderMembers();
 }
 
@@ -1027,6 +1429,7 @@ function selectTab(tab: TabName): void {
   } else {
     renderChannelList();
     renderMembers();
+    updateMainPanelVisibility();
   }
 }
 
@@ -1108,6 +1511,7 @@ function handleAuthState(state: string): void {
     renderTasks();
     selectTab(currentTab);
     ensureDefaultTextChannelOpen();
+    updateMainPanelVisibility();
     return;
   }
   if (state === 'network_unavailable') {
@@ -1129,6 +1533,9 @@ function handleAuthState(state: string): void {
     signalingState = 'disconnected';
     hasOlderMessages = false;
     loadingOlderMessages = false;
+    viewingVoice = false;
+    activeVoiceChannelId = '';
+    voiceState = {state: 'idle', participants: []};
     messagesByChannel.clear();
     sessions = [];
     sessionsLoaded = false;
@@ -1144,6 +1551,7 @@ function handleAuthState(state: string): void {
     renderProfile();
     renderMessages();
     selectTab('channels');
+    updateMainPanelVisibility();
     showView('login');
   }
 }
@@ -1467,6 +1875,9 @@ function handleEvent(type: string, payload: string): void {
         renderChannelList();
         ensureDefaultTextChannelOpen();
         renderMembers();
+        if (viewingVoice) {
+          renderVoicePanel();
+        }
         if (currentTab === 'profile') {
           renderProfile();
         }
@@ -1521,7 +1932,7 @@ function handleEvent(type: string, payload: string): void {
       }
       channelMessages.set(message.id, message);
       if (message.channel_id === activeChannelId) {
-        renderMessages();
+        scheduleMessagesRender();
         renderMembers();
       }
       break;
@@ -1531,7 +1942,7 @@ function handleEvent(type: string, payload: string): void {
       if (data.channel_id && data.message_id) {
         messagesByChannel.get(data.channel_id)?.delete(data.message_id);
         if (data.channel_id === activeChannelId) {
-          renderMessages();
+          scheduleMessagesRender();
           renderMembers();
         }
       }
@@ -1567,7 +1978,7 @@ function handleEvent(type: string, payload: string): void {
           renderUser();
           renderProfile();
         }
-        renderMessages();
+        scheduleMessagesRender();
         renderMembers();
       }
       break;
@@ -1604,7 +2015,7 @@ function handleEvent(type: string, payload: string): void {
         }
       }
       setChatStatus('');
-      renderMessages(preserveScroll);
+      scheduleMessagesRender(preserveScroll);
       break;
     }
     case 'chat.error': {
@@ -1617,6 +2028,24 @@ function handleEvent(type: string, payload: string): void {
       } else {
         setChatStatus([data.code, data.message].filter(Boolean).join(': ') ||
             '聊天发生错误');
+      }
+      break;
+    }
+    case 'voice.state': {
+      const data = parseJson<VoiceStateInfo>(payload, {});
+      voiceState = {
+        ...data,
+        participants: Array.isArray(data.participants) ?
+            data.participants : [],
+      };
+      for (const participant of voiceState.participants || []) {
+        updateKnownUser(participant.user_id,
+            participant.display_name || participant.user_id,
+            participant.avatar_file_id || '');
+      }
+      renderChannelList();
+      if (viewingVoice) {
+        renderVoicePanel();
       }
       break;
     }
@@ -1699,6 +2128,18 @@ async function bootstrap(): Promise<void> {
         updateKnownUser(user.id,
             user.display_name || user.username || user.id,
             user.avatar_file_id || '');
+      }
+    }
+    if (info.voice_state) {
+      voiceState = {
+        ...info.voice_state,
+        participants: Array.isArray(info.voice_state.participants) ?
+            info.voice_state.participants : [],
+      };
+      if (isVoiceSessionActive() && voiceState.channel_id &&
+          channels.some((channel) => channel.id === voiceState.channel_id)) {
+        activeVoiceChannelId = voiceState.channel_id;
+        viewingVoice = true;
       }
     }
     renderUser();
@@ -1810,6 +2251,56 @@ function setupEvents(): void {
   attachButton.addEventListener('click', () => {
     void pickAndUploadAttachment();
   });
+
+  voiceJoinButton.addEventListener('click', () => {
+    if (activeVoiceChannelId) {
+      handler.setVoiceInputVolume(voiceInputVolume);
+      handler.setVoiceOutputVolume(voiceOutputVolume);
+      handler.joinVoice(activeVoiceChannelId);
+    }
+  });
+  voiceLeaveButton.addEventListener('click', () => {
+    handler.leaveVoice();
+  });
+  voiceMuteButton.addEventListener('click', () => {
+    const self = selfVoiceParticipant();
+    const next = !Boolean(self?.self_muted);
+    if (self) {
+      self.self_muted = next;
+    }
+    handler.setVoiceMuted(next);
+    renderVoicePanel();
+  });
+  voiceDeafenButton.addEventListener('click', () => {
+    const self = selfVoiceParticipant();
+    const next = !Boolean(self?.deafened);
+    if (self) {
+      self.deafened = next;
+    }
+    handler.setVoiceDeafened(next);
+    renderVoicePanel();
+  });
+  voiceMicVolumeInput.addEventListener('input', () => {
+    setVoiceInputVolume(Number(voiceMicVolumeInput.value) / 100);
+  });
+  voiceDeafenVolumeInput.addEventListener('input', () => {
+    setVoiceOutputVolume(Number(voiceDeafenVolumeInput.value) / 100);
+  });
+  const micVolumeControl =
+      voiceMuteButton.closest<HTMLElement>('.voice-volume-control');
+  micVolumeControl?.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    adjustVoiceInputVolume(event.deltaY < 0 ? 0.05 : -0.05);
+  }, {passive: false});
+  const outputVolumeControl =
+      voiceDeafenButton.closest<HTMLElement>('.voice-volume-control');
+  outputVolumeControl?.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    adjustVoiceOutputVolume(event.deltaY < 0 ? 0.05 : -0.05);
+  }, {passive: false});
+  handler.setVoiceInputVolume(voiceInputVolume);
+  handler.setVoiceOutputVolume(voiceOutputVolume);
+  updateVoiceVolumeUi();
 
   messagesElement.addEventListener('scroll', () => {
     if (!activeChannelId || !hasOlderMessages || loadingOlderMessages ||

@@ -191,6 +191,9 @@ void VeloRuntime::OnAuthStateChanged(AuthState state) {
       if (download_manager_) {
         download_manager_->SetAccount("");
       }
+      if (voice_controller_) {
+        voice_controller_->Leave();
+      }
       if (room_manager_) {
         room_manager_->Leave();
       }
@@ -221,6 +224,9 @@ void VeloRuntime::OnAuthStateChanged(AuthState state) {
       }
       if (download_manager_) {
         download_manager_->SetAccount("");
+      }
+      if (voice_controller_) {
+        voice_controller_->Leave();
       }
       if (room_manager_) {
         room_manager_->Leave();
@@ -554,6 +560,18 @@ void VeloRuntime::SetVoiceMuted(bool muted) {
 void VeloRuntime::SetVoiceDeafened(bool deafened) {
   if (voice_controller_) {
     voice_controller_->SetDeafened(deafened);
+  }
+}
+
+void VeloRuntime::SetVoiceInputVolume(double volume) {
+  if (voice_controller_) {
+    voice_controller_->SetInputVolume(volume);
+  }
+}
+
+void VeloRuntime::SetVoiceOutputVolume(double volume) {
+  if (voice_controller_) {
+    voice_controller_->SetOutputVolume(volume);
   }
 }
 

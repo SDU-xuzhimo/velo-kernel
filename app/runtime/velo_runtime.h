@@ -94,6 +94,8 @@ class VeloRuntime : public SessionManager::Observer {
   void LeaveVoice();
   void SetVoiceMuted(bool muted);
   void SetVoiceDeafened(bool deafened);
+  void SetVoiceInputVolume(double volume);
+  void SetVoiceOutputVolume(double volume);
   void SetVoiceAudioInterrupted(bool interrupted);
   void SetParticipantVolume(const std::string& user_id, double volume);
   void ServerMuteVoice(const std::string& target_user_id, bool muted);

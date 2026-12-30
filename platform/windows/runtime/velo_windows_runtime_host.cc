@@ -11,6 +11,7 @@
 
 #include "base/functional/bind.h"
 #include "base/i18n/rtl.h"
+#include "base/json/json_reader.h"
 #include "base/json/json_writer.h"
 #include "base/location.h"
 #include "base/logging.h"
@@ -135,6 +136,11 @@ std::string VeloWindowsRuntimeHost::GetBootstrapJson() {
       online_users.Append(OnlineUserToValue(user));
     }
     snapshot.Set("online_users", std::move(online_users));
+  }
+  if (runtime_) {
+    std::optional<base::Value> voice_state = base::JSONReader::Read(
+        runtime_->GetVoiceStateJson(), base::JSON_PARSE_RFC);
+    snapshot.Set("voice_state", voice_state ? std::move(*voice_state) : base::Value());
   }
   snapshot.Set(
       "snapshot_ms",

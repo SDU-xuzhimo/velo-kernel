@@ -13,6 +13,7 @@
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
 #include "base/logging.h"
+#include "base/task/sequenced_task_runner.h"
 #include "content/public/browser/browser_context.h"
 #include "velo/app/runtime/velo_runtime.h"
 #include "velo/app/runtime/velo_runtime_config.h"
@@ -23,15 +24,41 @@
 #include "velo/core/chromium/network/chromium_websocket_transport.h"
 #include "velo/core/chromium/network/network_service.h"
 #include "velo/core/services/event/event_dispatcher.h"
+#include "velo/core/services/voice/voice_controller.h"
 #include "velo/features/download/sqlite_download_store.h"
 #include "velo/features/messaging/sqlite_message_store.h"
 #include "velo/features/upload/sqlite_upload_store.h"
 #include "velo/platform/windows/secure_storage/velo_windows_token_store.h"
 #include "velo/platform/windows/embedder/velo_windows_paths.h"
+#if defined(VELO_ENABLE_VOICE)
+#include "velo/features/voice/audio_device_factory.h"
+#include "velo/features/voice/voice_room_manager.h"
+#include "velo/platform/windows/voice/velo_windows_audio_device_factory.h"
+#endif
 
 namespace velo::windows {
 
 namespace {
+
+#if defined(VELO_ENABLE_VOICE)
+class WindowsVoiceModuleFactory : public VoiceModuleFactory {
+ public:
+  WindowsVoiceModuleFactory()
+      : audio_device_factory_(CreatePlatformAudioDeviceFactory()) {}
+
+  std::unique_ptr<VoiceController> Create(
+      SignalingClient* signaling,
+      EventDispatcher* dispatcher,
+      RoomManager* room_manager) override {
+    return std::make_unique<VoiceRoomManager>(
+        signaling, dispatcher, base::SequencedTaskRunner::GetCurrentDefault(),
+        audio_device_factory_.get(), room_manager);
+  }
+
+ private:
+  std::unique_ptr<AudioDeviceFactory> audio_device_factory_;
+};
+#endif
 
 constexpr char kDefaultBaseUrl[] = "http://127.0.0.1:8787";
 constexpr char kBaseUrlSwitch[] = "velo-base-url";
@@ -109,6 +136,10 @@ std::unique_ptr<VeloRuntime> CreateWindowsVeloRuntime(
       data_dir.AppendASCII("velo_downloads.sqlite"));
   dependencies.signaling_transport =
       std::make_unique<ChromiumWebSocketTransport>(network_service);
+#if defined(VELO_ENABLE_VOICE)
+  dependencies.voice_module_factory =
+      std::make_unique<WindowsVoiceModuleFactory>();
+#endif
 
   return CreateVeloRuntime(std::move(config), std::move(dependencies));
 }

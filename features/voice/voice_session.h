@@ -62,6 +62,7 @@ class VoiceSession
   void Resume();
   void SetMuted(bool muted);
   void SetDeafened(bool deafened);
+  void SetOutputVolume(double volume);
   // Platform-neutral audio interruption (e.g. Android AudioFocus loss,
   // Windows endpoint/session loss). Pauses local capture and remote playback
   // while preserving user mute/deafen/volume preferences.
@@ -178,6 +179,7 @@ class VoiceSession
   std::atomic<bool> self_muted_{false};
   std::atomic<bool> server_muted_{false};
   std::atomic<bool> audio_interrupted_{false};
+  std::atomic<double> output_volume_{1.0};
   bool deafened_ = false;
   // Signaling-thread-only mirrors used when applying local/remote audio.
   bool deafened_on_signaling_ = false;

@@ -18,6 +18,12 @@ class AudioDeviceFactory {
  public:
   virtual ~AudioDeviceFactory() = default;
 
+  // Called on the voice worker thread before Create() and before Shutdown(),
+  // allowing platforms such as Windows to initialize COM for the lifetime of
+  // the audio device module.
+  virtual bool InitializePlatform();
+  virtual void ShutdownPlatform();
+
   virtual webrtc::scoped_refptr<webrtc::AudioDeviceModule> Create(
       const webrtc::Environment& environment) = 0;
 };

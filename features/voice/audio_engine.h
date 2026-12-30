@@ -5,6 +5,7 @@
 #ifndef VELO_FEATURES_VOICE_AUDIO_ENGINE_H_
 #define VELO_FEATURES_VOICE_AUDIO_ENGINE_H_
 
+#include <atomic>
 #include <memory>
 #include <optional>
 
@@ -41,13 +42,16 @@ class AudioEngine : public base::RefCountedThreadSafe<AudioEngine> {
 
   bool StartLocalAudio();
   void SetLocalAudioEnabled(bool enabled);
+  void SetLocalAudioVolume(double volume);
 
  private:
   friend class base::RefCountedThreadSafe<AudioEngine>;
   ~AudioEngine();
 
   raw_ptr<AudioDeviceFactory> audio_device_factory_;
+  std::atomic<double> input_volume_{1.0};
   bool initialized_ = false;
+  bool platform_audio_initialized_ = false;
   std::unique_ptr<webrtc::Thread> network_thread_;
   std::unique_ptr<webrtc::Thread> worker_thread_;
   std::unique_ptr<webrtc::Thread> signaling_thread_;

@@ -4,6 +4,7 @@
 
 #include "velo/features/voice/voice_room_manager.h"
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -100,6 +101,7 @@ bool VoiceRoomManager::Join(const std::string& channel_id) {
 bool VoiceRoomManager::StartSession(const std::string& channel_id) {
   session_ = base::MakeRefCounted<VoiceSession>(
       audio_engine_.get(), signaling_, dispatcher_, main_task_runner_);
+  session_->SetOutputVolume(output_volume_);
   session_->Join(channel_id);
   return true;
 }
@@ -129,6 +131,7 @@ void VoiceRoomManager::OnAudioEngineInitialized(const std::string& channel_id,
     // A Leave() during initialization cancels the deferred join.
     return;
   }
+  audio_engine_->SetLocalAudioVolume(input_volume_);
   const std::string target = pending_channel_id_;
   pending_channel_id_.clear();
   StartSession(target);
@@ -154,6 +157,20 @@ void VoiceRoomManager::SetMuted(bool muted) {
 void VoiceRoomManager::SetDeafened(bool deafened) {
   if (session_) {
     session_->SetDeafened(deafened);
+  }
+}
+
+void VoiceRoomManager::SetInputVolume(double volume) {
+  input_volume_ = std::clamp(volume, 0.0, 1.0);
+  if (audio_engine_) {
+    audio_engine_->SetLocalAudioVolume(input_volume_);
+  }
+}
+
+void VoiceRoomManager::SetOutputVolume(double volume) {
+  output_volume_ = std::clamp(volume, 0.0, 1.0);
+  if (session_) {
+    session_->SetOutputVolume(output_volume_);
   }
 }
 

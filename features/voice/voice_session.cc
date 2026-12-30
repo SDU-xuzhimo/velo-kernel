@@ -256,6 +256,13 @@ void VoiceSession::Leave() {
   closed_ = true;
 }
 
+void VoiceSession::SetOutputVolume(double volume) {
+  const double clamped = std::clamp(volume, 0.0, 1.0);
+  output_volume_.store(clamped, std::memory_order_relaxed);
+  PostToSignaling(base::BindOnce(&VoiceSession::ApplyAllVolumesOnSignaling,
+                                 base::WrapRefCounted(this)));
+}
+
 void VoiceSession::SetMuted(bool muted) {
   if (!main_task_runner_->RunsTasksInCurrentSequence()) {
     PostToMain(base::BindOnce(&VoiceSession::SetMuted,
@@ -1017,6 +1024,8 @@ void VoiceSession::HandleConsumed(const base::Value::Dict& data) {
         }
         if (session->PlaybackMutedOnSignaling()) {
           volume = 0.0;
+        } else {
+          volume *= session->output_volume_.load(std::memory_order_relaxed);
         }
         session->media_->SetConsumerVolume(consumer_id, volume);
 
@@ -1301,7 +1310,8 @@ void VoiceSession::ApplyVolumeOnSignaling(const std::string& user_id,
   if (!media_) {
     return;
   }
-  const double effective = PlaybackMutedOnSignaling() ? 0.0 : volume;
+  const double effective = PlaybackMutedOnSignaling() ?
+      0.0 : volume * output_volume_.load(std::memory_order_relaxed);
   for (const auto& entry : consumer_users_) {
     if (entry.second == user_id) {
       media_->SetConsumerVolume(entry.first, effective);
@@ -1319,15 +1329,15 @@ void VoiceSession::ApplyAllVolumesOnSignaling() {
     volumes = user_volumes_;
   }
   const bool muted = PlaybackMutedOnSignaling();
+  const double output_volume =
+      output_volume_.load(std::memory_order_relaxed);
   for (const auto& entry : consumer_users_) {
     double volume = 1.0;
     auto it = volumes.find(entry.second);
     if (it != volumes.end()) {
       volume = it->second;
     }
-    if (muted) {
-      volume = 0.0;
-    }
+    volume = muted ? 0.0 : volume * output_volume;
     media_->SetConsumerVolume(entry.first, volume);
   }
 }

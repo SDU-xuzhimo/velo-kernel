@@ -5,6 +5,7 @@
 #include "velo/platform/windows/embedder/velo_windows_paths.h"
 
 #include "base/base_paths.h"
+#include "base/command_line.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/path_service.h"
@@ -12,6 +13,15 @@
 namespace velo::windows {
 
 base::FilePath GetVeloUserDataDir() {
+  const base::CommandLine* command_line =
+      base::CommandLine::ForCurrentProcess();
+  if (command_line && command_line->HasSwitch("velo-user-data-dir")) {
+    base::FilePath override_dir =
+        command_line->GetSwitchValuePath("velo-user-data-dir");
+    if (!override_dir.empty()) {
+      return override_dir;
+    }
+  }
   base::FilePath base_dir;
   if (!base::PathService::Get(base::DIR_LOCAL_APP_DATA, &base_dir) ||
       base_dir.empty()) {

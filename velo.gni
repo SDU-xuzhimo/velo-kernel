@@ -3,7 +3,6 @@
 # found in the LICENSE file.
 
 declare_args() {
-  # Voice (WebRTC + mediasoup + platform ADM) is enabled on Android today;
-  # Windows enables it once the CoreAudio ADM port lands.
-  velo_enable_voice = is_android
+  # Voice (WebRTC + mediasoup + platform ADM) on Android and Windows.
+  velo_enable_voice = is_android || is_win
 }
