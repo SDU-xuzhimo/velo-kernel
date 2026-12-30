@@ -60,11 +60,22 @@ class VeloWindowsWindow : public aura::WindowTreeHostObserver {
                                        DWORD_PTR ref_data);
   HWND GetHwnd() const;
   void SetupCustomFrame();
+  void StartMaximizeAnimation(HWND hwnd);
+  void StartRestoreAnimation(HWND hwnd);
+  void AdvanceWindowAnimation(HWND hwnd);
+  void CancelWindowAnimation(HWND hwnd);
+  void EnterMaximizedState(HWND hwnd);
 
   std::unique_ptr<VeloWindowsAuraContext::ContextualizedWindowTreeHost> host_;
   std::unique_ptr<content::WebContents> web_contents_;
   std::unique_ptr<wm::CompoundEventFilter> event_filter_;
   base::OnceClosure close_callback_;
+  bool window_animating_ = false;
+  bool animation_target_maximized_ = false;
+  ULONGLONG animation_start_tick_ = 0;
+  RECT animation_start_rect_ = {};
+  RECT animation_target_rect_ = {};
+  RECT restored_bounds_ = {};
 };
 
 }  // namespace velo::windows

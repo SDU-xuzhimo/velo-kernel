@@ -9,18 +9,12 @@
 </head>
 <body data-view="restoring">
   <header id="window-titlebar" class="window-titlebar">
-    <div class="window-titlebar-brand">
-      <span class="window-titlebar-logo" aria-hidden="true">
-        <svg viewBox="0 0 64 64" aria-hidden="true">
-          <path d="M16 16h32a10 10 0 0 1 10 10v12a10 10 0 0 1-10 10H32l-12 9v-9h-4A10 10 0 0 1 6 38V26a10 10 0 0 1 10-10z" fill="#fff"/>
-          <g fill="#4F5BD5">
-            <rect x="21" y="28" width="5" height="11" rx="2.5"/>
-            <rect x="30" y="23" width="5" height="21" rx="2.5"/>
-            <rect x="39" y="26" width="5" height="15" rx="2.5"/>
-          </g>
-        </svg>
+    <div id="window-user" class="window-titlebar-brand window-user" hidden>
+      <div id="window-user-avatar" class="avatar window-user-avatar">?</div>
+      <span id="window-user-status" class="window-user-status" title="连接状态：离线">
+        <span class="window-user-status-dot" aria-hidden="true"></span>
+        <span id="window-user-status-text" class="window-user-status-text">离线</span>
       </span>
-      <span class="window-titlebar-title">SKTalk</span>
     </div>
     <div class="window-titlebar-controls">
       <button id="window-minimize-button" class="window-control-button" type="button" title="最小化" aria-label="最小化">

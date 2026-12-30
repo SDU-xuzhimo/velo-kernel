@@ -96,31 +96,58 @@ body[data-view="password"] {
 .window-titlebar-brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 9px;
   min-width: 0;
   pointer-events: none;
 }
 
-.window-titlebar-logo {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 20px;
-  height: 20px;
-  border-radius: 6px;
-  background: var(--brand-gradient);
+.window-user-avatar {
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--surface);
+  font-size: 11px;
+  box-shadow: 0 2px 7px rgba(56, 66, 126, 0.14);
 }
 
-.window-titlebar-logo svg {
-  width: 15px;
-  height: 15px;
-}
-
-.window-titlebar-title {
-  overflow: hidden;
-  font-size: 12px;
+.window-user-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.window-user-status-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b3b9c9;
+}
+
+.window-user-status.online {
+  color: #12805f;
+}
+
+.window-user-status.online .window-user-status-dot {
+  background: var(--success);
+  box-shadow: 0 0 0 3px rgba(31, 174, 132, 0.14);
+}
+
+.window-user-status.connecting {
+  color: #a7630f;
+}
+
+.window-user-status.connecting .window-user-status-dot {
+  background: #e0a244;
+}
+
+.window-user-status-text {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }

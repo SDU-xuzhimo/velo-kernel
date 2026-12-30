@@ -11,6 +11,7 @@
 #include <dwmapi.h>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include "content/public/browser/web_contents.h"
@@ -18,7 +19,6 @@
 #include "ui/aura/window_tree_host.h"
 #include "ui/aura/window_tree_host_platform.h"
 #include "ui/base/win/hwnd_metrics.h"
-#include "ui/gfx/geometry/point.h"
 #include "ui/platform_window/platform_window.h"
 #include "ui/wm/core/compound_event_filter.h"
 
@@ -27,6 +27,9 @@ namespace velo::windows {
 namespace {
 
 constexpr UINT_PTR kWindowSubclassId = 1;
+constexpr UINT_PTR kWindowAnimationTimerId = 2;
+constexpr UINT kAnimationFrameMs = 15;
+constexpr ULONGLONG kAnimationDurationMs = 240;
 
 int GetResizeBorderThickness(HWND hwnd) {
   HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
@@ -36,6 +39,32 @@ int GetResizeBorderThickness(HWND hwnd) {
   }
   return GetSystemMetrics(SM_CXSIZEFRAME) +
          GetSystemMetrics(SM_CXPADDEDBORDER);
+}
+
+RECT GetWorkAreaRect(HWND hwnd) {
+  HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+  MONITORINFO monitor_info = {};
+  monitor_info.cbSize = sizeof(monitor_info);
+  if (monitor && GetMonitorInfoW(monitor, &monitor_info)) {
+    return monitor_info.rcWork;
+  }
+  RECT work_area = {};
+  SystemParametersInfoW(SPI_GETWORKAREA, 0, &work_area, 0);
+  return work_area;
+}
+
+RECT GetClientRectOnScreen(HWND hwnd) {
+  RECT client_rect = {};
+  GetClientRect(hwnd, &client_rect);
+  POINT origin = {0, 0};
+  ClientToScreen(hwnd, &origin);
+  return {origin.x, origin.y, origin.x + client_rect.right - client_rect.left,
+          origin.y + client_rect.bottom - client_rect.top};
+}
+
+double EaseInOutCubic(double t) {
+  return t < 0.5 ? 4.0 * t * t * t
+                 : 1.0 - std::pow(-2.0 * t + 2.0, 3.0) / 2.0;
 }
 
 }  // namespace
@@ -60,6 +89,7 @@ VeloWindowsWindow::~VeloWindowsWindow() {
   if (host_) {
     HWND hwnd = GetHwnd();
     if (hwnd && IsWindow(hwnd)) {
+      KillTimer(hwnd, kWindowAnimationTimerId);
       RemoveWindowSubclass(hwnd, &VeloWindowsWindow::SubclassProc,
                            kWindowSubclassId);
     }
@@ -112,6 +142,7 @@ void VeloWindowsWindow::SetupCustomFrame() {
                client_rect.right - client_rect.left,
                client_rect.bottom - client_rect.top,
                SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+  GetWindowRect(hwnd, &restored_bounds_);
 }
 
 LRESULT CALLBACK VeloWindowsWindow::SubclassProc(HWND hwnd,
@@ -120,7 +151,28 @@ LRESULT CALLBACK VeloWindowsWindow::SubclassProc(HWND hwnd,
                                                  LPARAM l_param,
                                                  UINT_PTR subclass_id,
                                                  DWORD_PTR ref_data) {
+  auto* window = reinterpret_cast<VeloWindowsWindow*>(ref_data);
   switch (message) {
+    case WM_TIMER:
+      if (window && w_param == kWindowAnimationTimerId) {
+        window->AdvanceWindowAnimation(hwnd);
+        return 0;
+      }
+      break;
+    case WM_SYSCOMMAND: {
+      const UINT command = w_param & 0xFFF0;
+      if (window && command == SC_MAXIMIZE && !IsZoomed(hwnd) &&
+          !window->window_animating_) {
+        window->StartMaximizeAnimation(hwnd);
+        return 0;
+      }
+      if (window && command == SC_RESTORE && IsZoomed(hwnd) &&
+          !window->window_animating_) {
+        window->StartRestoreAnimation(hwnd);
+        return 0;
+      }
+      break;
+    }
     case WM_NCCALCSIZE:
       if (w_param) {
         auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(l_param);
@@ -184,6 +236,10 @@ LRESULT CALLBACK VeloWindowsWindow::SubclassProc(HWND hwnd,
       return HTCLIENT;
     }
     case WM_NCDESTROY:
+      if (window) {
+        window->window_animating_ = false;
+      }
+      KillTimer(hwnd, kWindowAnimationTimerId);
       RemoveWindowSubclass(hwnd, &VeloWindowsWindow::SubclassProc,
                            subclass_id);
       break;
@@ -220,9 +276,13 @@ void VeloWindowsWindow::SetCloseCallback(base::OnceClosure on_close) {
 
 void VeloWindowsWindow::Minimize() {
   HWND hwnd = GetHwnd();
-  if (hwnd) {
-    ShowWindow(hwnd, SW_MINIMIZE);
+  if (!hwnd) {
+    return;
   }
+  if (window_animating_) {
+    CancelWindowAnimation(hwnd);
+  }
+  ShowWindow(hwnd, SW_MINIMIZE);
 }
 
 bool VeloWindowsWindow::ToggleMaximize() {
@@ -230,8 +290,148 @@ bool VeloWindowsWindow::ToggleMaximize() {
   if (!hwnd) {
     return false;
   }
-  ShowWindow(hwnd, IsZoomed(hwnd) ? SW_RESTORE : SW_MAXIMIZE);
-  return IsZoomed(hwnd) != FALSE;
+  if (window_animating_) {
+    return animation_target_maximized_;
+  }
+  if (IsZoomed(hwnd)) {
+    StartRestoreAnimation(hwnd);
+    return false;
+  }
+  StartMaximizeAnimation(hwnd);
+  return true;
+}
+
+void VeloWindowsWindow::StartMaximizeAnimation(HWND hwnd) {
+  RECT current_rect = {};
+  if (!GetWindowRect(hwnd, &current_rect)) {
+    return;
+  }
+  restored_bounds_ = current_rect;
+  animation_start_rect_ = current_rect;
+  animation_target_rect_ = GetWorkAreaRect(hwnd);
+  animation_target_maximized_ = true;
+  animation_start_tick_ = GetTickCount64();
+  window_animating_ = true;
+  SetTimer(hwnd, kWindowAnimationTimerId, kAnimationFrameMs, nullptr);
+}
+
+void VeloWindowsWindow::StartRestoreAnimation(HWND hwnd) {
+  RECT target_rect = restored_bounds_;
+  if (target_rect.right <= target_rect.left ||
+      target_rect.bottom <= target_rect.top) {
+    WINDOWPLACEMENT placement = {};
+    placement.length = sizeof(placement);
+    if (GetWindowPlacement(hwnd, &placement)) {
+      target_rect = placement.rcNormalPosition;
+    }
+  }
+  if (target_rect.right <= target_rect.left ||
+      target_rect.bottom <= target_rect.top) {
+    target_rect = GetWorkAreaRect(hwnd);
+  }
+
+  const RECT start_rect = GetClientRectOnScreen(hwnd);
+
+  // Leave the maximized state at the current visual bounds so the restore
+  // animation starts without a jump.
+  WINDOWPLACEMENT placement = {};
+  placement.length = sizeof(placement);
+  if (GetWindowPlacement(hwnd, &placement)) {
+    placement.flags = 0;
+    placement.showCmd = SW_SHOWNORMAL;
+    placement.rcNormalPosition = start_rect;
+    SetWindowPlacement(hwnd, &placement);
+  } else {
+    ShowWindow(hwnd, SW_RESTORE);
+  }
+  SetWindowPos(hwnd, nullptr, start_rect.left, start_rect.top,
+               start_rect.right - start_rect.left,
+               start_rect.bottom - start_rect.top,
+               SWP_NOZORDER | SWP_NOACTIVATE);
+
+  animation_start_rect_ = start_rect;
+  animation_target_rect_ = target_rect;
+  animation_target_maximized_ = false;
+  animation_start_tick_ = GetTickCount64();
+  window_animating_ = true;
+  SetTimer(hwnd, kWindowAnimationTimerId, kAnimationFrameMs, nullptr);
+}
+
+void VeloWindowsWindow::AdvanceWindowAnimation(HWND hwnd) {
+  if (!window_animating_) {
+    KillTimer(hwnd, kWindowAnimationTimerId);
+    return;
+  }
+
+  const ULONGLONG elapsed = GetTickCount64() - animation_start_tick_;
+  const double progress = std::clamp(
+      static_cast<double>(elapsed) / static_cast<double>(kAnimationDurationMs),
+      0.0, 1.0);
+  const double eased = EaseInOutCubic(progress);
+
+  auto interpolate = [eased](int start, int target) {
+    return static_cast<int>(
+        std::lround(start + (target - start) * eased));
+  };
+  RECT frame = {
+      interpolate(animation_start_rect_.left, animation_target_rect_.left),
+      interpolate(animation_start_rect_.top, animation_target_rect_.top),
+      interpolate(animation_start_rect_.right, animation_target_rect_.right),
+      interpolate(animation_start_rect_.bottom, animation_target_rect_.bottom)};
+  if (frame.right <= frame.left) {
+    frame.right = frame.left + 1;
+  }
+  if (frame.bottom <= frame.top) {
+    frame.bottom = frame.top + 1;
+  }
+  SetWindowPos(hwnd, nullptr, frame.left, frame.top,
+               frame.right - frame.left, frame.bottom - frame.top,
+               SWP_NOZORDER | SWP_NOACTIVATE);
+
+  if (progress < 1.0) {
+    return;
+  }
+
+  KillTimer(hwnd, kWindowAnimationTimerId);
+  window_animating_ = false;
+  if (animation_target_maximized_) {
+    EnterMaximizedState(hwnd);
+  } else {
+    SetWindowPos(hwnd, nullptr, animation_target_rect_.left,
+                 animation_target_rect_.top,
+                 animation_target_rect_.right - animation_target_rect_.left,
+                 animation_target_rect_.bottom - animation_target_rect_.top,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+  }
+}
+
+void VeloWindowsWindow::CancelWindowAnimation(HWND hwnd) {
+  if (!window_animating_) {
+    return;
+  }
+  KillTimer(hwnd, kWindowAnimationTimerId);
+  window_animating_ = false;
+  if (animation_target_maximized_ && !IsZoomed(hwnd)) {
+    EnterMaximizedState(hwnd);
+  }
+}
+
+void VeloWindowsWindow::EnterMaximizedState(HWND hwnd) {
+  ShowWindow(hwnd, SW_MAXIMIZE);
+  if (!IsZoomed(hwnd)) {
+    return;
+  }
+  // ShowWindow captures the current (animated) bounds as the restored rect.
+  // Restore the original normal bounds while staying maximized so later
+  // restore/drag operations return to the pre-maximize position.
+  WINDOWPLACEMENT placement = {};
+  placement.length = sizeof(placement);
+  if (GetWindowPlacement(hwnd, &placement)) {
+    placement.flags = 0;
+    placement.showCmd = SW_SHOWMAXIMIZED;
+    placement.rcNormalPosition = restored_bounds_;
+    SetWindowPlacement(hwnd, &placement);
+  }
 }
 
 void VeloWindowsWindow::Close() {
@@ -245,6 +445,9 @@ void VeloWindowsWindow::StartDrag() {
   HWND hwnd = GetHwnd();
   if (!hwnd) {
     return;
+  }
+  if (window_animating_) {
+    CancelWindowAnimation(hwnd);
   }
 
   if (IsZoomed(hwnd)) {
@@ -276,6 +479,9 @@ void VeloWindowsWindow::StartDrag() {
 }
 
 bool VeloWindowsWindow::IsMaximizedWindow() const {
+  if (window_animating_) {
+    return animation_target_maximized_;
+  }
   HWND hwnd = GetHwnd();
   return hwnd && IsZoomed(hwnd) != FALSE;
 }
