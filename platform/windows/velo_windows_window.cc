@@ -30,6 +30,13 @@ constexpr UINT_PTR kWindowSubclassId = 1;
 constexpr UINT_PTR kWindowAnimationTimerId = 2;
 constexpr UINT kAnimationFrameMs = 15;
 constexpr ULONGLONG kAnimationDurationMs = 240;
+constexpr int kAppIconResourceId = 101;
+
+HICON LoadAppIcon(int width, int height) {
+  return static_cast<HICON>(LoadImageW(
+      GetModuleHandleW(nullptr), MAKEINTRESOURCEW(kAppIconResourceId),
+      IMAGE_ICON, width, height, LR_DEFAULTCOLOR));
+}
 
 int GetResizeBorderThickness(HWND hwnd) {
   HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
@@ -126,6 +133,19 @@ void VeloWindowsWindow::SetupCustomFrame() {
 
   SetWindowSubclass(hwnd, &VeloWindowsWindow::SubclassProc, kWindowSubclassId,
                     reinterpret_cast<DWORD_PTR>(this));
+
+  big_icon_.reset(LoadAppIcon(GetSystemMetrics(SM_CXICON),
+                              GetSystemMetrics(SM_CYICON)));
+  small_icon_.reset(LoadAppIcon(GetSystemMetrics(SM_CXSMICON),
+                                GetSystemMetrics(SM_CYSMICON)));
+  if (big_icon_.is_valid()) {
+    SendMessageW(hwnd, WM_SETICON, ICON_BIG,
+                 reinterpret_cast<LPARAM>(big_icon_.get()));
+  }
+  if (small_icon_.is_valid()) {
+    SendMessageW(hwnd, WM_SETICON, ICON_SMALL,
+                 reinterpret_cast<LPARAM>(small_icon_.get()));
+  }
 
   const MARGINS margins = {0, 0, 0, 1};
   DwmExtendFrameIntoClientArea(hwnd, &margins);

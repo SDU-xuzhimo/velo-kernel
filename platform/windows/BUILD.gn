@@ -84,6 +84,7 @@ executable("velo_win") {
     "main.cc",
     "runtime/velo_windows_runtime_factory.cc",
     "runtime/velo_windows_runtime_factory.h",
+    "resources/velo_win.rc",
     "runtime/velo_windows_runtime_host.cc",
     "runtime/velo_windows_runtime_host.h",
     "secure_storage/velo_windows_token_store.cc",

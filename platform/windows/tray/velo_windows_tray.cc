@@ -26,8 +26,17 @@ namespace {
 
 constexpr wchar_t kTrayWindowClass[] = L"VeloTrayWindow";
 
+constexpr int kAppIconResourceId = 101;
+
 base::win::ScopedGDIObject<HICON> CreateTrayIcon() {
   const int size = std::max(16, GetSystemMetrics(SM_CXSMICON));
+  HICON resource_icon = static_cast<HICON>(LoadImageW(
+      GetModuleHandleW(nullptr), MAKEINTRESOURCEW(kAppIconResourceId),
+      IMAGE_ICON, size, size, LR_DEFAULTCOLOR));
+  if (resource_icon) {
+    return base::win::ScopedGDIObject<HICON>(resource_icon);
+  }
+
   SkBitmap bitmap;
   bitmap.allocN32Pixels(size, size, true);
   SkCanvas canvas(bitmap);
