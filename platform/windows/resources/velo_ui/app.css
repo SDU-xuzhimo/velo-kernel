@@ -1225,6 +1225,7 @@ select:focus {
   border: 1px solid var(--border);
   border-radius: 16px;
   background: var(--surface-soft);
+  cursor: text;
 }
 
 .composer input[type="text"] {
@@ -1244,6 +1245,10 @@ select:focus {
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.composer-toolbar button {
+  cursor: pointer;
 }
 
 .tool-button {

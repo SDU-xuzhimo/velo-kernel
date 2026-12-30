@@ -569,6 +569,57 @@ function showTextMessageContextMenu(event: MouseEvent, body: string): void {
   ]);
 }
 
+function insertTextIntoMessageInput(text: string): void {
+  const singleLine = text.replace(/\r\n?|\n/g, ' ');
+  const start = messageInput.selectionStart ?? messageInput.value.length;
+  const end = messageInput.selectionEnd ?? start;
+  messageInput.value =
+      messageInput.value.slice(0, start) + singleLine +
+      messageInput.value.slice(end);
+  const cursor = start + singleLine.length;
+  messageInput.focus();
+  messageInput.setSelectionRange(cursor, cursor);
+}
+
+async function uploadPastedImage(file: File): Promise<void> {
+  if (!activeChannelId || !currentTextChannel()) {
+    setChatStatus('请先打开一个文字频道');
+    return;
+  }
+  const channelId = activeChannelId;
+  setChatStatus('正在粘贴图片…');
+  try {
+    const pngBlob = file.type === 'image/png' ?
+        file : await convertImageBlobToPng(file);
+    const base64 = await blobToBase64(pngBlob);
+    const {path} = await handler.savePastedImage(base64);
+    if (!path) {
+      throw new Error('保存粘贴图片失败');
+    }
+    const name = `粘贴图片-${Date.now()}.png`;
+    const {id} = await handler.startUpload(path, name, 'image/png');
+    if (Number(id) <= 0) {
+      throw new Error('开始上传失败');
+    }
+    const key = String(id);
+    uploadTasks.set(key, {
+      id: key,
+      type: 'upload',
+      purpose: 'chat',
+      name,
+      status: 'starting',
+      progress: 0,
+      channelId,
+      tempPath: path,
+    });
+    renderTasks();
+    setChatStatus('');
+  } catch (error) {
+    logEvent(`paste image failed: ${String(error)}`);
+    setChatStatus('粘贴图片失败');
+  }
+}
+
 function setProfileStorageStatus(message: string): void {
   profileStorageStatus.textContent = message;
 }
@@ -1517,6 +1568,9 @@ function renderTasks(): void {
     },
     onDismiss: (task) => {
       if (task.type === 'upload') {
+        if (task.tempPath) {
+          handler.deleteTempFile(task.tempPath);
+        }
         uploadTasks.delete(task.id);
       } else {
         downloadTasks.delete(task.id);
@@ -1885,6 +1939,10 @@ function handleUploadEvent(type: string, payload: string): void {
       task.status = 'completed';
       task.progress = 100;
       renderTasks();
+      if (task.tempPath) {
+        handler.deleteTempFile(task.tempPath);
+        task.tempPath = undefined;
+      }
       if (task.purpose === 'avatar') {
         if (fileId) {
           avatarUploadStatus.textContent = '头像上传完成，正在保存资料…';
@@ -1929,6 +1987,9 @@ function handleUploadEvent(type: string, payload: string): void {
       break;
     }
     case 'upload.canceled': {
+      if (task?.tempPath) {
+        handler.deleteTempFile(task.tempPath);
+      }
       uploadTasks.delete(key);
       if (task?.purpose === 'avatar') {
         avatarUploadStatus.textContent = '头像上传已取消';
@@ -2525,14 +2586,54 @@ function setupEvents(): void {
     openCreateChannelModal('voice');
   });
 
+  composer.addEventListener('mousedown', (event) => {
+    const target = event.target as Element | null;
+    if (!target) {
+      return;
+    }
+    if (target.closest('#attach-button, #emoji-button, .send-button')) {
+      return;
+    }
+    if (target === messageInput) {
+      return;
+    }
+    event.preventDefault();
+    messageInput.focus();
+  });
+
+  composer.addEventListener('paste', (event) => {
+    const clipboardData = event.clipboardData;
+    if (!clipboardData) {
+      return;
+    }
+    const text = clipboardData.getData('text/plain');
+    const imageItem = [...clipboardData.items].find(
+        (item) => item.kind === 'file' && item.type.startsWith('image/'));
+    if (imageItem && !text) {
+      const file = imageItem.getAsFile();
+      if (!file) {
+        return;
+      }
+      event.preventDefault();
+      void uploadPastedImage(file);
+      return;
+    }
+    if (text) {
+      event.preventDefault();
+      insertTextIntoMessageInput(text);
+    }
+  });
+
   composer.addEventListener('submit', (event) => {
     event.preventDefault();
     const body = messageInput.value.trim();
     if (!body || !activeChannelId || !currentTextChannel()) {
+      messageInput.focus();
       return;
     }
     handler.sendChatMessage(body);
     messageInput.value = '';
+    messageInput.focus();
   });
 
   attachButton.addEventListener('click', () => {
