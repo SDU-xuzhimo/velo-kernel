@@ -274,6 +274,11 @@ void VeloWindowsWindow::SetCloseCallback(base::OnceClosure on_close) {
   close_callback_ = std::move(on_close);
 }
 
+void VeloWindowsWindow::SetCloseRequestCallback(
+    base::RepeatingClosure on_close_request) {
+  close_request_callback_ = std::move(on_close_request);
+}
+
 void VeloWindowsWindow::Minimize() {
   HWND hwnd = GetHwnd();
   if (!hwnd) {
@@ -441,6 +446,40 @@ void VeloWindowsWindow::Close() {
   }
 }
 
+void VeloWindowsWindow::Quit() {
+  force_close_ = true;
+  Close();
+}
+
+HWND VeloWindowsWindow::GetWindowHandle() const {
+  return GetHwnd();
+}
+
+void VeloWindowsWindow::HideToTray() {
+  HWND hwnd = GetHwnd();
+  if (!hwnd) {
+    return;
+  }
+  if (window_animating_) {
+    CancelWindowAnimation(hwnd);
+  }
+  ShowWindow(hwnd, SW_HIDE);
+}
+
+void VeloWindowsWindow::ShowFromTray() {
+  HWND hwnd = GetHwnd();
+  if (!hwnd) {
+    return;
+  }
+  if (IsIconic(hwnd)) {
+    ShowWindow(hwnd, SW_RESTORE);
+  } else {
+    ShowWindow(hwnd, SW_SHOW);
+  }
+  SetForegroundWindow(hwnd);
+  BringWindowToTop(hwnd);
+}
+
 void VeloWindowsWindow::StartDrag() {
   HWND hwnd = GetHwnd();
   if (!hwnd) {
@@ -487,8 +526,14 @@ bool VeloWindowsWindow::IsMaximizedWindow() const {
 }
 
 void VeloWindowsWindow::OnHostCloseRequested(aura::WindowTreeHost* host) {
-  if (close_callback_) {
-    std::move(close_callback_).Run();
+  if (force_close_) {
+    if (close_callback_) {
+      std::move(close_callback_).Run();
+    }
+    return;
+  }
+  if (close_request_callback_) {
+    close_request_callback_.Run();
   }
 }
 

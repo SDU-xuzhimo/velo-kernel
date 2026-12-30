@@ -200,6 +200,18 @@ class VeloUiPageHandler : public velo::mojom::VeloUi {
     }
   }
 
+  void WindowHideToTray() override {
+    if (auto* window = GetOwnerWindow()) {
+      window->HideToTray();
+    }
+  }
+
+  void WindowQuit() override {
+    if (auto* window = GetOwnerWindow()) {
+      window->Quit();
+    }
+  }
+
   void WindowStartDrag() override {
     if (auto* window = GetOwnerWindow()) {
       window->StartDrag();

@@ -54,6 +54,7 @@ class VeloWindowsRuntimeHost : public EventSink {
 
   std::string GetBootstrapJson();
   std::string Ping(const std::string& message);
+  bool SendUiEvent(const std::string& type, const std::string& payload);
 
   // EventSink:
   void OnEvent(const std::string& type, const std::string& payload) override;

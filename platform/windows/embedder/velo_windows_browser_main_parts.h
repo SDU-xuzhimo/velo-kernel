@@ -20,6 +20,7 @@ namespace velo::windows {
 class VeloWindowsAuraContext;
 class VeloWindowsBrowserContext;
 class VeloWindowsRuntimeHost;
+class VeloWindowsTray;
 class VeloWindowsWindow;
 
 class VeloWindowsBrowserMainParts : public content::BrowserMainParts {
@@ -44,6 +45,9 @@ class VeloWindowsBrowserMainParts : public content::BrowserMainParts {
 
  private:
   void CreateMainWindow();
+  void OnWindowCloseRequested();
+  void ShowMainWindow();
+  void QuitFromTray();
   void OnWindowClosed();
   void QuitMessageLoop();
 
@@ -51,6 +55,7 @@ class VeloWindowsBrowserMainParts : public content::BrowserMainParts {
   std::unique_ptr<VeloWindowsRuntimeHost> runtime_host_;
   std::unique_ptr<VeloWindowsAuraContext> aura_context_;
   std::unique_ptr<VeloWindowsWindow> window_;
+  std::unique_ptr<VeloWindowsTray> tray_;
   base::OnceClosure quit_closure_;
   base::WeakPtrFactory<VeloWindowsBrowserMainParts> weak_factory_{this};
 };

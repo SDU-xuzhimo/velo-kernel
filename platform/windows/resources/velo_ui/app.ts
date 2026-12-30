@@ -162,6 +162,11 @@ const createChannelKind = byId<HTMLSelectElement>('create-channel-kind');
 const createChannelError = byId<HTMLElement>('create-channel-error');
 const createChannelSubmit =
     byId<HTMLButtonElement>('create-channel-submit');
+const closeChoiceModal = byId<HTMLElement>('close-choice-modal');
+const closeChoiceExitButton =
+    byId<HTMLButtonElement>('close-choice-exit-button');
+const closeChoiceTrayButton =
+    byId<HTMLButtonElement>('close-choice-tray-button');
 
 let device: DeviceInfo = {id: '', name: '', platform: 'windows'};
 let currentUser: UserInfo|null = null;
@@ -1786,6 +1791,13 @@ function closeAllModals(): void {
   closeModal(editProfileModal);
   closeModal(changePasswordModal);
   closeModal(createChannelModal);
+  closeModal(closeChoiceModal);
+}
+
+function openCloseChoiceModal(): void {
+  closeAllModals();
+  openModal(closeChoiceModal);
+  closeChoiceTrayButton.focus();
 }
 
 function openEditProfileModal(): void {
@@ -2415,6 +2427,10 @@ function handleEvent(type: string, payload: string): void {
       emojiPicker.handleStickersUpdated(parseJson<StickersPayload>(payload, {}));
       break;
     }
+    case 'window.close_requested': {
+      openCloseChoiceModal();
+      break;
+    }
     default:
       break;
   }
@@ -2807,6 +2823,15 @@ function setupEvents(): void {
     handler.createChannel(name, createChannelKind.value);
   });
 
+  closeChoiceTrayButton.addEventListener('click', () => {
+    closeModal(closeChoiceModal);
+    handler.windowHideToTray();
+  });
+  closeChoiceExitButton.addEventListener('click', () => {
+    closeModal(closeChoiceModal);
+    handler.windowQuit();
+  });
+
   document.querySelectorAll<HTMLElement>('[data-close-modal]').forEach((button) => {
     button.addEventListener('click', () => {
       const id = button.dataset['closeModal'];
@@ -2816,7 +2841,7 @@ function setupEvents(): void {
     });
   });
 
-  for (const modal of [editProfileModal, changePasswordModal, createChannelModal]) {
+  for (const modal of [editProfileModal, changePasswordModal, createChannelModal, closeChoiceModal]) {
     modal.addEventListener('click', (event) => {
       if (event.target === modal) {
         closeModal(modal);
