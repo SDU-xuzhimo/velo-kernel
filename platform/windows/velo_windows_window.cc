@@ -4,16 +4,41 @@
 
 #include "velo/platform/windows/velo_windows_window.h"
 
+#include <windows.h>
+#include <windowsx.h>
+
+#include <commctrl.h>
+#include <dwmapi.h>
+
+#include <algorithm>
 #include <utility>
 
 #include "content/public/browser/web_contents.h"
 #include "ui/aura/window.h"
 #include "ui/aura/window_tree_host.h"
 #include "ui/aura/window_tree_host_platform.h"
+#include "ui/base/win/hwnd_metrics.h"
+#include "ui/gfx/geometry/point.h"
 #include "ui/platform_window/platform_window.h"
 #include "ui/wm/core/compound_event_filter.h"
 
 namespace velo::windows {
+
+namespace {
+
+constexpr UINT_PTR kWindowSubclassId = 1;
+
+int GetResizeBorderThickness(HWND hwnd) {
+  HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
+  if (monitor) {
+    return ui::GetResizableFrameThicknessFromMonitorInPixels(
+        monitor, /*has_caption=*/false);
+  }
+  return GetSystemMetrics(SM_CXSIZEFRAME) +
+         GetSystemMetrics(SM_CXPADDEDBORDER);
+}
+
+}  // namespace
 
 VeloWindowsWindow::VeloWindowsWindow(
     VeloWindowsAuraContext* aura_context,
@@ -28,10 +53,16 @@ VeloWindowsWindow::VeloWindowsWindow(
   root_window->AddChild(web_contents_window);
   root_window->AddPreTargetHandler(event_filter_.get());
   window_tree_host->AddObserver(this);
+  SetupCustomFrame();
 }
 
 VeloWindowsWindow::~VeloWindowsWindow() {
   if (host_) {
+    HWND hwnd = GetHwnd();
+    if (hwnd && IsWindow(hwnd)) {
+      RemoveWindowSubclass(hwnd, &VeloWindowsWindow::SubclassProc,
+                           kWindowSubclassId);
+    }
     aura::WindowTreeHost* window_tree_host = host_->window_tree_host();
     window_tree_host->RemoveObserver(this);
     aura::Window* root_window = window_tree_host->window()->GetRootWindow();
@@ -39,6 +70,127 @@ VeloWindowsWindow::~VeloWindowsWindow() {
       root_window->RemovePreTargetHandler(event_filter_.get());
     }
   }
+}
+
+HWND VeloWindowsWindow::GetHwnd() const {
+  if (!host_) {
+    return nullptr;
+  }
+  return host_->window_tree_host()->GetAcceleratedWidget();
+}
+
+void VeloWindowsWindow::SetupCustomFrame() {
+  HWND hwnd = GetHwnd();
+  if (!hwnd) {
+    return;
+  }
+
+  RECT client_rect = {};
+  GetClientRect(hwnd, &client_rect);
+  POINT client_origin = {0, 0};
+  ClientToScreen(hwnd, &client_origin);
+
+  LONG_PTR style = GetWindowLongPtr(hwnd, GWL_STYLE);
+  style &= ~static_cast<LONG_PTR>(WS_CAPTION);
+  SetWindowLongPtr(hwnd, GWL_STYLE, style);
+
+  SetWindowSubclass(hwnd, &VeloWindowsWindow::SubclassProc, kWindowSubclassId,
+                    reinterpret_cast<DWORD_PTR>(this));
+
+  const MARGINS margins = {0, 0, 0, 1};
+  DwmExtendFrameIntoClientArea(hwnd, &margins);
+#if defined(DWMWA_WINDOW_CORNER_PREFERENCE)
+  const DWM_WINDOW_CORNER_PREFERENCE corner_preference = DWMWCP_ROUND;
+  DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE,
+                        &corner_preference, sizeof(corner_preference));
+#endif
+
+  // The window was created with a standard caption, so its outer bounds are
+  // larger than the desired client area. Keep the client area in place after
+  // switching to the custom frame.
+  SetWindowPos(hwnd, nullptr, client_origin.x, client_origin.y,
+               client_rect.right - client_rect.left,
+               client_rect.bottom - client_rect.top,
+               SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+}
+
+LRESULT CALLBACK VeloWindowsWindow::SubclassProc(HWND hwnd,
+                                                 UINT message,
+                                                 WPARAM w_param,
+                                                 LPARAM l_param,
+                                                 UINT_PTR subclass_id,
+                                                 DWORD_PTR ref_data) {
+  switch (message) {
+    case WM_NCCALCSIZE:
+      if (w_param) {
+        auto* params = reinterpret_cast<NCCALCSIZE_PARAMS*>(l_param);
+        RECT* rect = &params->rgrc[0];
+        if (IsZoomed(hwnd)) {
+          HMONITOR monitor = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL);
+          if (!monitor) {
+            monitor = MonitorFromRect(rect, MONITOR_DEFAULTTONULL);
+          }
+          MONITORINFO monitor_info = {};
+          monitor_info.cbSize = sizeof(monitor_info);
+          if (monitor && GetMonitorInfoW(monitor, &monitor_info)) {
+            *rect = monitor_info.rcWork;
+          }
+        }
+        return 0;
+      }
+      break;
+    case WM_NCHITTEST: {
+      if (IsZoomed(hwnd)) {
+        return HTCLIENT;
+      }
+      const POINT point = {GET_X_LPARAM(l_param), GET_Y_LPARAM(l_param)};
+      RECT window_rect = {};
+      if (!GetWindowRect(hwnd, &window_rect)) {
+        break;
+      }
+      const int border = GetResizeBorderThickness(hwnd);
+      const bool left =
+          point.x >= window_rect.left && point.x < window_rect.left + border;
+      const bool right =
+          point.x <= window_rect.right && point.x > window_rect.right - border;
+      const bool top =
+          point.y >= window_rect.top && point.y < window_rect.top + border;
+      const bool bottom =
+          point.y <= window_rect.bottom && point.y > window_rect.bottom - border;
+      if (top && left) {
+        return HTTOPLEFT;
+      }
+      if (top && right) {
+        return HTTOPRIGHT;
+      }
+      if (bottom && left) {
+        return HTBOTTOMLEFT;
+      }
+      if (bottom && right) {
+        return HTBOTTOMRIGHT;
+      }
+      if (left) {
+        return HTLEFT;
+      }
+      if (right) {
+        return HTRIGHT;
+      }
+      if (top) {
+        return HTTOP;
+      }
+      if (bottom) {
+        return HTBOTTOM;
+      }
+      return HTCLIENT;
+    }
+    case WM_NCDESTROY:
+      RemoveWindowSubclass(hwnd, &VeloWindowsWindow::SubclassProc,
+                           subclass_id);
+      break;
+    default:
+      break;
+  }
+  return DefSubclassProc(hwnd, message, w_param, l_param);
 }
 
 gfx::NativeWindow VeloWindowsWindow::GetNativeWindow() {
@@ -64,6 +216,68 @@ void VeloWindowsWindow::Show() {
 
 void VeloWindowsWindow::SetCloseCallback(base::OnceClosure on_close) {
   close_callback_ = std::move(on_close);
+}
+
+void VeloWindowsWindow::Minimize() {
+  HWND hwnd = GetHwnd();
+  if (hwnd) {
+    ShowWindow(hwnd, SW_MINIMIZE);
+  }
+}
+
+bool VeloWindowsWindow::ToggleMaximize() {
+  HWND hwnd = GetHwnd();
+  if (!hwnd) {
+    return false;
+  }
+  ShowWindow(hwnd, IsZoomed(hwnd) ? SW_RESTORE : SW_MAXIMIZE);
+  return IsZoomed(hwnd) != FALSE;
+}
+
+void VeloWindowsWindow::Close() {
+  HWND hwnd = GetHwnd();
+  if (hwnd) {
+    PostMessageW(hwnd, WM_CLOSE, 0, 0);
+  }
+}
+
+void VeloWindowsWindow::StartDrag() {
+  HWND hwnd = GetHwnd();
+  if (!hwnd) {
+    return;
+  }
+
+  if (IsZoomed(hwnd)) {
+    POINT cursor = {};
+    GetCursorPos(&cursor);
+    RECT window_rect = {};
+    GetWindowRect(hwnd, &window_rect);
+    const int window_width = window_rect.right - window_rect.left;
+    const double ratio =
+        window_width > 0
+            ? static_cast<double>(cursor.x - window_rect.left) / window_width
+            : 0.5;
+    ShowWindow(hwnd, SW_RESTORE);
+    RECT restored_rect = {};
+    if (GetWindowRect(hwnd, &restored_rect)) {
+      const int restored_width = restored_rect.right - restored_rect.left;
+      const int x = cursor.x -
+                    static_cast<int>(restored_width *
+                                     std::clamp(ratio, 0.0, 1.0));
+      const int y = cursor.y - 16;
+      SetWindowPos(hwnd, nullptr, x, y, 0, 0,
+                   SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    }
+  }
+
+  SetForegroundWindow(hwnd);
+  ReleaseCapture();
+  SendMessageW(hwnd, WM_NCLBUTTONDOWN, HTCAPTION, 0);
+}
+
+bool VeloWindowsWindow::IsMaximizedWindow() const {
+  HWND hwnd = GetHwnd();
+  return hwnd && IsZoomed(hwnd) != FALSE;
 }
 
 void VeloWindowsWindow::OnHostCloseRequested(aura::WindowTreeHost* host) {

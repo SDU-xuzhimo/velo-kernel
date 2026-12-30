@@ -5,6 +5,8 @@
 #ifndef VELO_PLATFORM_WINDOWS_VELO_WINDOWS_WINDOW_H_
 #define VELO_PLATFORM_WINDOWS_VELO_WINDOWS_WINDOW_H_
 
+#include <windows.h>
+
 #include <memory>
 #include <string>
 
@@ -36,12 +38,28 @@ class VeloWindowsWindow : public aura::WindowTreeHostObserver {
   void Show();
   void SetCloseCallback(base::OnceClosure on_close);
 
+  // Custom frameless title bar window actions.
+  void Minimize();
+  bool ToggleMaximize();
+  void Close();
+  void StartDrag();
+  bool IsMaximizedWindow() const;
+
   content::WebContents* web_contents() { return web_contents_.get(); }
   gfx::NativeWindow GetNativeWindow();
 
  private:
   // aura::WindowTreeHostObserver:
   void OnHostCloseRequested(aura::WindowTreeHost* host) override;
+
+  static LRESULT CALLBACK SubclassProc(HWND hwnd,
+                                       UINT message,
+                                       WPARAM w_param,
+                                       LPARAM l_param,
+                                       UINT_PTR subclass_id,
+                                       DWORD_PTR ref_data);
+  HWND GetHwnd() const;
+  void SetupCustomFrame();
 
   std::unique_ptr<VeloWindowsAuraContext::ContextualizedWindowTreeHost> host_;
   std::unique_ptr<content::WebContents> web_contents_;

@@ -70,6 +70,12 @@ const views = {
   home: byId<HTMLElement>('home-view'),
 };
 
+const windowTitlebar = byId<HTMLElement>('window-titlebar');
+const windowMinimizeButton =
+    byId<HTMLButtonElement>('window-minimize-button');
+const windowMaximizeButton =
+    byId<HTMLButtonElement>('window-maximize-button');
+const windowCloseButton = byId<HTMLButtonElement>('window-close-button');
 const eventLog = byId<HTMLElement>('event-log');
 const connectionStatus = byId<HTMLElement>('connection-status');
 const authError = byId<HTMLElement>('auth-error');
@@ -265,6 +271,56 @@ function showView(name: keyof typeof views): void {
     views[key].hidden = key !== name;
   }
   document.body.dataset['view'] = name;
+}
+
+function applyWindowMaximized(maximized: boolean): void {
+  document.body.classList.toggle('window-maximized', maximized);
+  const label = maximized ? '还原' : '最大化';
+  windowMaximizeButton.title = label;
+  windowMaximizeButton.setAttribute('aria-label', label);
+}
+
+function syncWindowMaximized(): void {
+  void handler.windowIsMaximized().then(({maximized}) => {
+    applyWindowMaximized(maximized);
+  });
+}
+
+function toggleWindowMaximized(): void {
+  void handler.windowToggleMaximize().then(({maximized}) => {
+    applyWindowMaximized(maximized);
+  });
+}
+
+function setupWindowChrome(): void {
+  windowMinimizeButton.addEventListener('click', () => {
+    handler.windowMinimize();
+  });
+  windowMaximizeButton.addEventListener('click', () => {
+    toggleWindowMaximized();
+  });
+  windowCloseButton.addEventListener('click', () => {
+    handler.windowClose();
+  });
+  windowTitlebar.addEventListener('mousedown', (event) => {
+    if (event.button !== 0) {
+      return;
+    }
+    const target = event.target as Element | null;
+    if (target?.closest('.window-control-button')) {
+      return;
+    }
+    event.preventDefault();
+    if (event.detail >= 2) {
+      toggleWindowMaximized();
+      return;
+    }
+    handler.windowStartDrag();
+  });
+  window.addEventListener('resize', () => {
+    syncWindowMaximized();
+  });
+  syncWindowMaximized();
 }
 
 function setAuthError(message: string): void {
@@ -1415,6 +1471,7 @@ function renderProfile(): void {
 
 function selectTab(tab: TabName): void {
   currentTab = tab;
+  document.body.dataset['tab'] = tab;
   navChannels.classList.toggle('active', tab === 'channels');
   navProfile.classList.toggle('active', tab === 'profile');
   channelsLayout.hidden = tab !== 'channels';
@@ -2469,6 +2526,7 @@ function setupEvents(): void {
 document.addEventListener('DOMContentLoaded', () => {
   loadRememberedAccount();
   setupEvents();
+  setupWindowChrome();
   renderChannelList();
   renderMessages();
   renderMembers();

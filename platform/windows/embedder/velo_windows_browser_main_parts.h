@@ -40,9 +40,10 @@ class VeloWindowsBrowserMainParts : public content::BrowserMainParts {
     return browser_context_.get();
   }
   VeloWindowsRuntimeHost* runtime_host() { return runtime_host_.get(); }
+  VeloWindowsWindow* window() { return window_.get(); }
 
  private:
-  void CreateWindow();
+  void CreateMainWindow();
   void OnWindowClosed();
   void QuitMessageLoop();
 

@@ -33,6 +33,7 @@
 #include "velo/platform/windows/embedder/velo_windows_browser_main_parts.h"
 #include "velo/platform/windows/embedder/velo_windows_content_browser_client.h"
 #include "velo/platform/windows/runtime/velo_windows_runtime_host.h"
+#include "velo/platform/windows/velo_windows_window.h"
 #include "velo/grit/velo_ui_resources.h"
 #include "velo/grit/velo_ui_resources_map.h"
 
@@ -81,6 +82,12 @@ VeloWindowsRuntimeHost* GetRuntimeHost() {
   return parts ? parts->runtime_host() : nullptr;
 }
 
+VeloWindowsWindow* GetOwnerWindow() {
+  VeloWindowsBrowserMainParts* parts =
+      VeloWindowsContentBrowserClient::GetBrowserMainParts();
+  return parts ? parts->window() : nullptr;
+}
+
 }  // namespace
 
 class VeloUiPageHandler : public velo::mojom::VeloUi {
@@ -115,6 +122,35 @@ class VeloUiPageHandler : public velo::mojom::VeloUi {
     std::string json =
         host_ ? host_->GetBootstrapJson() : DefaultBootstrapJson();
     std::move(callback).Run(std::move(json));
+  }
+
+  void WindowMinimize() override {
+    if (auto* window = GetOwnerWindow()) {
+      window->Minimize();
+    }
+  }
+
+  void WindowToggleMaximize(WindowToggleMaximizeCallback callback) override {
+    VeloWindowsWindow* window = GetOwnerWindow();
+    const bool maximized = window && window->ToggleMaximize();
+    std::move(callback).Run(maximized);
+  }
+
+  void WindowClose() override {
+    if (auto* window = GetOwnerWindow()) {
+      window->Close();
+    }
+  }
+
+  void WindowStartDrag() override {
+    if (auto* window = GetOwnerWindow()) {
+      window->StartDrag();
+    }
+  }
+
+  void WindowIsMaximized(WindowIsMaximizedCallback callback) override {
+    VeloWindowsWindow* window = GetOwnerWindow();
+    std::move(callback).Run(window && window->IsMaximizedWindow());
   }
 
   void RestoreSession() override {

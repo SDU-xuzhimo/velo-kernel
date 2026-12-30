@@ -170,7 +170,9 @@ executable("velo_win") {
       configs += [ "//build/config/win:windowed" ]
     }
     libs = [
+      "comctl32.lib",
       "crypt32.lib",
+      "dwmapi.lib",
       "shell32.lib",
     ]
     ldflags = [ "/STACK:0x800000" ]
