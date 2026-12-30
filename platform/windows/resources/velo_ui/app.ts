@@ -70,6 +70,17 @@ const views = {
   home: byId<HTMLElement>('home-view'),
 };
 
+const windowTitlebar = byId<HTMLElement>('window-titlebar');
+const windowMinimizeButton =
+    byId<HTMLButtonElement>('window-minimize-button');
+const windowMaximizeButton =
+    byId<HTMLButtonElement>('window-maximize-button');
+const windowCloseButton = byId<HTMLButtonElement>('window-close-button');
+const windowUser = byId<HTMLElement>('window-user');
+const windowUserAvatar = byId<HTMLElement>('window-user-avatar');
+const windowUserStatus = byId<HTMLElement>('window-user-status');
+const windowUserStatusText =
+    byId<HTMLElement>('window-user-status-text');
 const eventLog = byId<HTMLElement>('event-log');
 const connectionStatus = byId<HTMLElement>('connection-status');
 const authError = byId<HTMLElement>('auth-error');
@@ -265,6 +276,93 @@ function showView(name: keyof typeof views): void {
     views[key].hidden = key !== name;
   }
   document.body.dataset['view'] = name;
+  renderWindowUser();
+}
+
+function updateWindowUserStatus(): void {
+  const labels: Record<string, string> = {
+    ready: '在线',
+    connected: '在线',
+    connecting: '连接中',
+    authenticating: '认证中',
+    reconnecting: '重连中',
+    disconnected: '离线',
+    offline: '离线',
+  };
+  const label = labels[signalingState] || signalingState || '离线';
+  const online = signalingState === 'ready' || signalingState === 'connected';
+  const connecting = signalingState === 'connecting' ||
+      signalingState === 'authenticating' ||
+      signalingState === 'reconnecting';
+  windowUserStatusText.textContent = label;
+  windowUserStatus.classList.toggle('online', online);
+  windowUserStatus.classList.toggle('connecting', connecting);
+  windowUserStatus.title = `连接状态：${label}`;
+  windowUserStatus.setAttribute('aria-label', `在线状态：${label}`);
+}
+
+function renderWindowUser(): void {
+  const visible = Boolean(currentUser) && authState === 'logged_in';
+  windowUser.hidden = !visible;
+  if (!visible || !currentUser) {
+    return;
+  }
+  windowUserAvatar.className = 'avatar window-user-avatar';
+  setAvatarElement(
+      windowUserAvatar,
+      currentUser.display_name || currentUser.username || 'Velo user',
+      currentUser.avatar_file_id);
+  updateWindowUserStatus();
+}
+
+function applyWindowMaximized(maximized: boolean): void {
+  document.body.classList.toggle('window-maximized', maximized);
+  const label = maximized ? '还原' : '最大化';
+  windowMaximizeButton.title = label;
+  windowMaximizeButton.setAttribute('aria-label', label);
+}
+
+function syncWindowMaximized(): void {
+  void handler.windowIsMaximized().then(({maximized}) => {
+    applyWindowMaximized(maximized);
+  });
+}
+
+function toggleWindowMaximized(): void {
+  void handler.windowToggleMaximize().then(({maximized}) => {
+    applyWindowMaximized(maximized);
+  });
+}
+
+function setupWindowChrome(): void {
+  windowMinimizeButton.addEventListener('click', () => {
+    handler.windowMinimize();
+  });
+  windowMaximizeButton.addEventListener('click', () => {
+    toggleWindowMaximized();
+  });
+  windowCloseButton.addEventListener('click', () => {
+    handler.windowClose();
+  });
+  windowTitlebar.addEventListener('mousedown', (event) => {
+    if (event.button !== 0) {
+      return;
+    }
+    const target = event.target as Element | null;
+    if (target?.closest('.window-control-button')) {
+      return;
+    }
+    event.preventDefault();
+    if (event.detail >= 2) {
+      toggleWindowMaximized();
+      return;
+    }
+    handler.windowStartDrag();
+  });
+  window.addEventListener('resize', () => {
+    syncWindowMaximized();
+  });
+  syncWindowMaximized();
 }
 
 function setAuthError(message: string): void {
@@ -311,6 +409,7 @@ function setConnectionStatus(state: string): void {
   connectionReady = online;
   connectionStatus.classList.toggle('online', online);
   connectionStatus.title = `连接状态：${state}`;
+  updateWindowUserStatus();
 }
 
 function updateKnownUser(id: string, name: string, avatarFileId?: string): void {
@@ -352,6 +451,7 @@ function renderUser(): void {
     profileUsername.textContent = '@username';
     accountIdUsername.textContent = '@username';
     setAvatarElement(profileAvatar, 'V');
+    renderWindowUser();
     return;
   }
   updateKnownUser(currentUser.id,
@@ -364,6 +464,7 @@ function renderUser(): void {
   profileUsername.textContent = `@${username} · 在线`;
   accountIdUsername.textContent = `@${username}`;
   setAvatarElement(profileAvatar, displayName, currentUser.avatar_file_id);
+  renderWindowUser();
 }
 
 function compareChannels(a: ChannelInfo, b: ChannelInfo): number {
@@ -1415,6 +1516,7 @@ function renderProfile(): void {
 
 function selectTab(tab: TabName): void {
   currentTab = tab;
+  document.body.dataset['tab'] = tab;
   navChannels.classList.toggle('active', tab === 'channels');
   navProfile.classList.toggle('active', tab === 'profile');
   channelsLayout.hidden = tab !== 'channels';
@@ -2469,6 +2571,7 @@ function setupEvents(): void {
 document.addEventListener('DOMContentLoaded', () => {
   loadRememberedAccount();
   setupEvents();
+  setupWindowChrome();
   renderChannelList();
   renderMessages();
   renderMembers();

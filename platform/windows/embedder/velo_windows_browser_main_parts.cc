@@ -57,11 +57,11 @@ int VeloWindowsBrowserMainParts::PreMainMessageLoopRun() {
 
   aura_context_ = std::make_unique<VeloWindowsAuraContext>();
   StartVeloDevToolsServer(browser_context_.get());
-  CreateWindow();
+  CreateMainWindow();
   return 0;
 }
 
-void VeloWindowsBrowserMainParts::CreateWindow() {
+void VeloWindowsBrowserMainParts::CreateMainWindow() {
   content::WebContents::CreateParams params(browser_context_.get());
   std::unique_ptr<content::WebContents> web_contents =
       content::WebContents::Create(params);

@@ -8,6 +8,35 @@
   <script type="module" src="app.js"></script>
 </head>
 <body data-view="restoring">
+  <header id="window-titlebar" class="window-titlebar">
+    <div id="window-user" class="window-titlebar-brand window-user" hidden>
+      <div id="window-user-avatar" class="avatar window-user-avatar">?</div>
+      <span id="window-user-status" class="window-user-status" title="连接状态：离线">
+        <span class="window-user-status-dot" aria-hidden="true"></span>
+        <span id="window-user-status-text" class="window-user-status-text">离线</span>
+      </span>
+    </div>
+    <div class="window-titlebar-controls">
+      <button id="window-minimize-button" class="window-control-button" type="button" title="最小化" aria-label="最小化">
+        <svg viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M0 5h10" fill="none" stroke="currentColor" stroke-width="1"/>
+        </svg>
+      </button>
+      <button id="window-maximize-button" class="window-control-button" type="button" title="最大化" aria-label="最大化">
+        <svg class="maximize-icon" viewBox="0 0 10 10" aria-hidden="true">
+          <rect x="0.5" y="0.5" width="9" height="9" fill="none" stroke="currentColor" stroke-width="1"/>
+        </svg>
+        <svg class="restore-icon" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M2.5 2.5V0.5h7v7h-2M0.5 2.5h7v7h-7z" fill="none" stroke="currentColor" stroke-width="1"/>
+        </svg>
+      </button>
+      <button id="window-close-button" class="window-control-button window-control-close" type="button" title="关闭" aria-label="关闭">
+        <svg viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M0.5 0.5l9 9M9.5 0.5l-9 9" fill="none" stroke="currentColor" stroke-width="1"/>
+        </svg>
+      </button>
+    </div>
+  </header>
   <main id="views">
     <section id="restoring-view" class="center-view">
       <div class="state-card">

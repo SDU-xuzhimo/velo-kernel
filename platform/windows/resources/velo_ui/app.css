@@ -28,6 +28,7 @@
   --danger-soft: #fff2f4;
   --shadow-window: 0 18px 48px rgba(2, 6, 16, 0.45);
   --shadow-card: 0 8px 22px rgba(56, 66, 126, 0.08);
+  --titlebar-height: 36px;
 }
 
 * {
@@ -45,6 +46,8 @@ body {
 }
 
 body {
+  display: flex;
+  flex-direction: column;
   background: var(--surface-soft);
   color: var(--ink);
   font: 14px/1.5 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
@@ -70,7 +73,168 @@ body[data-view="password"] {
 }
 
 #views {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+}
+
+/* custom title bar */
+.window-titlebar {
+  position: relative;
+  z-index: 40;
+  display: flex;
+  flex: 0 0 var(--titlebar-height);
+  align-items: center;
+  justify-content: space-between;
+  height: var(--titlebar-height);
+  min-height: var(--titlebar-height);
+  padding-left: 16px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.window-titlebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  pointer-events: none;
+}
+
+.window-user-avatar {
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--surface);
+  font-size: 11px;
+  box-shadow: 0 2px 7px rgba(56, 66, 126, 0.14);
+}
+
+.window-user-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.window-user-status-dot {
+  flex: 0 0 auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b3b9c9;
+}
+
+.window-user-status.online {
+  color: #12805f;
+}
+
+.window-user-status.online .window-user-status-dot {
+  background: var(--success);
+  box-shadow: 0 0 0 3px rgba(31, 174, 132, 0.14);
+}
+
+.window-user-status.connecting {
+  color: #a7630f;
+}
+
+.window-user-status.connecting .window-user-status-dot {
+  background: #e0a244;
+}
+
+.window-user-status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.window-titlebar-controls {
+  display: flex;
+  align-self: stretch;
+}
+
+.window-control-button {
+  display: grid;
+  place-items: center;
+  width: 46px;
   height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: currentColor;
+  cursor: default;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.window-control-button svg {
+  display: block;
+  width: 10px;
+  height: 10px;
+  overflow: visible;
+}
+
+.window-control-button:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+}
+
+.window-control-button:active {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.window-control-close:hover,
+.window-control-close:active {
+  background: #e5484d;
+  color: #fff;
+}
+
+.window-control-button .restore-icon {
+  display: none;
+}
+
+body.window-maximized .window-control-button .maximize-icon {
+  display: none;
+}
+
+body.window-maximized .window-control-button .restore-icon {
+  display: block;
+}
+
+body[data-view="home"] .window-titlebar {
+  padding-left: 76px;
+  background: linear-gradient(
+    90deg,
+    var(--rail) 0 64px,
+    var(--surface-soft) 64px 312px,
+    var(--surface) 312px calc(100% - 208px),
+    var(--surface-soft) calc(100% - 208px) 100%);
+  color: var(--ink);
+}
+
+body[data-view="home"][data-tab="profile"] .window-titlebar {
+  background: linear-gradient(
+    90deg,
+    var(--rail) 0 64px,
+    var(--surface-soft) 64px 100%);
+}
+
+body[data-view="home"] .window-control-button:hover {
+  background: rgba(23, 27, 46, 0.07);
+  color: var(--ink);
+}
+
+body[data-view="home"] .window-control-button:active {
+  background: rgba(23, 27, 46, 0.12);
+}
+
+body[data-view="home"] .window-control-button.window-control-close:hover,
+body[data-view="home"] .window-control-button.window-control-close:active {
+  background: #e5484d;
+  color: #fff;
 }
 
 .center-view {
@@ -1812,6 +1976,22 @@ select:focus {
 @media (max-width: 1040px) {
   .channels-layout {
     grid-template-columns: 232px minmax(0, 1fr) 186px;
+  }
+
+  body[data-view="home"] .window-titlebar {
+    background: linear-gradient(
+      90deg,
+      var(--rail) 0 64px,
+      var(--surface-soft) 64px 296px,
+      var(--surface) 296px calc(100% - 186px),
+      var(--surface-soft) calc(100% - 186px) 100%);
+  }
+
+  body[data-view="home"][data-tab="profile"] .window-titlebar {
+    background: linear-gradient(
+      90deg,
+      var(--rail) 0 64px,
+      var(--surface-soft) 64px 100%);
   }
 
   .login-window {

@@ -16,6 +16,13 @@ interface VeloUi {
   // Diagnostics round trip.
   Ping(string message) => (string reply);
 
+  // Native window controls for the custom title bar.
+  WindowMinimize();
+  WindowToggleMaximize() => (bool maximized);
+  WindowClose();
+  WindowStartDrag();
+  WindowIsMaximized() => (bool maximized);
+
   // Returns a JSON snapshot of the current runtime state.
   GetBootstrap() => (string json);
 
