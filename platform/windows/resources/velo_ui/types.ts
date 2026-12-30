@@ -288,6 +288,7 @@ export interface TransferTask {
   variant?: string;
   localPath?: string;
   destinationPath?: string;
+  tempPath?: string;
 }
 
 export interface KnownUser {

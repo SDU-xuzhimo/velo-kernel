@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "base/base64.h"
+#include "base/containers/span.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
@@ -19,6 +20,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/time/time.h"
+#include "base/unguessable_token.h"
 #include "base/values.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_ui.h"
@@ -27,11 +29,15 @@
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "mojo/public/cpp/bindings/self_owned_receiver.h"
 #include "services/network/public/mojom/content_security_policy.mojom.h"
+#include "ui/base/clipboard/clipboard_buffer.h"
+#include "ui/base/clipboard/scoped_clipboard_writer.h"
+#include "ui/gfx/codec/png_codec.h"
 #include "velo/app/runtime/velo_runtime.h"
 #include "velo/core/services/identity/device.h"
 #include "velo/platform/windows/dialogs/velo_windows_file_dialog.h"
 #include "velo/platform/windows/embedder/velo_windows_browser_main_parts.h"
 #include "velo/platform/windows/embedder/velo_windows_content_browser_client.h"
+#include "velo/platform/windows/embedder/velo_windows_paths.h"
 #include "velo/platform/windows/runtime/velo_windows_runtime_host.h"
 #include "velo/platform/windows/velo_windows_window.h"
 #include "velo/grit/velo_ui_resources.h"
@@ -122,6 +128,58 @@ class VeloUiPageHandler : public velo::mojom::VeloUi {
     std::string json =
         host_ ? host_->GetBootstrapJson() : DefaultBootstrapJson();
     std::move(callback).Run(std::move(json));
+  }
+
+  void ClipboardWriteText(const std::string& text,
+                          ClipboardWriteTextCallback callback) override {
+    ui::ScopedClipboardWriter writer(ui::ClipboardBuffer::kCopyPaste);
+    writer.WriteText(base::UTF8ToUTF16(text));
+    std::move(callback).Run(true);
+  }
+
+  void ClipboardWriteImagePng(const std::string& base64_png,
+                              ClipboardWriteImagePngCallback callback) override {
+    std::string png;
+    if (!base::Base64Decode(base64_png, &png) || png.empty()) {
+      std::move(callback).Run(false);
+      return;
+    }
+    const SkBitmap bitmap = gfx::PNGCodec::Decode(base::as_byte_span(png));
+    if (bitmap.empty()) {
+      std::move(callback).Run(false);
+      return;
+    }
+    ui::ScopedClipboardWriter writer(ui::ClipboardBuffer::kCopyPaste);
+    writer.WriteImage(bitmap);
+    std::move(callback).Run(true);
+  }
+
+  void SavePastedImage(const std::string& base64_png,
+                       SavePastedImageCallback callback) override {
+    std::string png;
+    if (!base::Base64Decode(base64_png, &png) || png.empty()) {
+      std::move(callback).Run(std::string());
+      return;
+    }
+    const base::FilePath temp_dir =
+        GetVeloUserDataDir().Append(FILE_PATH_LITERAL("temp"));
+    if (!base::CreateDirectory(temp_dir)) {
+      std::move(callback).Run(std::string());
+      return;
+    }
+    const base::FilePath path = temp_dir.AppendASCII(
+        "pasted-" + base::UnguessableToken::Create().ToString() + ".png");
+    if (!base::WriteFile(path, png)) {
+      std::move(callback).Run(std::string());
+      return;
+    }
+    std::move(callback).Run(path.AsUTF8Unsafe());
+  }
+
+  void DeleteTempFile(const std::string& path) override {
+    if (!path.empty()) {
+      base::DeleteFile(base::FilePath::FromUTF8Unsafe(path));
+    }
   }
 
   void WindowMinimize() override {

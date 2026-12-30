@@ -214,7 +214,7 @@ export class EmojiPicker {
     if (this.favoriteStickers.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'emoji-empty';
-      empty.textContent = '暂无收藏表情。在图片附件上点击“收藏”即可添加。';
+      empty.textContent = '暂无收藏表情。在图片或表情上右键选择“添加到表情”即可添加。';
       this.content.append(empty);
       return;
     }

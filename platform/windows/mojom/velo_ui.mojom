@@ -23,6 +23,12 @@ interface VeloUi {
   WindowStartDrag();
   WindowIsMaximized() => (bool maximized);
 
+  // System clipboard.
+  ClipboardWriteText(string text) => (bool ok);
+  ClipboardWriteImagePng(string base64_png) => (bool ok);
+  SavePastedImage(string base64_png) => (string path);
+  DeleteTempFile(string path);
+
   // Returns a JSON snapshot of the current runtime state.
   GetBootstrap() => (string json);
 

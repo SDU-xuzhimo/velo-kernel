@@ -81,6 +81,7 @@ const windowUserAvatar = byId<HTMLElement>('window-user-avatar');
 const windowUserStatus = byId<HTMLElement>('window-user-status');
 const windowUserStatusText =
     byId<HTMLElement>('window-user-status-text');
+const contextMenu = byId<HTMLElement>('context-menu');
 const eventLog = byId<HTMLElement>('event-log');
 const connectionStatus = byId<HTMLElement>('connection-status');
 const authError = byId<HTMLElement>('auth-error');
@@ -233,16 +234,20 @@ function createAvatar(id: string, name: string, extraClass = '',
   return avatar;
 }
 
-function createStickerElement(fileId: string, mime?: string,
-                              name?: string): HTMLElement {
+function createStickerElement(attachment: AttachmentInfo): HTMLElement {
   const sticker = document.createElement('div');
   sticker.className = 'message-sticker';
+  sticker.title = attachment.name || '表情';
+  const fileId = attachment.file_id || '';
   if (!fileId) {
     sticker.textContent = '表情';
     return sticker;
   }
-  const variant = preferredImageVariant(mime, name);
+  const variant = preferredImageVariant(attachment.mime, attachment.name);
   imageStore.bind(sticker, fileId, variant, 'sticker', '表情加载中…');
+  sticker.addEventListener('contextmenu', (event) => {
+    showImageContextMenu(event, attachment);
+  });
   return sticker;
 }
 
@@ -259,6 +264,9 @@ function createAttachmentImage(attachment: AttachmentInfo): HTMLElement {
   }
   preview.addEventListener('click', () => {
     void openAttachment(attachment);
+  });
+  preview.addEventListener('contextmenu', (event) => {
+    showImageContextMenu(event, attachment);
   });
   return preview;
 }
@@ -387,6 +395,229 @@ function setChatStatus(message: string): void {
 function isEditableTarget(target: EventTarget | null): boolean {
   return target instanceof Element &&
       Boolean(target.closest('input, textarea, [contenteditable="true"]'));
+}
+
+interface ContextMenuItem {
+  label: string;
+  action: () => void;
+}
+
+function hideContextMenu(): void {
+  contextMenu.hidden = true;
+  contextMenu.replaceChildren();
+}
+
+function showContextMenu(event: MouseEvent, items: ContextMenuItem[]): void {
+  event.preventDefault();
+  event.stopPropagation();
+  contextMenu.replaceChildren();
+  for (const item of items) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'context-menu-item';
+    button.setAttribute('role', 'menuitem');
+    button.textContent = item.label;
+    button.addEventListener('click', (clickEvent) => {
+      clickEvent.preventDefault();
+      clickEvent.stopPropagation();
+      hideContextMenu();
+      item.action();
+    });
+    contextMenu.append(button);
+  }
+  contextMenu.hidden = false;
+  const rect = contextMenu.getBoundingClientRect();
+  const left = Math.max(
+      8, Math.min(event.clientX, window.innerWidth - rect.width - 8));
+  const top = Math.max(
+      8, Math.min(event.clientY, window.innerHeight - rect.height - 8));
+  contextMenu.style.left = `${left}px`;
+  contextMenu.style.top = `${top}px`;
+}
+
+async function writeClipboardText(text: string): Promise<boolean> {
+  if (!text) {
+    return false;
+  }
+  try {
+    const {ok} = await handler.clipboardWriteText(text);
+    return ok;
+  } catch (error) {
+    logEvent(`clipboard text failed: ${String(error)}`);
+    return false;
+  }
+}
+
+async function copyMessageBody(body: string): Promise<void> {
+  let text = emojiDisplayCache.get(body) ?? body;
+  if (!emojiDisplayCache.has(body) && body.includes('[')) {
+    try {
+      const result = await handler.getEmojiDisplayText(body);
+      text = result.text;
+    } catch {
+      // Keep the raw message text when emoji expansion is unavailable.
+    }
+  }
+  const ok = await writeClipboardText(text);
+  setChatStatus(ok ? '已复制消息' : '复制失败');
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return blob.arrayBuffer().then((buffer) => {
+    const bytes = new Uint8Array(buffer);
+    const chunkSize = 0x8000;
+    let binary = '';
+    for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+      const chunk = bytes.subarray(offset, offset + chunkSize);
+      binary += String.fromCharCode(...chunk);
+    }
+    return btoa(binary);
+  });
+}
+
+async function convertImageBlobToPng(blob: Blob): Promise<Blob> {
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error('图片解码失败'));
+      image.src = objectUrl;
+    });
+    const width = image.naturalWidth || image.width;
+    const height = image.naturalHeight || image.height;
+    if (!width || !height) {
+      throw new Error('图片尺寸无效');
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      throw new Error('无法创建画布');
+    }
+    context.drawImage(image, 0, 0, width, height);
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((result) => {
+        if (result) {
+          resolve(result);
+        } else {
+          reject(new Error('图片转换失败'));
+        }
+      }, 'image/png');
+    });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+async function copyImageAttachment(attachment: AttachmentInfo): Promise<void> {
+  if (!attachment.file_id) {
+    return;
+  }
+  setChatStatus('正在复制图片…');
+  try {
+    const url = await imageStore.loadDisplayUrl(
+        attachment.file_id, 'original', 'attachment');
+    if (!url) {
+      throw new Error('图片尚未加载完成');
+    }
+    const response = await fetch(url);
+    const blob = await response.blob();
+    const pngBlob = blob.type === 'image/png' ?
+        blob : await convertImageBlobToPng(blob);
+    const base64 = await blobToBase64(pngBlob);
+    const {ok} = await handler.clipboardWriteImagePng(base64);
+    setChatStatus(ok ? '图片已复制' : '复制图片失败');
+  } catch (error) {
+    logEvent(`copy image failed: ${String(error)}`);
+    setChatStatus('复制图片失败');
+  }
+}
+
+function addAttachmentToStickers(attachment: AttachmentInfo): void {
+  if (!attachment.file_id) {
+    return;
+  }
+  handler.addSticker(attachment.file_id);
+  setChatStatus('已添加到收藏表情');
+}
+
+function showImageContextMenu(event: MouseEvent,
+                              attachment: AttachmentInfo): void {
+  if (!attachment.file_id) {
+    return;
+  }
+  showContextMenu(event, [
+    {label: '复制', action: () => {
+      void copyImageAttachment(attachment);
+    }},
+    {label: '另存为', action: () => {
+      void saveAttachment(attachment);
+    }},
+    {label: '添加到表情', action: () => {
+      addAttachmentToStickers(attachment);
+    }},
+  ]);
+}
+
+function showTextMessageContextMenu(event: MouseEvent, body: string): void {
+  showContextMenu(event, [
+    {label: '复制', action: () => {
+      void copyMessageBody(body);
+    }},
+  ]);
+}
+
+function insertTextIntoMessageInput(text: string): void {
+  const singleLine = text.replace(/\r\n?|\n/g, ' ');
+  const start = messageInput.selectionStart ?? messageInput.value.length;
+  const end = messageInput.selectionEnd ?? start;
+  messageInput.value =
+      messageInput.value.slice(0, start) + singleLine +
+      messageInput.value.slice(end);
+  const cursor = start + singleLine.length;
+  messageInput.focus();
+  messageInput.setSelectionRange(cursor, cursor);
+}
+
+async function uploadPastedImage(file: File): Promise<void> {
+  if (!activeChannelId || !currentTextChannel()) {
+    setChatStatus('请先打开一个文字频道');
+    return;
+  }
+  const channelId = activeChannelId;
+  setChatStatus('正在粘贴图片…');
+  try {
+    const pngBlob = file.type === 'image/png' ?
+        file : await convertImageBlobToPng(file);
+    const base64 = await blobToBase64(pngBlob);
+    const {path} = await handler.savePastedImage(base64);
+    if (!path) {
+      throw new Error('保存粘贴图片失败');
+    }
+    const name = `粘贴图片-${Date.now()}.png`;
+    const {id} = await handler.startUpload(path, name, 'image/png');
+    if (Number(id) <= 0) {
+      throw new Error('开始上传失败');
+    }
+    const key = String(id);
+    uploadTasks.set(key, {
+      id: key,
+      type: 'upload',
+      purpose: 'chat',
+      name,
+      status: 'starting',
+      progress: 0,
+      channelId,
+      tempPath: path,
+    });
+    renderTasks();
+    setChatStatus('');
+  } catch (error) {
+    logEvent(`paste image failed: ${String(error)}`);
+    setChatStatus('粘贴图片失败');
+  }
 }
 
 function setProfileStorageStatus(message: string): void {
@@ -1190,6 +1421,13 @@ function renderMessages(preserveScroll = false): void {
       bubble.className = 'message-bubble';
       displayMessageBody(bubble, message.body);
       stack.append(bubble);
+      row.addEventListener('contextmenu', (event) => {
+        const target = event.target as Element | null;
+        if (target?.closest('.attachment, .message-sticker')) {
+          return;
+        }
+        showTextMessageContextMenu(event, message.body);
+      });
     } else if (!message.attachments || message.attachments.length === 0) {
       const bubble = document.createElement('div');
       bubble.className = 'message-bubble';
@@ -1201,8 +1439,7 @@ function renderMessages(preserveScroll = false): void {
       let attachmentList: HTMLElement|null = null;
       for (const attachment of message.attachments) {
         if (attachment.sticker) {
-          stack.append(createStickerElement(
-              attachment.file_id, attachment.mime, attachment.name));
+          stack.append(createStickerElement(attachment));
           continue;
         }
         if (!attachmentList) {
@@ -1259,8 +1496,7 @@ function renderMessages(preserveScroll = false): void {
           favorite.textContent = '收藏';
           favorite.title = '收藏为表情';
           favorite.addEventListener('click', () => {
-            handler.addSticker(attachment.file_id);
-            setChatStatus('已添加到收藏表情');
+            addAttachmentToStickers(attachment);
           });
           actions.append(favorite);
         }
@@ -1332,6 +1568,9 @@ function renderTasks(): void {
     },
     onDismiss: (task) => {
       if (task.type === 'upload') {
+        if (task.tempPath) {
+          handler.deleteTempFile(task.tempPath);
+        }
         uploadTasks.delete(task.id);
       } else {
         downloadTasks.delete(task.id);
@@ -1700,6 +1939,10 @@ function handleUploadEvent(type: string, payload: string): void {
       task.status = 'completed';
       task.progress = 100;
       renderTasks();
+      if (task.tempPath) {
+        handler.deleteTempFile(task.tempPath);
+        task.tempPath = undefined;
+      }
       if (task.purpose === 'avatar') {
         if (fileId) {
           avatarUploadStatus.textContent = '头像上传完成，正在保存资料…';
@@ -1744,6 +1987,9 @@ function handleUploadEvent(type: string, payload: string): void {
       break;
     }
     case 'upload.canceled': {
+      if (task?.tempPath) {
+        handler.deleteTempFile(task.tempPath);
+      }
       uploadTasks.delete(key);
       if (task?.purpose === 'avatar') {
         avatarUploadStatus.textContent = '头像上传已取消';
@@ -2340,14 +2586,54 @@ function setupEvents(): void {
     openCreateChannelModal('voice');
   });
 
+  composer.addEventListener('mousedown', (event) => {
+    const target = event.target as Element | null;
+    if (!target) {
+      return;
+    }
+    if (target.closest('#attach-button, #emoji-button, .send-button')) {
+      return;
+    }
+    if (target === messageInput) {
+      return;
+    }
+    event.preventDefault();
+    messageInput.focus();
+  });
+
+  composer.addEventListener('paste', (event) => {
+    const clipboardData = event.clipboardData;
+    if (!clipboardData) {
+      return;
+    }
+    const text = clipboardData.getData('text/plain');
+    const imageItem = [...clipboardData.items].find(
+        (item) => item.kind === 'file' && item.type.startsWith('image/'));
+    if (imageItem && !text) {
+      const file = imageItem.getAsFile();
+      if (!file) {
+        return;
+      }
+      event.preventDefault();
+      void uploadPastedImage(file);
+      return;
+    }
+    if (text) {
+      event.preventDefault();
+      insertTextIntoMessageInput(text);
+    }
+  });
+
   composer.addEventListener('submit', (event) => {
     event.preventDefault();
     const body = messageInput.value.trim();
     if (!body || !activeChannelId || !currentTextChannel()) {
+      messageInput.focus();
       return;
     }
     handler.sendChatMessage(body);
     messageInput.value = '';
+    messageInput.focus();
   });
 
   attachButton.addEventListener('click', () => {
@@ -2492,15 +2778,9 @@ function setupEvents(): void {
       return;
     }
     const text = `@${username}`;
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      void navigator.clipboard.writeText(text).then(() => {
-        setProfileStorageStatus('账号 ID 已复制');
-      }).catch(() => {
-        setProfileStorageStatus(`账号 ID：${text}`);
-      });
-    } else {
-      setProfileStorageStatus(`账号 ID：${text}`);
-    }
+    void writeClipboardText(text).then((ok) => {
+      setProfileStorageStatus(ok ? '账号 ID 已复制' : `账号 ID：${text}`);
+    });
   });
 
   createChannelForm.addEventListener('submit', (event) => {
@@ -2548,6 +2828,7 @@ function setupEvents(): void {
     if (event.key === 'Escape') {
       closeAllModals();
       emojiPicker.setVisible(false);
+      hideContextMenu();
     }
   });
 
@@ -2562,9 +2843,22 @@ function setupEvents(): void {
     }
   });
   document.addEventListener('contextmenu', (event) => {
+    hideContextMenu();
     if (!isEditableTarget(event.target)) {
       event.preventDefault();
     }
+  });
+  document.addEventListener('click', () => {
+    hideContextMenu();
+  });
+  document.addEventListener('scroll', () => {
+    hideContextMenu();
+  }, true);
+  window.addEventListener('blur', () => {
+    hideContextMenu();
+  });
+  window.addEventListener('resize', () => {
+    hideContextMenu();
   });
 }
 
