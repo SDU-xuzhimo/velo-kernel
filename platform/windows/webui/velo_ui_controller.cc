@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "base/base64.h"
+#include "base/containers/span.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
@@ -27,6 +28,9 @@
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "mojo/public/cpp/bindings/self_owned_receiver.h"
 #include "services/network/public/mojom/content_security_policy.mojom.h"
+#include "ui/base/clipboard/clipboard_buffer.h"
+#include "ui/base/clipboard/scoped_clipboard_writer.h"
+#include "ui/gfx/codec/png_codec.h"
 #include "velo/app/runtime/velo_runtime.h"
 #include "velo/core/services/identity/device.h"
 #include "velo/platform/windows/dialogs/velo_windows_file_dialog.h"
@@ -122,6 +126,30 @@ class VeloUiPageHandler : public velo::mojom::VeloUi {
     std::string json =
         host_ ? host_->GetBootstrapJson() : DefaultBootstrapJson();
     std::move(callback).Run(std::move(json));
+  }
+
+  void ClipboardWriteText(const std::string& text,
+                          ClipboardWriteTextCallback callback) override {
+    ui::ScopedClipboardWriter writer(ui::ClipboardBuffer::kCopyPaste);
+    writer.WriteText(base::UTF8ToUTF16(text));
+    std::move(callback).Run(true);
+  }
+
+  void ClipboardWriteImagePng(const std::string& base64_png,
+                              ClipboardWriteImagePngCallback callback) override {
+    std::string png;
+    if (!base::Base64Decode(base64_png, &png) || png.empty()) {
+      std::move(callback).Run(false);
+      return;
+    }
+    const SkBitmap bitmap = gfx::PNGCodec::Decode(base::as_byte_span(png));
+    if (bitmap.empty()) {
+      std::move(callback).Run(false);
+      return;
+    }
+    ui::ScopedClipboardWriter writer(ui::ClipboardBuffer::kCopyPaste);
+    writer.WriteImage(bitmap);
+    std::move(callback).Run(true);
   }
 
   void WindowMinimize() override {
