@@ -11,8 +11,8 @@ class BrowserContext;
 
 namespace velo::windows {
 
-// Starts a localhost-only DevTools remote debugging server.
-// Default port is 9222; override with --remote-debugging-port=N.
+// Starts a localhost-only DevTools remote debugging server when explicitly
+// enabled with --remote-debugging-port=N. Disabled by default for production.
 void StartVeloDevToolsServer(content::BrowserContext* browser_context);
 void StopVeloDevToolsServer();
 

@@ -60,7 +60,7 @@ class WindowsVoiceModuleFactory : public VoiceModuleFactory {
 };
 #endif
 
-constexpr char kDefaultBaseUrl[] = "http://127.0.0.1:8787";
+constexpr char kDefaultBaseUrl[] = "https://velo-server.tailed766f.ts.net";
 constexpr char kBaseUrlSwitch[] = "velo-base-url";
 constexpr char kWebSocketUrlSwitch[] = "velo-ws-url";
 
@@ -117,7 +117,7 @@ std::unique_ptr<VeloRuntime> CreateWindowsVeloRuntime(
   config.data_dir = data_dir;
   config.download_cache_dir = cache_dir;
   config.platform_name = "windows";
-  config.app_version = "0.1.0";
+  config.app_version = "1.0.0";
 
   VeloRuntimeDependencies dependencies;
   dependencies.event_dispatcher = std::move(dispatcher);

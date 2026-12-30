@@ -5,6 +5,7 @@
 #include "velo/platform/windows/embedder/velo_windows_devtools.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "base/command_line.h"
@@ -24,7 +25,6 @@ namespace velo::windows {
 namespace {
 
 constexpr int kBackLog = 10;
-constexpr uint16_t kDefaultDevToolsPort = 9222;
 
 class TCPServerSocketFactory : public content::DevToolsSocketFactory {
  public:
@@ -60,19 +60,19 @@ class TCPServerSocketFactory : public content::DevToolsSocketFactory {
   const uint16_t port_;
 };
 
-uint16_t GetDevToolsPort() {
+std::optional<uint16_t> GetDevToolsPort() {
   const base::CommandLine& command_line =
       *base::CommandLine::ForCurrentProcess();
   if (!command_line.HasSwitch(switches::kRemoteDebuggingPort)) {
-    return kDefaultDevToolsPort;
+    return std::nullopt;
   }
   int port = 0;
   if (!base::StringToInt(
           command_line.GetSwitchValueASCII(switches::kRemoteDebuggingPort),
           &port) ||
-      port < 0 || port > 65535) {
+      port <= 0 || port > 65535) {
     LOG(WARNING) << "[velo.windows] Invalid --remote-debugging-port";
-    return kDefaultDevToolsPort;
+    return std::nullopt;
   }
   return static_cast<uint16_t>(port);
 }
@@ -81,8 +81,13 @@ uint16_t GetDevToolsPort() {
 
 void StartVeloDevToolsServer(content::BrowserContext* browser_context) {
   CHECK(browser_context);
+  const std::optional<uint16_t> port = GetDevToolsPort();
+  if (!port) {
+    LOG(INFO) << "[velo.windows] DevTools disabled";
+    return;
+  }
   content::DevToolsAgentHost::StartRemoteDebuggingServer(
-      std::make_unique<TCPServerSocketFactory>(GetDevToolsPort()),
+      std::make_unique<TCPServerSocketFactory>(*port),
       browser_context->GetPath(), base::FilePath());
 }
 
