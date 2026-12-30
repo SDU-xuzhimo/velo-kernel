@@ -810,7 +810,7 @@ select:focus {
   justify-content: space-between;
   min-height: 64px;
   padding: 12px 18px;
-  border-bottom: 1px solid #eceef5;
+  background: transparent;
 }
 
 .chat-header-main {
@@ -1836,8 +1836,7 @@ select:focus {
   justify-content: space-between;
   min-height: 64px;
   padding: 12px 18px;
-  border-bottom: 1px solid #eceef5;
-  background: rgba(255, 255, 255, 0.72);
+  background: transparent;
 }
 
 .voice-header-main {
