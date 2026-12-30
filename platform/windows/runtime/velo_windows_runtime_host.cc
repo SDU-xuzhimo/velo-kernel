@@ -102,7 +102,7 @@ std::string VeloWindowsRuntimeHost::GetBootstrapJson() {
   base::Value::Dict snapshot;
   snapshot.Set("app", "velo");
   snapshot.Set("platform", "windows");
-  snapshot.Set("version", "0.1.0");
+  snapshot.Set("version", "1.0.0");
   snapshot.Set("locale", base::i18n::GetConfiguredLocale());
   snapshot.Set("base_url", runtime_ ? runtime_->config().base_url : "");
   snapshot.Set("ws_url", runtime_ ? runtime_->config().signaling_url : "");
