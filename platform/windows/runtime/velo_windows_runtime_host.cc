@@ -160,6 +160,22 @@ std::string VeloWindowsRuntimeHost::Ping(const std::string& message) {
   return "pong:" + message;
 }
 
+bool VeloWindowsRuntimeHost::SendUiEvent(const std::string& type,
+                                         const std::string& payload) {
+  if (!observer_.is_bound() || !observer_.is_connected()) {
+    return false;
+  }
+  if (ui_task_runner_->RunsTasksInCurrentSequence()) {
+    DispatchToObserver(type, payload);
+    return true;
+  }
+  ui_task_runner_->PostTask(
+      FROM_HERE,
+      base::BindOnce(&VeloWindowsRuntimeHost::DispatchToObserver,
+                     weak_factory_.GetWeakPtr(), type, payload));
+  return true;
+}
+
 void VeloWindowsRuntimeHost::OnEvent(const std::string& type,
                                      const std::string& payload) {
   if (ui_task_runner_->RunsTasksInCurrentSequence()) {

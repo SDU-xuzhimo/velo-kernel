@@ -20,6 +20,8 @@ interface VeloUi {
   WindowMinimize();
   WindowToggleMaximize() => (bool maximized);
   WindowClose();
+  WindowHideToTray();
+  WindowQuit();
   WindowStartDrag();
   WindowIsMaximized() => (bool maximized);
 

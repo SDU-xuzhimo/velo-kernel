@@ -466,6 +466,21 @@
     </div>
   </div>
 
+  <!-- modal: close choice -->
+  <div id="close-choice-modal" class="modal-backdrop" hidden>
+    <div class="modal-card close-choice-card" role="dialog" aria-modal="true" aria-labelledby="close-choice-title">
+      <div class="modal-heading">
+        <h2 id="close-choice-title">关闭 SKTalk</h2>
+        <button type="button" class="modal-close" data-close-modal="close-choice-modal" aria-label="取消">×</button>
+      </div>
+      <p class="close-choice-desc">请选择直接关闭程序，或退到系统托盘继续运行。退到托盘时消息和语音功能会继续保持。</p>
+      <div class="modal-actions close-choice-actions">
+        <button id="close-choice-exit-button" type="button" class="secondary-button">直接关闭</button>
+        <button id="close-choice-tray-button" type="button" class="primary-button">退到托盘</button>
+      </div>
+    </div>
+  </div>
+
   <div id="context-menu" class="context-menu" role="menu" hidden></div>
 
   <details class="debug">

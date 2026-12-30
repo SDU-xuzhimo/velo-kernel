@@ -1931,6 +1931,22 @@ select:focus {
   font-size: 12px;
 }
 
+.close-choice-desc {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.close-choice-actions {
+  margin-top: 16px;
+}
+
+.close-choice-actions .primary-button,
+.close-choice-actions .secondary-button {
+  flex: 1 1 0;
+}
+
 /* context menu */
 .context-menu {
   position: fixed;

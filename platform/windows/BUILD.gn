@@ -102,6 +102,8 @@ executable("velo_win") {
     "embedder/velo_windows_paths.h",
     "velo_windows_aura_context.cc",
     "velo_windows_aura_context.h",
+    "tray/velo_windows_tray.cc",
+    "tray/velo_windows_tray.h",
     "velo_windows_window.cc",
     "velo_windows_window.h",
     "webui/velo_ui_controller.cc",

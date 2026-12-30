@@ -37,13 +37,18 @@ class VeloWindowsWindow : public aura::WindowTreeHostObserver {
   void SetTitle(const std::u16string& title);
   void Show();
   void SetCloseCallback(base::OnceClosure on_close);
+  void SetCloseRequestCallback(base::RepeatingClosure on_close_request);
 
   // Custom frameless title bar window actions.
   void Minimize();
   bool ToggleMaximize();
   void Close();
+  void Quit();
   void StartDrag();
   bool IsMaximizedWindow() const;
+  void HideToTray();
+  void ShowFromTray();
+  HWND GetWindowHandle() const;
 
   content::WebContents* web_contents() { return web_contents_.get(); }
   gfx::NativeWindow GetNativeWindow();
@@ -70,6 +75,8 @@ class VeloWindowsWindow : public aura::WindowTreeHostObserver {
   std::unique_ptr<content::WebContents> web_contents_;
   std::unique_ptr<wm::CompoundEventFilter> event_filter_;
   base::OnceClosure close_callback_;
+  base::RepeatingClosure close_request_callback_;
+  bool force_close_ = false;
   bool window_animating_ = false;
   bool animation_target_maximized_ = false;
   ULONGLONG animation_start_tick_ = 0;
